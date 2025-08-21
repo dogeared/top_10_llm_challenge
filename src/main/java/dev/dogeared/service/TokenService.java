@@ -1,9 +1,11 @@
 package dev.dogeared.service;
 
+import dev.dogeared.config.TokenProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.util.Date;
@@ -12,11 +14,13 @@ import java.util.Date;
 public class TokenService {
     
     private final SecretKey secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
-    private static final long TOKEN_VALIDITY_MS = 500;
+    
+    @Autowired
+    private TokenProperties tokenProperties;
 
     public String generateToken() {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + TOKEN_VALIDITY_MS);
+        Date expiration = new Date(now.getTime() + tokenProperties.getValidityMs());
         
         return Jwts.builder()
                 .setIssuedAt(now)
