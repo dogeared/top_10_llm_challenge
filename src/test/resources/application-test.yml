@@ -1,0 +1,16 @@
+owasp:
+  top10:
+    items:
+      - id: TEST01
+        title: Random Security Issue Alpha
+      - id: TEST02
+        title: Beta Vulnerability Pattern
+      - id: TEST03
+        title: Gamma Risk Assessment
+      - id: TEST04
+        title: Delta Threat Vector
+      - id: TEST05
+        title: Epsilon Attack Surface
+
+token:
+  validity-ms: 1500

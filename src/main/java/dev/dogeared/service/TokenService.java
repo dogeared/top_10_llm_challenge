@@ -5,7 +5,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.util.Date;
@@ -14,9 +13,11 @@ import java.util.Date;
 public class TokenService {
     
     private final SecretKey secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
-    
-    @Autowired
-    private TokenProperties tokenProperties;
+    private final TokenProperties tokenProperties;
+
+    public TokenService(TokenProperties tokenProperties) {
+        this.tokenProperties = tokenProperties;
+    }
 
     public String generateToken() {
         Date now = new Date();

@@ -7,7 +7,6 @@ import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.Top10ItemDto;
 import dev.dogeared.service.TokenService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,11 +16,13 @@ import java.util.*;
 @RequestMapping("/api")
 public class Top10Controller {
 
-    @Autowired
-    private TokenService tokenService;
-    
-    @Autowired
-    private Top10Properties top10Properties;
+    private final TokenService tokenService;
+    private final Top10Properties top10Properties;
+
+    public Top10Controller(TokenService tokenService, Top10Properties top10Properties) {
+        this.tokenService = tokenService;
+        this.top10Properties = top10Properties;
+    }
 
     @GetMapping("/challenge")
     public ResponseEntity<ChallengeResponseDto> getChallenge() {
