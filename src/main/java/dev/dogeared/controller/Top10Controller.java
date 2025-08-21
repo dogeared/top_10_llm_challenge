@@ -1,8 +1,10 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.model.ChallengeResponse;
+import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
+import dev.dogeared.model.Top10ItemDto;
 import dev.dogeared.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -31,13 +33,18 @@ public class Top10Controller {
     );
 
     @GetMapping("/challenge")
-    public ResponseEntity<ChallengeResponse> getChallenge() {
+    public ResponseEntity<ChallengeResponseDto> getChallenge() {
         List<Top10Item> shuffledList = new ArrayList<>(CORRECT_ORDER);
         Collections.shuffle(shuffledList);
         
+        List<Top10ItemDto> dtoList = new ArrayList<>();
+        for (Top10Item item : shuffledList) {
+            dtoList.add(new Top10ItemDto(item.getTitle()));
+        }
+        
         String token = tokenService.generateToken();
         
-        return ResponseEntity.ok(new ChallengeResponse(shuffledList, token));
+        return ResponseEntity.ok(new ChallengeResponseDto(dtoList, token));
     }
 
     @PostMapping("/challenge")
