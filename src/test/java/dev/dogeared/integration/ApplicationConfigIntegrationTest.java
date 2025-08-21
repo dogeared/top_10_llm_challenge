@@ -65,8 +65,7 @@ class ApplicationConfigIntegrationTest {
         assertEquals(5, response.getBody().getItems().size());
         assertNotNull(response.getBody().getToken());
         
-        // Verify that only titles are returned (no IDs)
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Random Security Issue Alpha".equals(item.getTitle())));
+        // Verify that only titles are returned as simple strings (no IDs)
+        assertTrue(response.getBody().getItems().contains("Random Security Issue Alpha"));
     }
 }

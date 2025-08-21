@@ -29,14 +29,14 @@ public class Top10Controller {
         List<Top10Item> shuffledList = new ArrayList<>(top10Properties.getItems());
         Collections.shuffle(shuffledList);
         
-        List<Top10ItemDto> dtoList = new ArrayList<>();
+        List<String> titlesList = new ArrayList<>();
         for (Top10Item item : shuffledList) {
-            dtoList.add(new Top10ItemDto(item.getTitle()));
+            titlesList.add(item.getTitle());
         }
         
         String token = tokenService.generateToken();
         
-        return ResponseEntity.ok(new ChallengeResponseDto(dtoList, token));
+        return ResponseEntity.ok(new ChallengeResponseDto(titlesList, token));
     }
 
     @PostMapping("/challenge")

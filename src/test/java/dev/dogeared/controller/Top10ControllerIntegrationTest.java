@@ -42,17 +42,12 @@ class Top10ControllerIntegrationTest {
         // Should return 5 items as configured in application-test.yml
         assertEquals(5, response.getBody().getItems().size());
         
-        // Verify that configured test titles are present (no IDs exposed)
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Random Security Issue Alpha".equals(item.getTitle())));
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Beta Vulnerability Pattern".equals(item.getTitle())));
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Gamma Risk Assessment".equals(item.getTitle())));
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Delta Threat Vector".equals(item.getTitle())));
-        assertTrue(response.getBody().getItems().stream()
-                .anyMatch(item -> "Epsilon Attack Surface".equals(item.getTitle())));
+        // Verify that configured test titles are present as simple strings (no IDs exposed)
+        assertTrue(response.getBody().getItems().contains("Random Security Issue Alpha"));
+        assertTrue(response.getBody().getItems().contains("Beta Vulnerability Pattern"));
+        assertTrue(response.getBody().getItems().contains("Gamma Risk Assessment"));
+        assertTrue(response.getBody().getItems().contains("Delta Threat Vector"));
+        assertTrue(response.getBody().getItems().contains("Epsilon Attack Surface"));
     }
 
     @Test

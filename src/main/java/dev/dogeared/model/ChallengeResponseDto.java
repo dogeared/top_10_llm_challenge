@@ -3,21 +3,21 @@ package dev.dogeared.model;
 import java.util.List;
 
 public class ChallengeResponseDto {
-    private List<Top10ItemDto> items;
+    private List<String> items;
     private String token;
 
     public ChallengeResponseDto() {}
 
-    public ChallengeResponseDto(List<Top10ItemDto> items, String token) {
+    public ChallengeResponseDto(List<String> items, String token) {
         this.items = items;
         this.token = token;
     }
 
-    public List<Top10ItemDto> getItems() {
+    public List<String> getItems() {
         return items;
     }
 
-    public void setItems(List<Top10ItemDto> items) {
+    public void setItems(List<String> items) {
         this.items = items;
     }
 
