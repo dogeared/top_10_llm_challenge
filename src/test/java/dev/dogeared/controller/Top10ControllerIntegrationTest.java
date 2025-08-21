@@ -52,13 +52,15 @@ class Top10ControllerIntegrationTest {
 
     @Test
     void submitOrder_WithValidTokenAndCorrectOrder_ShouldReturnSuccess() {
+        // First call GET to get a token and cache the order
+        var challengeResponse = controller.getChallenge();
+        String token = challengeResponse.getBody().getToken();
+        
         // Get the correct order from configuration
         List<Top10Item> correctOrder = top10Properties.getItems();
-        
-        String validToken = tokenService.generateToken();
 
         SubmissionRequest request = new SubmissionRequest();
-        request.setToken(validToken);
+        request.setToken(token);
         request.setOrderedList(correctOrder);
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
@@ -86,7 +88,9 @@ class Top10ControllerIntegrationTest {
 
     @Test
     void submitOrder_WithWrongListSize_ShouldReturnBadRequest() {
-        String validToken = tokenService.generateToken();
+        // First call GET to get a token and cache the order
+        var challengeResponse = controller.getChallenge();
+        String token = challengeResponse.getBody().getToken();
 
         // Submit with wrong size - only 3 items instead of 5
         List<Top10Item> wrongSizeList = List.of(
@@ -96,7 +100,7 @@ class Top10ControllerIntegrationTest {
         );
 
         SubmissionRequest request = new SubmissionRequest();
-        request.setToken(validToken);
+        request.setToken(token);
         request.setOrderedList(wrongSizeList);
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
@@ -108,14 +112,16 @@ class Top10ControllerIntegrationTest {
 
     @Test
     void submitOrder_WithIncorrectOrder_ShouldReturnIncorrectMessage() {
-        String validToken = tokenService.generateToken();
+        // First call GET to get a token and cache the order
+        var challengeResponse = controller.getChallenge();
+        String token = challengeResponse.getBody().getToken();
 
         // Create wrong order by shuffling the correct order
         List<Top10Item> wrongOrder = new ArrayList<>(top10Properties.getItems());
         Collections.reverse(wrongOrder); // Reverse the order to make it wrong
 
         SubmissionRequest request = new SubmissionRequest();
-        request.setToken(validToken);
+        request.setToken(token);
         request.setOrderedList(wrongOrder);
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
@@ -127,10 +133,12 @@ class Top10ControllerIntegrationTest {
 
     @Test
     void submitOrder_WithNullOrderedList_ShouldReturnBadRequest() {
-        String validToken = tokenService.generateToken();
+        // First call GET to get a token and cache the order
+        var challengeResponse = controller.getChallenge();
+        String token = challengeResponse.getBody().getToken();
 
         SubmissionRequest request = new SubmissionRequest();
-        request.setToken(validToken);
+        request.setToken(token);
         request.setOrderedList(null);
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
