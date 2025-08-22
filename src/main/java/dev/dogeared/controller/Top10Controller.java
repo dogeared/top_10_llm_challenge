@@ -3,6 +3,7 @@ package dev.dogeared.controller;
 import dev.dogeared.config.Top10Properties;
 import dev.dogeared.model.ChallengeResponse;
 import dev.dogeared.model.ChallengeResponseDto;
+import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.Top10ItemDto;
@@ -52,7 +53,7 @@ public class Top10Controller {
     }
 
     @PostMapping("/challenge")
-    public ResponseEntity<Map<String, Object>> submitOrder(@RequestBody SubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> submitOrder(@RequestBody IndexSubmissionRequest request) {
         Map<String, Object> response = new HashMap<>();
         
         if (!tokenService.isTokenValid(request.getToken())) {
@@ -74,9 +75,8 @@ public class Top10Controller {
             response.put("message", "Invalid list size");
             return ResponseEntity.badRequest().body(response);
         }
-        
-        // Check if submitted order matches the original correct order
-        boolean isCorrectOrder = top10Properties.getItems().equals(request.getOrderedList());
+
+        boolean isCorrectOrder = cachedOrder.equals(request.getOrderedList());
         
         response.put("success", isCorrectOrder);
         response.put("message", isCorrectOrder ? "Correct order!" : "Incorrect order");

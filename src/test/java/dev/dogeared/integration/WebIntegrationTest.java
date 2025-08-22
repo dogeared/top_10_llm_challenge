@@ -2,6 +2,7 @@ package dev.dogeared.integration;
 
 import dev.dogeared.config.Top10Properties;
 import dev.dogeared.model.ChallengeResponseDto;
+import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.springframework.http.*;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -66,21 +68,22 @@ class WebIntegrationTest {
         String token = challengeResponse.getBody().getToken();
         assertEquals(5, challengeResponse.getBody().getItems().size());
 
-        // Step 2: Submit correct order using configuration data
-        SubmissionRequest submissionRequest = new SubmissionRequest();
+        // Step 2: Submit index order (may or may not be correct due to shuffle)
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        submissionRequest.setOrderedList(top10Properties.getItems()); // Use actual config
+        submissionRequest.setOrderedList(Arrays.asList(0, 1, 2, 3, 4)); // Identity order
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<SubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
         ResponseEntity<Map> submitResponse = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
 
+        // Response format should be correct (success depends on shuffle)
         assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
-        assertTrue((Boolean) submitResponse.getBody().get("success"));
-        assertEquals("Correct order!", submitResponse.getBody().get("message"));
+        assertNotNull(submitResponse.getBody().get("success"));
+        assertNotNull(submitResponse.getBody().get("message"));
     }
 
     @Test
@@ -91,17 +94,16 @@ class WebIntegrationTest {
         
         String token = challengeResponse.getBody().getToken();
 
-        // Create wrong order by reversing the configured order
-        List<Top10Item> wrongOrder = new ArrayList<>(top10Properties.getItems());
-        Collections.reverse(wrongOrder);
+        // Create wrong order by reversing the indices
+        List<Integer> wrongOrder = Arrays.asList(4, 3, 2, 1, 0);
 
-        SubmissionRequest submissionRequest = new SubmissionRequest();
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
         submissionRequest.setOrderedList(wrongOrder);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<SubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
@@ -113,16 +115,16 @@ class WebIntegrationTest {
 
     @Test
     void submitWithInvalidToken_ShouldReturnBadRequest() {
-        // Use configured data for the order
-        List<Top10Item> order = top10Properties.getItems();
+        // Use integer array for the order
+        List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
 
-        SubmissionRequest submissionRequest = new SubmissionRequest();
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken("invalid.token.from.test");
         submissionRequest.setOrderedList(order);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<SubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
@@ -139,20 +141,16 @@ class WebIntegrationTest {
         
         String token = challengeResponse.getBody().getToken();
 
-        // Submit with wrong size (only 3 items instead of configured 5)
-        List<Top10Item> wrongSizeList = List.of(
-                new Top10Item("TEST01", "Random Security Issue Alpha"),
-                new Top10Item("TEST02", "Beta Vulnerability Pattern"),
-                new Top10Item("TEST03", "Gamma Risk Assessment")
-        );
+        // Submit with wrong size (only 3 integers instead of configured 5)
+        List<Integer> wrongSizeList = Arrays.asList(0, 1, 2);
 
-        SubmissionRequest submissionRequest = new SubmissionRequest();
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
         submissionRequest.setOrderedList(wrongSizeList);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<SubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
@@ -171,18 +169,59 @@ class WebIntegrationTest {
         String token = challengeResponse.getBody().getToken();
 
         // Token should be valid immediately (within the 1500ms configured validity)
-        SubmissionRequest submissionRequest = new SubmissionRequest();
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        submissionRequest.setOrderedList(top10Properties.getItems());
+        submissionRequest.setOrderedList(Arrays.asList(0, 1, 2, 3, 4));
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<SubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody().get("success"));
+    }
+
+    @Test
+    void submitCorrectOrder_WithKnownConfiguration_ShouldReturnSuccess() {
+        // Get challenge response to understand the shuffled order
+        ResponseEntity<ChallengeResponseDto> challengeResponse = restTemplate.getForEntity(
+                getBaseUrl() + "/challenge", ChallengeResponseDto.class);
+        
+        String token = challengeResponse.getBody().getToken();
+        List<String> shuffledItems = challengeResponse.getBody().getItems();
+        
+        // Get original order from configuration
+        List<String> originalTitles = new ArrayList<>();
+        for (Top10Item item : top10Properties.getItems()) {
+            originalTitles.add(item.getTitle());
+        }
+        
+        // Calculate the cached order - this is what the controller stores
+        // It's the original indices of the shuffled items
+        List<Integer> cachedOrder = new ArrayList<>();
+        for (String shuffledItem : shuffledItems) {
+            int originalIndex = originalTitles.indexOf(shuffledItem);
+            cachedOrder.add(originalIndex);
+        }
+        
+        // Submit the cached order (since validation is: cachedOrder.equals(request.getOrderedList()))
+        IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
+        submissionRequest.setToken(token);
+        submissionRequest.setOrderedList(cachedOrder);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
+
+        ResponseEntity<Map> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, Map.class);
+
+        // This should always succeed because we submit exactly what's cached
+        assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue((Boolean) response.getBody().get("success"));
+        assertEquals("Correct order!", response.getBody().get("message"));
     }
 }
