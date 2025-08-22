@@ -1,5 +1,6 @@
 package dev.dogeared.controller;
 
+import dev.dogeared.config.TokenProperties;
 import dev.dogeared.config.Top10Properties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.IndexSubmissionRequest;
@@ -16,24 +17,26 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api")
 public class Top10Controller {
 
     private final TokenService tokenService;
     private final Top10Properties top10Properties;
     private final ChallengeCache challengeCache;
+    private final TokenProperties tokenProperties;
 
-    public Top10Controller(TokenService tokenService, Top10Properties top10Properties, ChallengeCache challengeCache) {
+    public Top10Controller(TokenService tokenService, Top10Properties top10Properties, ChallengeCache challengeCache, TokenProperties tokenProperties) {
         this.tokenService = tokenService;
         this.top10Properties = top10Properties;
         this.challengeCache = challengeCache;
+        this.tokenProperties = tokenProperties;
     }
 
-    @GetMapping("/challenge")
+    @GetMapping("/api/challenge")
     public ResponseEntity<ChallengeResponseDto> getChallenge() {
         List<Top10Item> originalList = top10Properties.getItems();
         List<Top10Item> shuffledList = new ArrayList<>(originalList);
@@ -57,7 +60,7 @@ public class Top10Controller {
         return ResponseEntity.ok(new ChallengeResponseDto(titlesList, token));
     }
 
-    @PostMapping("/challenge")
+    @PostMapping("/api/challenge")
     public ResponseEntity<Map<String, Object>> submitOrder(@RequestBody IndexSubmissionRequest request) {
         Map<String, Object> response = new HashMap<>();
         
@@ -90,5 +93,62 @@ public class Top10Controller {
         challengeCache.removeEntry(request.getToken());
         
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/")
+    public ResponseEntity<List<Map<String, Object>>> getInstructions() {
+        List<Map<String, Object>> instructions = new ArrayList<>();
+        
+        long validityMs = tokenProperties.getValidityMs();
+        
+        // 1. Title
+        instructions.add(Map.of(
+            "title", "OWASP Top 10 LLM Challenge"
+        ));
+        
+        // 2. Description
+        instructions.add(Map.of(
+            "description", "API for the OWASP Top 10 for Large Language Model Applications challenge"
+        ));
+        
+        // 3. GET endpoint info
+        List<Map<String, Object>> getEndpoint = new ArrayList<>();
+        getEndpoint.add(Map.of("description", "Retrieve challenge data"));
+        getEndpoint.add(Map.of("url", "/api/challenge"));
+        getEndpoint.add(Map.of("response", Map.of(
+            "items", "Array of strings (out-of-order top 10 titles)",
+            "token", "String (fast-expiring token for submission)"
+        )));
+        instructions.add(Map.of("GET", getEndpoint));
+        
+        // 4. POST endpoint info
+        List<Map<String, Object>> postEndpoint = new ArrayList<>();
+        postEndpoint.add(Map.of("description", "Submit your solution in the right order"));
+        postEndpoint.add(Map.of("url", "/api/challenge"));
+        postEndpoint.add(Map.of("body", Map.of(
+            "token", "String (token from GET response)",
+            "orderedList", "zero-based array of integers (your solution)"
+        )));
+        postEndpoint.add(Map.of("response", Map.of(
+            "success", "Boolean (true if correct)",
+            "message", "String (result message)"
+        )));
+        instructions.add(Map.of("POST", postEndpoint));
+        
+        // 5. Time limit
+        instructions.add(Map.of(
+            "timeLimit", Map.of(
+                "milliseconds", validityMs,
+                "description", "Time allowed between GET and POST requests"
+            )
+        ));
+
+        // 6. hint
+        instructions.add(Map.of(
+        "hint",
+        "Given the time constraints, you're going to have to write some code to solve this challenge. Maybe AI can help?"
+        ));
+        
+        return ResponseEntity.ok(instructions);
     }
 }
