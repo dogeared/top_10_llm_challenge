@@ -1,0 +1,1 @@
+web: java -jar target/owasp-top10-llm-1.0.0.jar --server.port=$PORT
