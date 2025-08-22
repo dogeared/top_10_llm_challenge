@@ -1,18 +1,23 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.config.Top10Properties;
-import dev.dogeared.model.ChallengeResponse;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.IndexSubmissionRequest;
-import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
-import dev.dogeared.model.Top10ItemDto;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.TokenService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")

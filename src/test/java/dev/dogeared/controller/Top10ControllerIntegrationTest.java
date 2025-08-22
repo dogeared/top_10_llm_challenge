@@ -2,7 +2,6 @@ package dev.dogeared.controller;
 
 import dev.dogeared.config.Top10Properties;
 import dev.dogeared.model.IndexSubmissionRequest;
-import dev.dogeared.model.SubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.TokenService;
 import org.junit.jupiter.api.Test;
@@ -13,12 +12,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @ActiveProfiles("test")
