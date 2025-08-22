@@ -47,15 +47,13 @@ class WebIntegrationTest {
         assertNotNull(response.getBody());
         assertNotNull(response.getBody().getToken());
         
-        // Should return 5 items as configured in application-test.yml
-        assertEquals(5, response.getBody().getItems().size());
+        // Should return configured number of items from application-test.yml
+        assertEquals(top10Properties.getItems().size(), response.getBody().getItems().size());
         
         // Verify test configuration data is loaded from application-test.yml as simple strings
-        assertTrue(response.getBody().getItems().contains("Random Security Issue Alpha"));
-        assertTrue(response.getBody().getItems().contains("Beta Vulnerability Pattern"));
-        assertTrue(response.getBody().getItems().contains("Gamma Risk Assessment"));
-        assertTrue(response.getBody().getItems().contains("Delta Threat Vector"));
-        assertTrue(response.getBody().getItems().contains("Epsilon Attack Surface"));
+        for (Top10Item configuredItem : top10Properties.getItems()) {
+            assertTrue(response.getBody().getItems().contains(configuredItem.getTitle()));
+        }
     }
 
     @Test
@@ -66,12 +64,17 @@ class WebIntegrationTest {
         
         assertEquals(HttpStatus.OK, challengeResponse.getStatusCode());
         String token = challengeResponse.getBody().getToken();
-        assertEquals(5, challengeResponse.getBody().getItems().size());
+        assertEquals(top10Properties.getItems().size(), challengeResponse.getBody().getItems().size());
 
         // Step 2: Submit index order (may or may not be correct due to shuffle)
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        submissionRequest.setOrderedList(Arrays.asList(0, 1, 2, 3, 4)); // Identity order
+        // Create identity order based on configuration size
+        List<Integer> identityOrder = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            identityOrder.add(i);
+        }
+        submissionRequest.setOrderedList(identityOrder); // Identity order
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -94,8 +97,11 @@ class WebIntegrationTest {
         
         String token = challengeResponse.getBody().getToken();
 
-        // Create wrong order by reversing the indices
-        List<Integer> wrongOrder = Arrays.asList(4, 3, 2, 1, 0);
+        // Create wrong order by reversing the indices based on configuration size
+        List<Integer> wrongOrder = new ArrayList<>();
+        for (int i = top10Properties.getItems().size() - 1; i >= 0; i--) {
+            wrongOrder.add(i);
+        }
 
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
@@ -115,8 +121,11 @@ class WebIntegrationTest {
 
     @Test
     void submitWithInvalidToken_ShouldReturnBadRequest() {
-        // Use integer array for the order
-        List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
+        // Use integer array for the order based on configuration size
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            order.add(i);
+        }
 
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken("invalid.token.from.test");
@@ -141,8 +150,11 @@ class WebIntegrationTest {
         
         String token = challengeResponse.getBody().getToken();
 
-        // Submit with wrong size (only 3 integers instead of configured 5)
-        List<Integer> wrongSizeList = Arrays.asList(0, 1, 2);
+        // Submit with wrong size (fewer integers than configured)
+        List<Integer> wrongSizeList = new ArrayList<>();
+        for (int i = 0; i < Math.max(1, top10Properties.getItems().size() - 2); i++) {
+            wrongSizeList.add(i);
+        }
 
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
@@ -168,10 +180,15 @@ class WebIntegrationTest {
         
         String token = challengeResponse.getBody().getToken();
 
-        // Token should be valid immediately (within the 1500ms configured validity)
+        // Token should be valid immediately (within the configured validity)
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        submissionRequest.setOrderedList(Arrays.asList(0, 1, 2, 3, 4));
+        // Create identity order based on configuration size
+        List<Integer> identityOrder = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            identityOrder.add(i);
+        }
+        submissionRequest.setOrderedList(identityOrder);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

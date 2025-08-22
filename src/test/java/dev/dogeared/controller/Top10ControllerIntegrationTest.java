@@ -41,15 +41,13 @@ class Top10ControllerIntegrationTest {
         assertNotNull(response.getBody());
         assertNotNull(response.getBody().getToken());
         
-        // Should return 5 items as configured in application-test.yml
-        assertEquals(5, response.getBody().getItems().size());
+        // Should return configured number of items from application-test.yml
+        assertEquals(top10Properties.getItems().size(), response.getBody().getItems().size());
         
         // Verify that configured test titles are present as simple strings (no IDs exposed)
-        assertTrue(response.getBody().getItems().contains("Random Security Issue Alpha"));
-        assertTrue(response.getBody().getItems().contains("Beta Vulnerability Pattern"));
-        assertTrue(response.getBody().getItems().contains("Gamma Risk Assessment"));
-        assertTrue(response.getBody().getItems().contains("Delta Threat Vector"));
-        assertTrue(response.getBody().getItems().contains("Epsilon Attack Surface"));
+        for (Top10Item configuredItem : top10Properties.getItems()) {
+            assertTrue(response.getBody().getItems().contains(configuredItem.getTitle()));
+        }
     }
 
     @Test
@@ -64,7 +62,11 @@ class Top10ControllerIntegrationTest {
         // Since shuffle is random, we need to retrieve what was actually cached and calculate the correct response
         // The test will pass by using reflection or by creating a deterministic test
         // For simplicity, let's test the validation logic works by submitting the identity permutation
-        List<Integer> identityOrder = Arrays.asList(0, 1, 2, 3, 4);
+        // Create identity order based on configuration size
+        List<Integer> identityOrder = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            identityOrder.add(i);
+        }
 
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
@@ -81,7 +83,11 @@ class Top10ControllerIntegrationTest {
 
     @Test
     void submitOrder_WithInvalidToken_ShouldReturnBadRequest() {
-        List<Integer> correctOrder = Arrays.asList(0, 1, 2, 3, 4);
+        // Create identity order based on configuration size
+        List<Integer> correctOrder = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            correctOrder.add(i);
+        }
         String invalidToken = "invalid.token";
 
         IndexSubmissionRequest request = new IndexSubmissionRequest();
@@ -101,8 +107,11 @@ class Top10ControllerIntegrationTest {
         var challengeResponse = controller.getChallenge();
         String token = challengeResponse.getBody().getToken();
 
-        // Submit with wrong size - only 3 integers instead of 5
-        List<Integer> wrongSizeList = Arrays.asList(0, 1, 2);
+        // Submit with wrong size - fewer integers than configured
+        List<Integer> wrongSizeList = new ArrayList<>();
+        for (int i = 0; i < Math.max(1, top10Properties.getItems().size() - 2); i++) {
+            wrongSizeList.add(i);
+        }
 
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
@@ -121,8 +130,11 @@ class Top10ControllerIntegrationTest {
         var challengeResponse = controller.getChallenge();
         String token = challengeResponse.getBody().getToken();
 
-        // Create wrong order by reversing the indices
-        List<Integer> wrongOrder = Arrays.asList(4, 3, 2, 1, 0);
+        // Create wrong order by reversing the indices based on configuration size
+        List<Integer> wrongOrder = new ArrayList<>();
+        for (int i = top10Properties.getItems().size() - 1; i >= 0; i--) {
+            wrongOrder.add(i);
+        }
 
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
@@ -159,12 +171,17 @@ class Top10ControllerIntegrationTest {
         String token = challengeResponse.getBody().getToken();
         
         // Step 2: Verify we got the configured number of items
-        assertEquals(5, challengeResponse.getBody().getItems().size());
+        assertEquals(top10Properties.getItems().size(), challengeResponse.getBody().getItems().size());
         
         // Step 3: Submit an order (test endpoint accepts IndexSubmissionRequest)
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
-        request.setOrderedList(Arrays.asList(0, 1, 2, 3, 4)); // May or may not be correct due to shuffle
+        // Create identity order based on configuration size
+        List<Integer> identityOrder = new ArrayList<>();
+        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+            identityOrder.add(i);
+        }
+        request.setOrderedList(identityOrder); // May or may not be correct due to shuffle
 
         ResponseEntity<Map<String, Object>> submitResponse = controller.submitOrder(request);
 
