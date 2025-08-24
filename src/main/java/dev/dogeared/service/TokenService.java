@@ -25,8 +25,8 @@ public class TokenService {
         Date expiration = new Date(now.getTime() + tokenProperties.getValidityMs());
         
         return Jwts.builder()
-                .setIssuedAt(now)
-                .setExpiration(expiration)
+                .issuedAt(now)
+                .expiration(expiration)
                 .signWith(secretKey)
                 .compact();
     }
@@ -37,11 +37,11 @@ public class TokenService {
         }
         
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(secretKey)
+            Claims claims = Jwts.parser()
+                    .verifyWith(secretKey)
                     .build()
-                    .parseClaimsJws(token)
-                    .getBody();
+                    .parseSignedClaims(token)
+                    .getPayload();
             
             return claims.getExpiration().after(new Date());
         } catch (Exception e) {
