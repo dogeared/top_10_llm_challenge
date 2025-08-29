@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("rate-limit-test")
+@ActiveProfiles({"test", "ratelimit"})
 class RateLimitingIntegrationTest {
 
     @Autowired
@@ -35,11 +35,10 @@ class RateLimitingIntegrationTest {
     void shouldEventuallyRateLimit() throws Exception {
         String clientIp = "192.168.1.100";
         
-        // Make multiple requests - eventually should get rate limited
-        // This verifies rate limiting is working, regardless of exact limits
+        // Make multiple requests - with test config (burst=3), should get rate limited after 3 requests
         boolean wasRateLimited = false;
         
-        for (int i = 1; i <= 10; i++) {
+        for (int i = 1; i <= 5; i++) {
             MvcResult result = mockMvc.perform(get("/api/challenge")
                     .header("X-Forwarded-For", clientIp))
                     .andReturn();
