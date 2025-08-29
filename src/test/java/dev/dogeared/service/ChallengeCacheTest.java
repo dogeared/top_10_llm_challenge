@@ -23,7 +23,10 @@ class ChallengeCacheTest {
     @BeforeEach
     void setUp() {
         tokenProperties = new TokenProperties();
-        tokenProperties.setValidityMs(100L); // Short expiration for testing
+        // Set up challenge token expiration
+        TokenProperties.Challenge challenge = new TokenProperties.Challenge();
+        challenge.setExpiration(100L); // Short expiration for testing
+        tokenProperties.setChallenge(challenge);
         challengeCache = new ChallengeCache(tokenProperties);
     }
 
