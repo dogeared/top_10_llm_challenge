@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.RateLimitingProperties;
+import dev.dogeared.config.ConfigProperties;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.Refill;
@@ -14,16 +14,16 @@ import java.util.concurrent.ConcurrentMap;
 public class RateLimitingService {
 
     private final ConcurrentMap<String, Bucket> buckets = new ConcurrentHashMap<>();
-    private final RateLimitingProperties rateLimitingProperties;
+    private final ConfigProperties configProperties;
 
-    public RateLimitingService(RateLimitingProperties rateLimitingProperties) {
-        this.rateLimitingProperties = rateLimitingProperties;
+    public RateLimitingService(ConfigProperties configProperties) {
+        this.configProperties = configProperties;
     }
 
     public Bucket createNewBucket() {
         Bandwidth limit = Bandwidth.classic(
-            rateLimitingProperties.getBurstCapacity(),
-            Refill.intervally(rateLimitingProperties.getRequestsPerMinute(), Duration.ofMinutes(1))
+            configProperties.getRateLimiting().getBurstCapacity(),
+            Refill.intervally(configProperties.getRateLimiting().getRequestsPerMinute(), Duration.ofMinutes(1))
         );
         return Bucket.builder()
                 .addLimit(limit)

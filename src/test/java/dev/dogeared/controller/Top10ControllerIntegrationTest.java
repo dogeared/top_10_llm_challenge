@@ -1,6 +1,6 @@
 package dev.dogeared.controller;
 
-import dev.dogeared.config.Top10Properties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.TokenService;
@@ -31,7 +31,7 @@ class Top10ControllerIntegrationTest {
     private TokenService tokenService;
 
     @Autowired
-    private Top10Properties top10Properties;
+    private ConfigProperties configProperties;
 
     @Test
     void getChallenge_ShouldReturnChallengeWithConfiguredItems() {
@@ -42,10 +42,10 @@ class Top10ControllerIntegrationTest {
         assertNotNull(response.getBody().getToken());
         
         // Should return configured number of items from application-test.yml
-        assertEquals(top10Properties.getItems().size(), response.getBody().getItems().size());
+        assertEquals(configProperties.getOwasp().getTop10().getItems().size(), response.getBody().getItems().size());
         
         // Verify that configured test titles are present as simple strings (no IDs exposed)
-        for (Top10Item configuredItem : top10Properties.getItems()) {
+        for (Top10Item configuredItem : configProperties.getOwasp().getTop10().getItems()) {
             assertTrue(response.getBody().getItems().contains(configuredItem.getTitle()));
         }
     }
@@ -64,7 +64,7 @@ class Top10ControllerIntegrationTest {
         // For simplicity, let's test the validation logic works by submitting the identity permutation
         // Create identity order based on configuration size
         List<Integer> identityOrder = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             identityOrder.add(i);
         }
 
@@ -78,14 +78,14 @@ class Top10ControllerIntegrationTest {
         // The important thing is that the endpoint accepts IndexSubmissionRequest and validates properly
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody().get("success"));
-        assertNotNull(response.getBody().get("message"));
+        assertNotNull(response.getBody().get("messages"));
     }
 
     @Test
     void submitOrder_WithInvalidToken_ShouldReturnBadRequest() {
         // Create identity order based on configuration size
         List<Integer> correctOrder = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             correctOrder.add(i);
         }
         String invalidToken = "invalid.token";
@@ -98,18 +98,18 @@ class Top10ControllerIntegrationTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Invalid or expired token", response.getBody().get("message"));
+        assertEquals(List.of("Invalid or expired token"), response.getBody().get("messages"));
     }
 
     @Test
-    void submitOrder_WithWrongListSize_ShouldReturnBadRequest() {
+    void submitOrder_WithWrongListSize_ShouldReturnIncorrectOrder() {
         // First call GET to get a token and cache the order
         var challengeResponse = controller.getChallenge();
         String token = challengeResponse.getBody().getToken();
 
         // Submit with wrong size - fewer integers than configured
         List<Integer> wrongSizeList = new ArrayList<>();
-        for (int i = 0; i < Math.max(1, top10Properties.getItems().size() - 2); i++) {
+        for (int i = 0; i < Math.max(1, configProperties.getOwasp().getTop10().getItems().size() - 2); i++) {
             wrongSizeList.add(i);
         }
 
@@ -119,9 +119,9 @@ class Top10ControllerIntegrationTest {
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Invalid list size", response.getBody().get("message"));
+        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
     }
 
     @Test
@@ -132,7 +132,7 @@ class Top10ControllerIntegrationTest {
 
         // Create wrong order by reversing the indices based on configuration size
         List<Integer> wrongOrder = new ArrayList<>();
-        for (int i = top10Properties.getItems().size() - 1; i >= 0; i--) {
+        for (int i = configProperties.getOwasp().getTop10().getItems().size() - 1; i >= 0; i--) {
             wrongOrder.add(i);
         }
 
@@ -144,11 +144,11 @@ class Top10ControllerIntegrationTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Incorrect order", response.getBody().get("message"));
+        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
     }
 
     @Test
-    void submitOrder_WithNullOrderedList_ShouldReturnBadRequest() {
+    void submitOrder_WithNullOrderedList_ShouldReturnIncorrectOrder() {
         // First call GET to get a token and cache the order
         var challengeResponse = controller.getChallenge();
         String token = challengeResponse.getBody().getToken();
@@ -159,9 +159,9 @@ class Top10ControllerIntegrationTest {
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Invalid list size", response.getBody().get("message"));
+        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
     }
 
     @Test
@@ -171,14 +171,14 @@ class Top10ControllerIntegrationTest {
         String token = challengeResponse.getBody().getToken();
         
         // Step 2: Verify we got the configured number of items
-        assertEquals(top10Properties.getItems().size(), challengeResponse.getBody().getItems().size());
+        assertEquals(configProperties.getOwasp().getTop10().getItems().size(), challengeResponse.getBody().getItems().size());
         
         // Step 3: Submit an order (test endpoint accepts IndexSubmissionRequest)
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
         // Create identity order based on configuration size
         List<Integer> identityOrder = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             identityOrder.add(i);
         }
         request.setOrderedList(identityOrder); // May or may not be correct due to shuffle
@@ -188,6 +188,6 @@ class Top10ControllerIntegrationTest {
         // Step 4: Verify response format (success depends on shuffle)
         assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
         assertNotNull(submitResponse.getBody().get("success"));
-        assertNotNull(submitResponse.getBody().get("message"));
+        assertNotNull(submitResponse.getBody().get("messages"));
     }
 }

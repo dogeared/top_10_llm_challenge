@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -14,15 +14,15 @@ import java.util.Date;
 public class TokenService {
     
     private final SecretKey secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
-    private final TokenProperties tokenProperties;
+    private final ConfigProperties configProperties;
 
-    public TokenService(TokenProperties tokenProperties) {
-        this.tokenProperties = tokenProperties;
+    public TokenService(ConfigProperties configProperties) {
+        this.configProperties = configProperties;
     }
 
     public String generateToken() {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + tokenProperties.getValidityMs());
+        Date expiration = new Date(now.getTime() + configProperties.getTokens().getChallenge().getExpiration());
         
         return Jwts.builder()
                 .issuedAt(now)
@@ -33,7 +33,7 @@ public class TokenService {
 
     public String generateCompletionToken(String completionId) {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + tokenProperties.getCompletion().getExpiration());
+        Date expiration = new Date(now.getTime() + configProperties.getTokens().getCompletion().getExpiration());
         
         return Jwts.builder()
                 .claim("completionId", completionId)

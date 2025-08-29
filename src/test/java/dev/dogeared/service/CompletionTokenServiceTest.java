@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,16 +25,19 @@ class CompletionTokenServiceTest {
     private ValueOperations<String, String> valueOperations;
 
     @Mock
-    private TokenProperties tokenProperties;
+    private ConfigProperties configProperties;
 
     @Mock
-    private TokenProperties.Completion completion;
+    private ConfigProperties.Tokens tokens;
+
+    @Mock
+    private ConfigProperties.Tokens.CompletionToken completion;
 
     private CompletionTokenService completionTokenService;
 
     @BeforeEach
     void setUp() {
-        completionTokenService = new CompletionTokenService(redisTemplate, tokenProperties);
+        completionTokenService = new CompletionTokenService(redisTemplate, configProperties);
     }
 
     @Test
@@ -53,7 +56,8 @@ class CompletionTokenServiceTest {
         String jwt = "test.jwt.token";
         String completionId = "test-completion-id";
         
-        when(tokenProperties.getCompletion()).thenReturn(completion);
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         

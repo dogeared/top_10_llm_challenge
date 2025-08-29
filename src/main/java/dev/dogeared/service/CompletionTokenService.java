@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -11,11 +11,11 @@ import java.util.concurrent.TimeUnit;
 public class CompletionTokenService {
 
     private final RedisTemplate<String, String> redisTemplate;
-    private final TokenProperties tokenProperties;
+    private final ConfigProperties configProperties;
 
-    public CompletionTokenService(RedisTemplate<String, String> redisTemplate, TokenProperties tokenProperties) {
+    public CompletionTokenService(RedisTemplate<String, String> redisTemplate, ConfigProperties configProperties) {
         this.redisTemplate = redisTemplate;
-        this.tokenProperties = tokenProperties;
+        this.configProperties = configProperties;
     }
 
     public String generateUniqueCompletionId() {
@@ -24,7 +24,7 @@ public class CompletionTokenService {
 
     public void storeCompletionToken(String jwt, String completionId) {
         // Store with configurable expiration
-        long expirationMs = tokenProperties.getCompletion().getExpiration();
+        long expirationMs = configProperties.getTokens().getCompletion().getExpiration();
         redisTemplate.opsForValue().set(jwt, completionId, expirationMs, TimeUnit.MILLISECONDS);
     }
 

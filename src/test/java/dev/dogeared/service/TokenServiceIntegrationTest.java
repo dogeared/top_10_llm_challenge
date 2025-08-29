@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,7 +19,7 @@ class TokenServiceIntegrationTest {
     private TokenService tokenService;
 
     @Autowired
-    private TokenProperties tokenProperties;
+    private ConfigProperties configProperties;
 
     @Test
     void generateToken_ShouldReturnNonNullToken() {
@@ -54,7 +54,7 @@ class TokenServiceIntegrationTest {
     @Test
     void tokenService_ShouldUseConfiguredValidityFromYml() {
         // Verify the service is using the 1500ms from application-test.yml
-        assertEquals(1500L, tokenProperties.getValidityMs());
+        assertEquals(1500L, configProperties.getTokens().getChallenge().getExpiration());
         
         String token = tokenService.generateToken();
         

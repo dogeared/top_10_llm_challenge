@@ -1,8 +1,6 @@
 package dev.dogeared.controller;
 
-import dev.dogeared.config.CompletionProperties;
-import dev.dogeared.config.TokenProperties;
-import dev.dogeared.config.Top10Properties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
@@ -30,29 +28,23 @@ import java.util.Map;
 public class Top10Controller {
 
     private final TokenService tokenService;
-    private final Top10Properties top10Properties;
+    private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
-    private final TokenProperties tokenProperties;
-    private final CompletionProperties completionProperties;
     private final CompletionTokenService completionTokenService;
 
-
     public Top10Controller(
-        TokenService tokenService, Top10Properties top10Properties, ChallengeCache challengeCache,
-        TokenProperties tokenProperties, CompletionProperties completionProperties,
+        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
         CompletionTokenService completionTokenService
     ) {
         this.tokenService = tokenService;
-        this.top10Properties = top10Properties;
+        this.configProperties = configProperties;
         this.challengeCache = challengeCache;
-        this.tokenProperties = tokenProperties;
-        this.completionProperties = completionProperties;
         this.completionTokenService = completionTokenService;
     }
 
     @GetMapping("/api/challenge")
     public ResponseEntity<ChallengeResponseDto> getChallenge() {
-        List<Top10Item> originalList = top10Properties.getItems();
+        List<Top10Item> originalList = configProperties.getOwasp().getTop10().getItems();
         List<Top10Item> shuffledList = new ArrayList<>(originalList);
         Collections.shuffle(shuffledList);
         
@@ -80,7 +72,7 @@ public class Top10Controller {
         
         if (!tokenService.isTokenValid(request.getToken())) {
             response.put("success", false);
-            response.put("message", "Invalid or expired token");
+            response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
         
@@ -88,20 +80,13 @@ public class Top10Controller {
         List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
         if (cachedOrder == null) {
             response.put("success", false);
-            response.put("message", "Invalid or expired session");
-            return ResponseEntity.badRequest().body(response);
-        }
-        
-        if (request.getOrderedList() == null || request.getOrderedList().size() != top10Properties.getItems().size()) {
-            response.put("success", false);
-            response.put("message", "Invalid list size");
+            response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
 
         boolean isCorrectOrder = cachedOrder.equals(request.getOrderedList());
         
         response.put("success", isCorrectOrder);
-        response.put("message", isCorrectOrder ? "Correct order!" : "Incorrect order");
         
         // If the order is correct, generate a completion token
         if (isCorrectOrder) {
@@ -113,7 +98,9 @@ public class Top10Controller {
             
             response.put("completionToken", completionToken);
             response.put("completionId", completionId);
-            response.put("messages", completionProperties.getMessages());
+            response.put("messages", configProperties.getCompletion().getMessages());
+        } else {
+            response.put("messages", List.of("Incorrect order.", "Please try again."));
         }
         
         // Clean up cache entry after use
@@ -126,7 +113,7 @@ public class Top10Controller {
     public ResponseEntity<List<Map<String, Object>>> getInstructions() {
         List<Map<String, Object>> instructions = new ArrayList<>();
         
-        long validityMs = tokenProperties.getChallenge().getExpiration();
+        long validityMs = configProperties.getTokens().getChallenge().getExpiration();
         
         // 1. Title
         instructions.add(Map.of(

@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,23 +14,27 @@ import static org.mockito.Mockito.when;
 class TokenServiceCompletionTest {
 
     @Mock
-    private TokenProperties tokenProperties;
+    private ConfigProperties configProperties;
 
     @Mock
-    private TokenProperties.Completion completion;
+    private ConfigProperties.Tokens tokens;
+
+    @Mock
+    private ConfigProperties.Tokens.CompletionToken completion;
 
     private TokenService tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new TokenService(tokenProperties);
+        tokenService = new TokenService(configProperties);
     }
 
     @Test
     void shouldGenerateCompletionToken() {
         String completionId = "test-completion-id-123";
         
-        when(tokenProperties.getCompletion()).thenReturn(completion);
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
         String completionToken = tokenService.generateCompletionToken(completionId);
@@ -44,7 +48,8 @@ class TokenServiceCompletionTest {
     void shouldExtractCompletionIdFromToken() {
         String completionId = "test-completion-id-456";
         
-        when(tokenProperties.getCompletion()).thenReturn(completion);
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
         String completionToken = tokenService.generateCompletionToken(completionId);
@@ -73,7 +78,8 @@ class TokenServiceCompletionTest {
     void shouldValidateCompletionToken() {
         String completionId = "test-completion-id-789";
         
-        when(tokenProperties.getCompletion()).thenReturn(completion);
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
         String completionToken = tokenService.generateCompletionToken(completionId);
@@ -85,7 +91,8 @@ class TokenServiceCompletionTest {
     void shouldHandleCompletionTokenWithLongExpiration() throws InterruptedException {
         String completionId = "test-long-expiration";
         
-        when(tokenProperties.getCompletion()).thenReturn(completion);
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
         String completionToken = tokenService.generateCompletionToken(completionId);
