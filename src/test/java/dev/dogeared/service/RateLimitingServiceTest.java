@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import dev.dogeared.config.RateLimitingProperties;
 import io.github.bucket4j.Bucket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,10 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class RateLimitingServiceTest {
 
     private RateLimitingService rateLimitingService;
+    private RateLimitingProperties rateLimitingProperties;
 
     @BeforeEach
     void setUp() {
-        rateLimitingService = new RateLimitingService();
+        rateLimitingProperties = new RateLimitingProperties();
+        rateLimitingProperties.setBurstCapacity(5);
+        rateLimitingProperties.setRequestsPerMinute(10);
+        rateLimitingService = new RateLimitingService(rateLimitingProperties);
     }
 
     @Test
@@ -77,5 +82,25 @@ class RateLimitingServiceTest {
         
         // key2 should still be allowed
         assertTrue(rateLimitingService.isAllowed(key2));
+    }
+
+    @Test
+    void shouldUseConfiguredBurstCapacity() {
+        // Test with different burst capacity
+        rateLimitingProperties.setBurstCapacity(3);
+        rateLimitingProperties.setRequestsPerMinute(6);
+        RateLimitingService customService = new RateLimitingService(rateLimitingProperties);
+        
+        String key = "test-custom-burst";
+        
+        // Should allow first 3 requests (custom burst limit)
+        for (int i = 0; i < 3; i++) {
+            assertTrue(customService.isAllowed(key), 
+                "Request " + (i + 1) + " should be allowed");
+        }
+        
+        // 4th request should be rejected
+        assertFalse(customService.isAllowed(key), 
+            "4th request should be rejected with burst capacity of 3");
     }
 }

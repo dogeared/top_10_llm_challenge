@@ -6,12 +6,12 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-@Profile("test")
+@Profile("test & !ratelimit")
 public class TestWebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // Don't add rate limiting interceptor in test profile
+        // Don't add rate limiting interceptor for regular tests
         // This allows existing tests to run without rate limiting interference
     }
 }

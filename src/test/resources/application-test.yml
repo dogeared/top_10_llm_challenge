@@ -14,3 +14,7 @@ owasp:
 
 token:
   validity-ms: 1500
+
+rate-limiting:
+  burst-capacity: 3
+  requests-per-minute: 6
