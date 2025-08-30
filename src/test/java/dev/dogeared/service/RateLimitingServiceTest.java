@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.RateLimitingProperties;
+import dev.dogeared.config.ConfigProperties;
 import io.github.bucket4j.Bucket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,14 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class RateLimitingServiceTest {
 
     private RateLimitingService rateLimitingService;
-    private RateLimitingProperties rateLimitingProperties;
+    private ConfigProperties configProperties;
 
     @BeforeEach
     void setUp() {
-        rateLimitingProperties = new RateLimitingProperties();
-        rateLimitingProperties.setBurstCapacity(5);
-        rateLimitingProperties.setRequestsPerMinute(10);
-        rateLimitingService = new RateLimitingService(rateLimitingProperties);
+        configProperties = new ConfigProperties();
+        configProperties.getRateLimiting().setBurstCapacity(5);
+        configProperties.getRateLimiting().setRequestsPerMinute(10);
+        rateLimitingService = new RateLimitingService(configProperties);
     }
 
     @Test
@@ -87,9 +87,10 @@ class RateLimitingServiceTest {
     @Test
     void shouldUseConfiguredBurstCapacity() {
         // Test with different burst capacity
-        rateLimitingProperties.setBurstCapacity(3);
-        rateLimitingProperties.setRequestsPerMinute(6);
-        RateLimitingService customService = new RateLimitingService(rateLimitingProperties);
+        ConfigProperties customConfigProperties = new ConfigProperties();
+        customConfigProperties.getRateLimiting().setBurstCapacity(3);
+        customConfigProperties.getRateLimiting().setRequestsPerMinute(6);
+        RateLimitingService customService = new RateLimitingService(customConfigProperties);
         
         String key = "test-custom-burst";
         

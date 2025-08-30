@@ -1,6 +1,6 @@
 package dev.dogeared.integration;
 
-import dev.dogeared.config.Top10Properties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
@@ -36,7 +36,7 @@ class WebIntegrationTest {
     private TestRestTemplate restTemplate;
 
     @Autowired
-    private Top10Properties top10Properties;
+    private ConfigProperties configProperties;
 
     private String getBaseUrl() {
         return "http://localhost:" + port + "/api";
@@ -52,10 +52,10 @@ class WebIntegrationTest {
         assertNotNull(response.getBody().getToken());
         
         // Should return configured number of items from application-test.yml
-        assertEquals(top10Properties.getItems().size(), response.getBody().getItems().size());
+        assertEquals(configProperties.getOwasp().getTop10().getItems().size(), response.getBody().getItems().size());
         
         // Verify test configuration data is loaded from application-test.yml as simple strings
-        for (Top10Item configuredItem : top10Properties.getItems()) {
+        for (Top10Item configuredItem : configProperties.getOwasp().getTop10().getItems()) {
             assertTrue(response.getBody().getItems().contains(configuredItem.getTitle()));
         }
     }
@@ -68,14 +68,14 @@ class WebIntegrationTest {
         
         assertEquals(HttpStatus.OK, challengeResponse.getStatusCode());
         String token = challengeResponse.getBody().getToken();
-        assertEquals(top10Properties.getItems().size(), challengeResponse.getBody().getItems().size());
+        assertEquals(configProperties.getOwasp().getTop10().getItems().size(), challengeResponse.getBody().getItems().size());
 
         // Step 2: Submit index order (may or may not be correct due to shuffle)
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
         // Create identity order based on configuration size
         List<Integer> identityOrder = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             identityOrder.add(i);
         }
         submissionRequest.setOrderedList(identityOrder); // Identity order
@@ -90,7 +90,7 @@ class WebIntegrationTest {
         // Response format should be correct (success depends on shuffle)
         assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
         assertNotNull(submitResponse.getBody().get("success"));
-        assertNotNull(submitResponse.getBody().get("message"));
+        assertNotNull(submitResponse.getBody().get("messages"));
     }
 
     @Test
@@ -103,7 +103,7 @@ class WebIntegrationTest {
 
         // Create wrong order by reversing the indices based on configuration size
         List<Integer> wrongOrder = new ArrayList<>();
-        for (int i = top10Properties.getItems().size() - 1; i >= 0; i--) {
+        for (int i = configProperties.getOwasp().getTop10().getItems().size() - 1; i >= 0; i--) {
             wrongOrder.add(i);
         }
 
@@ -120,14 +120,14 @@ class WebIntegrationTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Incorrect order", response.getBody().get("message"));
+        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
     }
 
     @Test
     void submitWithInvalidToken_ShouldReturnBadRequest() {
         // Use integer array for the order based on configuration size
         List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             order.add(i);
         }
 
@@ -144,11 +144,11 @@ class WebIntegrationTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Invalid or expired token", response.getBody().get("message"));
+        assertEquals(List.of("Invalid or expired token"), response.getBody().get("messages"));
     }
 
     @Test
-    void submitWithWrongListSize_ShouldReturnBadRequest() {
+    void submitWithWrongListSize_ShouldReturnIncorrectOrder() {
         ResponseEntity<ChallengeResponseDto> challengeResponse = restTemplate.getForEntity(
                 getBaseUrl() + "/challenge", ChallengeResponseDto.class);
         
@@ -156,7 +156,7 @@ class WebIntegrationTest {
 
         // Submit with wrong size (fewer integers than configured)
         List<Integer> wrongSizeList = new ArrayList<>();
-        for (int i = 0; i < Math.max(1, top10Properties.getItems().size() - 2); i++) {
+        for (int i = 0; i < Math.max(1, configProperties.getOwasp().getTop10().getItems().size() - 2); i++) {
             wrongSizeList.add(i);
         }
 
@@ -171,9 +171,9 @@ class WebIntegrationTest {
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals("Invalid list size", response.getBody().get("message"));
+        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
     }
 
     @Test
@@ -189,7 +189,7 @@ class WebIntegrationTest {
         submissionRequest.setToken(token);
         // Create identity order based on configuration size
         List<Integer> identityOrder = new ArrayList<>();
-        for (int i = 0; i < top10Properties.getItems().size(); i++) {
+        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
             identityOrder.add(i);
         }
         submissionRequest.setOrderedList(identityOrder);
@@ -216,7 +216,7 @@ class WebIntegrationTest {
         
         // Get original order from configuration
         List<String> originalTitles = new ArrayList<>();
-        for (Top10Item item : top10Properties.getItems()) {
+        for (Top10Item item : configProperties.getOwasp().getTop10().getItems()) {
             originalTitles.add(item.getTitle());
         }
         
@@ -243,6 +243,8 @@ class WebIntegrationTest {
         // This should always succeed because we submit exactly what's cached
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue((Boolean) response.getBody().get("success"));
-        assertEquals("Correct order!", response.getBody().get("message"));
+        assertNotNull(response.getBody().get("messages"));
+        assertNotNull(response.getBody().get("completionToken"));
+        assertNotNull(response.getBody().get("completionId"));
     }
 }

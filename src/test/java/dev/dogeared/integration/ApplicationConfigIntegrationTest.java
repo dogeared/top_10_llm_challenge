@@ -1,7 +1,6 @@
 package dev.dogeared.integration;
 
-import dev.dogeared.config.TokenProperties;
-import dev.dogeared.config.Top10Properties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.controller.Top10Controller;
 import dev.dogeared.service.TokenService;
 import org.junit.jupiter.api.Test;
@@ -18,10 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ApplicationConfigIntegrationTest {
 
     @Autowired
-    private TokenProperties tokenProperties;
-
-    @Autowired
-    private Top10Properties top10Properties;
+    private ConfigProperties configProperties;
 
     @Autowired
     private TokenService tokenService;
@@ -31,24 +27,24 @@ class ApplicationConfigIntegrationTest {
 
     @Test
     void applicationTestYml_ShouldLoadTokenConfiguration() {
-        assertEquals(1500L, tokenProperties.getValidityMs());
+        assertEquals(1500L, configProperties.getTokens().getChallenge().getExpiration());
     }
 
     @Test
     void applicationTestYml_ShouldLoadTop10Configuration() {
-        assertNotNull(top10Properties.getItems());
-        assertEquals(5, top10Properties.getItems().size());
+        assertNotNull(configProperties.getOwasp().getTop10().getItems());
+        assertEquals(5, configProperties.getOwasp().getTop10().getItems().size());
         
         // Verify the test configuration items are loaded
-        assertTrue(top10Properties.getItems().stream()
+        assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
                 .anyMatch(item -> "TEST01".equals(item.getId()) && "Random Security Issue Alpha".equals(item.getTitle())));
-        assertTrue(top10Properties.getItems().stream()
+        assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
                 .anyMatch(item -> "TEST02".equals(item.getId()) && "Beta Vulnerability Pattern".equals(item.getTitle())));
-        assertTrue(top10Properties.getItems().stream()
+        assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
                 .anyMatch(item -> "TEST03".equals(item.getId()) && "Gamma Risk Assessment".equals(item.getTitle())));
-        assertTrue(top10Properties.getItems().stream()
+        assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
                 .anyMatch(item -> "TEST04".equals(item.getId()) && "Delta Threat Vector".equals(item.getTitle())));
-        assertTrue(top10Properties.getItems().stream()
+        assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
                 .anyMatch(item -> "TEST05".equals(item.getId()) && "Epsilon Attack Surface".equals(item.getTitle())));
     }
 

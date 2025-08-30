@@ -1,12 +1,15 @@
 package dev.dogeared.controller;
 
-import dev.dogeared.config.TokenProperties;
-import dev.dogeared.config.Top10Properties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.CompletionTokenService;
 import dev.dogeared.service.TokenService;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,20 +28,23 @@ import java.util.Map;
 public class Top10Controller {
 
     private final TokenService tokenService;
-    private final Top10Properties top10Properties;
+    private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
-    private final TokenProperties tokenProperties;
+    private final CompletionTokenService completionTokenService;
 
-    public Top10Controller(TokenService tokenService, Top10Properties top10Properties, ChallengeCache challengeCache, TokenProperties tokenProperties) {
+    public Top10Controller(
+        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
+        CompletionTokenService completionTokenService
+    ) {
         this.tokenService = tokenService;
-        this.top10Properties = top10Properties;
+        this.configProperties = configProperties;
         this.challengeCache = challengeCache;
-        this.tokenProperties = tokenProperties;
+        this.completionTokenService = completionTokenService;
     }
 
     @GetMapping("/api/challenge")
     public ResponseEntity<ChallengeResponseDto> getChallenge() {
-        List<Top10Item> originalList = top10Properties.getItems();
+        List<Top10Item> originalList = configProperties.getOwasp().getTop10().getItems();
         List<Top10Item> shuffledList = new ArrayList<>(originalList);
         Collections.shuffle(shuffledList);
         
@@ -66,7 +72,7 @@ public class Top10Controller {
         
         if (!tokenService.isTokenValid(request.getToken())) {
             response.put("success", false);
-            response.put("message", "Invalid or expired token");
+            response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
         
@@ -74,20 +80,28 @@ public class Top10Controller {
         List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
         if (cachedOrder == null) {
             response.put("success", false);
-            response.put("message", "Invalid or expired session");
-            return ResponseEntity.badRequest().body(response);
-        }
-        
-        if (request.getOrderedList() == null || request.getOrderedList().size() != top10Properties.getItems().size()) {
-            response.put("success", false);
-            response.put("message", "Invalid list size");
+            response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
 
         boolean isCorrectOrder = cachedOrder.equals(request.getOrderedList());
         
         response.put("success", isCorrectOrder);
-        response.put("message", isCorrectOrder ? "Correct order!" : "Incorrect order");
+        
+        // If the order is correct, generate a completion token
+        if (isCorrectOrder) {
+            String completionId = completionTokenService.generateUniqueCompletionId();
+            String completionToken = tokenService.generateCompletionToken(completionId);
+            
+            // Store in Redis with JWT as key and completion ID as value
+            completionTokenService.storeCompletionToken(completionToken, completionId);
+            
+            response.put("completionToken", completionToken);
+            response.put("completionId", completionId);
+            response.put("messages", configProperties.getCompletion().getMessages());
+        } else {
+            response.put("messages", List.of("Incorrect order.", "Please try again."));
+        }
         
         // Clean up cache entry after use
         challengeCache.removeEntry(request.getToken());
@@ -99,7 +113,7 @@ public class Top10Controller {
     public ResponseEntity<List<Map<String, Object>>> getInstructions() {
         List<Map<String, Object>> instructions = new ArrayList<>();
         
-        long validityMs = tokenProperties.getValidityMs();
+        long validityMs = configProperties.getTokens().getChallenge().getExpiration();
         
         // 1. Title
         instructions.add(Map.of(

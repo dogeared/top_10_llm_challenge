@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.CacheEntry;
 import org.springframework.stereotype.Service;
 
@@ -13,15 +13,15 @@ import java.util.concurrent.ConcurrentMap;
 public class ChallengeCache {
     
     private final ConcurrentMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
-    private final TokenProperties tokenProperties;
+    private final ConfigProperties configProperties;
 
-    public ChallengeCache(TokenProperties tokenProperties) {
-        this.tokenProperties = tokenProperties;
+    public ChallengeCache(ConfigProperties configProperties) {
+        this.configProperties = configProperties;
     }
 
     public void storeOrder(String token, List<Integer> order) {
         // Cache expires after double the token validity time
-        long cacheExpirationMs = tokenProperties.getValidityMs() * 2;
+        long cacheExpirationMs = configProperties.getTokens().getChallenge().getExpiration() * 2;
         LocalDateTime expirationTime = LocalDateTime.now().plusNanos(cacheExpirationMs * 1_000_000);
         
         CacheEntry entry = new CacheEntry(order, expirationTime);

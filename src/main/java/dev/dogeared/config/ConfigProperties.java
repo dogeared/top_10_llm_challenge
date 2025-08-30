@@ -1,0 +1,150 @@
+package dev.dogeared.config;
+
+import dev.dogeared.model.Top10Item;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+@Component
+@ConfigurationProperties
+public class ConfigProperties {
+    private OwaspLlm owasp = new OwaspLlm();
+    private Completion completion = new Completion();
+    private Tokens tokens = new Tokens();
+    private RateLimiting rateLimiting = new RateLimiting();
+
+    public OwaspLlm getOwasp() {
+        return owasp;
+    }
+
+    public void setOwasp(OwaspLlm owasp) {
+        this.owasp = owasp;
+    }
+
+    public Completion getCompletion() {
+        return completion;
+    }
+
+    public void setCompletion(Completion completion) {
+        this.completion = completion;
+    }
+
+    public Tokens getTokens() {
+        return tokens;
+    }
+
+    public void setTokens(Tokens tokens) {
+        this.tokens = tokens;
+    }
+
+    public RateLimiting getRateLimiting() {
+        return rateLimiting;
+    }
+
+    public void setRateLimiting(RateLimiting rateLimiting) {
+        this.rateLimiting = rateLimiting;
+    }
+
+    public static class OwaspLlm {
+        private Top10 top10 = new Top10();
+
+        public Top10 getTop10() {
+            return top10;
+        }
+
+        public void setTop10(Top10 top10) {
+            this.top10 = top10;
+        }
+
+        public static class Top10 {
+            private List<Top10Item> items;
+
+            public List<Top10Item> getItems() {
+                return items;
+            }
+
+            public void setItems(List<Top10Item> items) {
+                this.items = items;
+            }
+        }
+    }
+
+    public static class Completion {
+        private List<String> messages;
+
+        public List<String> getMessages() {
+            return messages;
+        }
+
+        public void setMessages(List<String> messages) {
+            this.messages = messages;
+        }
+    }
+
+    public static class Tokens {
+        private Challenge challenge = new Challenge();
+        private CompletionToken completion = new CompletionToken();
+
+        public Challenge getChallenge() {
+            return challenge;
+        }
+
+        public void setChallenge(Challenge challenge) {
+            this.challenge = challenge;
+        }
+
+        public CompletionToken getCompletion() {
+            return completion;
+        }
+
+        public void setCompletion(CompletionToken completion) {
+            this.completion = completion;
+        }
+
+        public static class Challenge {
+            private long expiration;
+
+            public long getExpiration() {
+                return expiration;
+            }
+
+            public void setExpiration(long expiration) {
+                this.expiration = expiration;
+            }
+        }
+
+        public static class CompletionToken {
+            private long expiration;
+
+            public long getExpiration() {
+                return expiration;
+            }
+
+            public void setExpiration(long expiration) {
+                this.expiration = expiration;
+            }
+        }
+    }
+
+    public static class RateLimiting {
+        private int burstCapacity = 5;
+        private int requestsPerMinute = 10;
+
+        public int getBurstCapacity() {
+            return burstCapacity;
+        }
+
+        public void setBurstCapacity(int burstCapacity) {
+            this.burstCapacity = burstCapacity;
+        }
+
+        public int getRequestsPerMinute() {
+            return requestsPerMinute;
+        }
+
+        public void setRequestsPerMinute(int requestsPerMinute) {
+            this.requestsPerMinute = requestsPerMinute;
+        }
+    }
+}

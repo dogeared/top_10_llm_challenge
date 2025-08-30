@@ -11,10 +11,11 @@ owasp:
         title: Delta Threat Vector
       - id: TEST05
         title: Epsilon Attack Surface
-
-token:
-  validity-ms: 1500
-
 rate-limiting:
   burst-capacity: 3
   requests-per-minute: 6
+tokens:
+  challenge:
+    expiration: 1500
+  completion:
+    expiration: 31536000000  # 1 year in milliseconds

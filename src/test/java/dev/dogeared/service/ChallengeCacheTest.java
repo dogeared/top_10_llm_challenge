@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.TokenProperties;
+import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,13 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class ChallengeCacheTest {
 
     private ChallengeCache challengeCache;
-    private TokenProperties tokenProperties;
+    private ConfigProperties configProperties;
 
     @BeforeEach
     void setUp() {
-        tokenProperties = new TokenProperties();
-        tokenProperties.setValidityMs(100L); // Short expiration for testing
-        challengeCache = new ChallengeCache(tokenProperties);
+        configProperties = new ConfigProperties();
+        // Set up challenge token expiration
+        configProperties.getTokens().getChallenge().setExpiration(100L); // Short expiration for testing
+        challengeCache = new ChallengeCache(configProperties);
     }
 
     @Test
