@@ -8,6 +8,8 @@ import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.CompletionTokenService;
 import dev.dogeared.service.TokenService;
 import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +34,8 @@ public class Top10Controller {
     private final ChallengeCache challengeCache;
     private final CompletionTokenService completionTokenService;
 
+    private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
+
     public Top10Controller(
         TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
         CompletionTokenService completionTokenService
@@ -50,18 +54,24 @@ public class Top10Controller {
         
         // Create the response with titles
         List<String> titlesList = new ArrayList<>();
-        List<Integer> orderIndexes = new ArrayList<>();
+        List<Integer> correctAnswer = new ArrayList<>();
         
         for (Top10Item shuffledItem : shuffledList) {
             titlesList.add(shuffledItem.getTitle());
-            // Find the original index of this item
-            orderIndexes.add(originalList.indexOf(shuffledItem));
+        }
+        
+        // For each position in the correct order, find which shuffled position has that item
+        for (int correctPos = 0; correctPos < originalList.size(); correctPos++) {
+            Top10Item correctItem = originalList.get(correctPos);
+            int shuffledPos = shuffledList.indexOf(correctItem);
+            correctAnswer.add(shuffledPos);
         }
         
         String token = tokenService.generateToken();
         
-        // Store the order in cache with token as key
-        challengeCache.storeOrder(token, orderIndexes);
+        // Store the correct answer in cache with token as key
+        challengeCache.storeOrder(token, correctAnswer);
+        log.debug("Stored order for token {}: {}", token, correctAnswer);
         
         return ResponseEntity.ok(new ChallengeResponseDto(titlesList, token));
     }
@@ -78,6 +88,7 @@ public class Top10Controller {
         
         // Get cached order for this token
         List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
+        log.debug("Retrieved order for token {}: {}", request.getToken(), cachedOrder);
         if (cachedOrder == null) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
@@ -137,15 +148,15 @@ public class Top10Controller {
         
         // 4. POST endpoint info
         List<Map<String, Object>> postEndpoint = new ArrayList<>();
-        postEndpoint.add(Map.of("description", "Submit your solution in the right order"));
+        postEndpoint.add(Map.of("description", "Submit your solution: for each correct position, specify which shuffled position has that item"));
         postEndpoint.add(Map.of("url", "/api/challenge"));
         postEndpoint.add(Map.of("body", Map.of(
             "token", "String (token from GET response)",
-            "orderedList", "zero-based array of integers (your solution)"
+            "orderedList", "Array of integers: orderedList[i] = shuffled position that has the item for correct position i"
         )));
         postEndpoint.add(Map.of("response", Map.of(
             "success", "Boolean (true if correct)",
-            "message", "String (result message)"
+            "messages", "Array of strings (result messages)"
         )));
         instructions.add(Map.of("POST", postEndpoint));
         

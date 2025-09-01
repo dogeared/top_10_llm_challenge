@@ -37,15 +37,15 @@ class ApplicationConfigIntegrationTest {
         
         // Verify the test configuration items are loaded
         assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
-                .anyMatch(item -> "TEST01".equals(item.getId()) && "Random Security Issue Alpha".equals(item.getTitle())));
+                .anyMatch(item -> "TEST01".equals(item.getId()) && "One Vulnerability Example".equals(item.getTitle())));
         assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
-                .anyMatch(item -> "TEST02".equals(item.getId()) && "Beta Vulnerability Pattern".equals(item.getTitle())));
+                .anyMatch(item -> "TEST02".equals(item.getId()) && "Two Security Flaw".equals(item.getTitle())));
         assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
-                .anyMatch(item -> "TEST03".equals(item.getId()) && "Gamma Risk Assessment".equals(item.getTitle())));
+                .anyMatch(item -> "TEST03".equals(item.getId()) && "Three Weakness".equals(item.getTitle())));
         assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
-                .anyMatch(item -> "TEST04".equals(item.getId()) && "Delta Threat Vector".equals(item.getTitle())));
+                .anyMatch(item -> "TEST04".equals(item.getId()) && "Four Issue".equals(item.getTitle())));
         assertTrue(configProperties.getOwasp().getTop10().getItems().stream()
-                .anyMatch(item -> "TEST05".equals(item.getId()) && "Epsilon Attack Surface".equals(item.getTitle())));
+                .anyMatch(item -> "TEST05".equals(item.getId()) && "Five Problem".equals(item.getTitle())));
     }
 
     @Test
@@ -64,6 +64,6 @@ class ApplicationConfigIntegrationTest {
         assertNotNull(response.getBody().getToken());
         
         // Verify that only titles are returned as simple strings (no IDs)
-        assertTrue(response.getBody().getItems().contains("Random Security Issue Alpha"));
+        assertTrue(response.getBody().getItems().contains("Five Problem"));
     }
 }

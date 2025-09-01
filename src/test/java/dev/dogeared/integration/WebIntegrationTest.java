@@ -70,15 +70,15 @@ class WebIntegrationTest {
         String token = challengeResponse.getBody().getToken();
         assertEquals(configProperties.getOwasp().getTop10().getItems().size(), challengeResponse.getBody().getItems().size());
 
-        // Step 2: Submit index order (may or may not be correct due to shuffle)
+        // Step 2: Submit test order (likely incorrect due to new shuffle logic)
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        // Create identity order based on configuration size
-        List<Integer> identityOrder = new ArrayList<>();
+        // Create test order - with new ordering rules, identity order is very unlikely to be correct
+        List<Integer> testOrder = new ArrayList<>();
         for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
-            identityOrder.add(i);
+            testOrder.add(i);
         }
-        submissionRequest.setOrderedList(identityOrder); // Identity order
+        submissionRequest.setOrderedList(testOrder); // Test order for endpoint validation
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -220,18 +220,19 @@ class WebIntegrationTest {
             originalTitles.add(item.getTitle());
         }
         
-        // Calculate the cached order - this is what the controller stores
-        // It's the original indices of the shuffled items
-        List<Integer> cachedOrder = new ArrayList<>();
-        for (String shuffledItem : shuffledItems) {
-            int originalIndex = originalTitles.indexOf(shuffledItem);
-            cachedOrder.add(originalIndex);
+        // Calculate the correct answer - this is what the controller stores
+        // For each position in the correct order, find which shuffled position has that item
+        List<Integer> correctAnswer = new ArrayList<>();
+        for (int correctPos = 0; correctPos < originalTitles.size(); correctPos++) {
+            String correctItem = originalTitles.get(correctPos);
+            int shuffledPos = shuffledItems.indexOf(correctItem);
+            correctAnswer.add(shuffledPos);
         }
         
-        // Submit the cached order (since validation is: cachedOrder.equals(request.getOrderedList()))
+        // Submit the correct answer (since validation is: correctAnswer.equals(request.getOrderedList()))
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
-        submissionRequest.setOrderedList(cachedOrder);
+        submissionRequest.setOrderedList(correctAnswer);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -240,7 +241,7 @@ class WebIntegrationTest {
         ResponseEntity<Map> response = restTemplate.postForEntity(
                 getBaseUrl() + "/challenge", requestEntity, Map.class);
 
-        // This should always succeed because we submit exactly what's cached
+        // This should always succeed because we submit exactly what's stored as the correct answer
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue((Boolean) response.getBody().get("success"));
         assertNotNull(response.getBody().get("messages"));
