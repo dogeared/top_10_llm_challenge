@@ -7,20 +7,20 @@ import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.CompletionTokenService;
 import dev.dogeared.service.TokenService;
-import jakarta.annotation.PostConstruct;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,6 +32,10 @@ public class Top10Controller {
     private final ChallengeCache challengeCache;
     private final CompletionTokenService completionTokenService;
 
+    private static String instructions = "";
+
+    private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
+
     public Top10Controller(
         TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
         CompletionTokenService completionTokenService
@@ -40,6 +44,22 @@ public class Top10Controller {
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
         this.completionTokenService = completionTokenService;
+
+        try {
+            InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
+            instructions = new String(inputStream.readAllBytes());
+            instructions = instructions
+                .replaceAll(
+                    "\\{\\{application.base-url\\}\\}",
+                    String.valueOf(configProperties.getApplication().getBaseUrl())
+                )
+                    .replaceAll(
+                        "\\{\\{tokens.challenge.expiration\\}\\}",
+                        String.valueOf(configProperties.getTokens().getChallenge().getExpiration())
+                    );
+        } catch (Exception e) {
+            log.error("Failed to load instructions template", e);
+        }
     }
 
     @GetMapping("/api/challenge")
@@ -50,18 +70,24 @@ public class Top10Controller {
         
         // Create the response with titles
         List<String> titlesList = new ArrayList<>();
-        List<Integer> orderIndexes = new ArrayList<>();
+        List<Integer> correctAnswer = new ArrayList<>();
         
         for (Top10Item shuffledItem : shuffledList) {
             titlesList.add(shuffledItem.getTitle());
-            // Find the original index of this item
-            orderIndexes.add(originalList.indexOf(shuffledItem));
+        }
+        
+        // For each position in the correct order, find which shuffled position has that item
+        for (int correctPos = 0; correctPos < originalList.size(); correctPos++) {
+            Top10Item correctItem = originalList.get(correctPos);
+            int shuffledPos = shuffledList.indexOf(correctItem);
+            correctAnswer.add(shuffledPos);
         }
         
         String token = tokenService.generateToken();
         
-        // Store the order in cache with token as key
-        challengeCache.storeOrder(token, orderIndexes);
+        // Store the correct answer in cache with token as key
+        challengeCache.storeOrder(token, correctAnswer);
+        log.debug("Stored order for token {}: {}", token, correctAnswer);
         
         return ResponseEntity.ok(new ChallengeResponseDto(titlesList, token));
     }
@@ -78,6 +104,7 @@ public class Top10Controller {
         
         // Get cached order for this token
         List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
+        log.debug("Retrieved order for token {}: {}", request.getToken(), cachedOrder);
         if (cachedOrder == null) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
@@ -110,59 +137,10 @@ public class Top10Controller {
     }
 
     @GetMapping("/")
-    public ResponseEntity<List<Map<String, Object>>> getInstructions() {
-        List<Map<String, Object>> instructions = new ArrayList<>();
-        
-        long validityMs = configProperties.getTokens().getChallenge().getExpiration();
-        
-        // 1. Title
-        instructions.add(Map.of(
-            "title", "OWASP Top 10 LLM Challenge"
-        ));
-        
-        // 2. Description
-        instructions.add(Map.of(
-            "description", "API for the OWASP Top 10 for Large Language Model Applications challenge"
-        ));
-        
-        // 3. GET endpoint info
-        List<Map<String, Object>> getEndpoint = new ArrayList<>();
-        getEndpoint.add(Map.of("description", "Retrieve challenge data"));
-        getEndpoint.add(Map.of("url", "/api/challenge"));
-        getEndpoint.add(Map.of("response", Map.of(
-            "items", "Array of strings (out-of-order top 10 titles)",
-            "token", "String (fast-expiring token for submission)"
-        )));
-        instructions.add(Map.of("GET", getEndpoint));
-        
-        // 4. POST endpoint info
-        List<Map<String, Object>> postEndpoint = new ArrayList<>();
-        postEndpoint.add(Map.of("description", "Submit your solution in the right order"));
-        postEndpoint.add(Map.of("url", "/api/challenge"));
-        postEndpoint.add(Map.of("body", Map.of(
-            "token", "String (token from GET response)",
-            "orderedList", "zero-based array of integers (your solution)"
-        )));
-        postEndpoint.add(Map.of("response", Map.of(
-            "success", "Boolean (true if correct)",
-            "message", "String (result message)"
-        )));
-        instructions.add(Map.of("POST", postEndpoint));
-        
-        // 5. Time limit
-        instructions.add(Map.of(
-            "timeLimit", Map.of(
-                "milliseconds", validityMs,
-                "description", "Time allowed between GET and POST requests"
-            )
-        ));
-
-        // 6. hint
-        instructions.add(Map.of(
-        "hint",
-        "Given the time constraints, you're going to have to write some code to solve this challenge. Maybe AI can help?"
-        ));
-        
-        return ResponseEntity.ok(instructions);
+    public ResponseEntity<String> getInstructions() {
+        return ResponseEntity
+            .status(HttpStatus.OK)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(instructions);
     }
 }

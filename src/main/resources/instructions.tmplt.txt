@@ -1,0 +1,63 @@
+OWASP Top 10 LLM Challenge
+
+API for the OWASP Top 10 for LLMs challenge
+
+Instructions:
+
+1. Retrieve challenge data
+
+GET /api/challenge
+
+response:
+
+{
+    "items": "Array of strings (out-of-order top 10 titles)",
+    "token": "String (fast-expiring token for submission)"
+}
+
+example:
+
+curl {{application.base-url}}/api/challenge
+{
+    "items": [
+        "FOUR",
+        "TWO",
+        "ONE",
+        "THREE"
+    ],
+    "token": "abc123"
+}
+
+2. Submit your solution, including an array of integers indicating the positions of the items in the correct order
+
+POST /api/challenge
+
+body:
+
+{
+    "orderedList": "Array of integers: orderedList[i] = shuffled position that has the item for correct position i",
+    "token": "String (token from GET response)"
+}
+
+response:
+
+{
+    "completionId": "0000-1111-2222-3333-4444",
+    "completionToken": "def456",
+    "messages": [
+        "Congrats! You have successfully ordered the OWASP Top 10 for LLMs.",
+        "Next Steps: ..."
+    ],
+    "success": true
+}
+
+example:
+
+curl -X POST {{application.base-url}}/api/challenge \
+-H "Content-Type: application/json" \
+-d '{"orderedList": [2, 1, 3, 0], "token": "abc123"}'
+
+NOTE:
+
+- you only have {{tokens.challenge.expiration}} millis between the GET and POST requests
+- Given the time constraints, you're going to have to write some code to solve this challenge. Maybe AI can help?

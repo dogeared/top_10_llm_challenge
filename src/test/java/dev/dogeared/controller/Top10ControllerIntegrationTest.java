@@ -51,34 +51,39 @@ class Top10ControllerIntegrationTest {
     }
 
     @Test
-    void submitOrder_WithValidTokenAndCorrectOrder_ShouldReturnSuccess() {
-        // This test needs to be rewritten to use deterministic data since we can't predict the shuffled order
-        // For now, let's test with a fixed scenario by manually controlling the cache
-        
-        // First call GET to get a token and cache the order
+    void submitOrder_WithValidTokenAndRandomOrder_ShouldWorkCorrectly() {
+        // First call GET to get a token and the shuffled items
         var challengeResponse = controller.getChallenge();
         String token = challengeResponse.getBody().getToken();
+        List<String> shuffledItems = challengeResponse.getBody().getItems();
         
-        // Since shuffle is random, we need to retrieve what was actually cached and calculate the correct response
-        // The test will pass by using reflection or by creating a deterministic test
-        // For simplicity, let's test the validation logic works by submitting the identity permutation
-        // Create identity order based on configuration size
-        List<Integer> identityOrder = new ArrayList<>();
-        for (int i = 0; i < configProperties.getOwasp().getTop10().getItems().size(); i++) {
-            identityOrder.add(i);
+        // Get original order from configuration
+        List<String> originalTitles = new ArrayList<>();
+        for (Top10Item item : configProperties.getOwasp().getTop10().getItems()) {
+            originalTitles.add(item.getTitle());
+        }
+        
+        // Calculate the correct answer - this is what the controller stores
+        // For each position in the correct order, find which shuffled position has that item
+        List<Integer> correctOrder = new ArrayList<>();
+        for (int correctPos = 0; correctPos < originalTitles.size(); correctPos++) {
+            String correctItem = originalTitles.get(correctPos);
+            int shuffledPos = shuffledItems.indexOf(correctItem);
+            correctOrder.add(shuffledPos);
         }
 
         IndexSubmissionRequest request = new IndexSubmissionRequest();
         request.setToken(token);
-        request.setOrderedList(identityOrder);
+        request.setOrderedList(correctOrder);
 
         ResponseEntity<Map<String, Object>> response = controller.submitOrder(request);
 
-        // This test may fail or succeed depending on the random shuffle
-        // The important thing is that the endpoint accepts IndexSubmissionRequest and validates properly
+        // This should always succeed because we submit exactly what's stored as the correct answer
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody().get("success"));
+        assertTrue((Boolean) response.getBody().get("success"));
         assertNotNull(response.getBody().get("messages"));
+        assertNotNull(response.getBody().get("completionToken"));
+        assertNotNull(response.getBody().get("completionId"));
     }
 
     @Test

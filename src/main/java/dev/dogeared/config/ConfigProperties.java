@@ -13,6 +13,7 @@ public class ConfigProperties {
     private Completion completion = new Completion();
     private Tokens tokens = new Tokens();
     private RateLimiting rateLimiting = new RateLimiting();
+    private Application application = new Application();
 
     public OwaspLlm getOwasp() {
         return owasp;
@@ -44,6 +45,14 @@ public class ConfigProperties {
 
     public void setRateLimiting(RateLimiting rateLimiting) {
         this.rateLimiting = rateLimiting;
+    }
+
+    public Application getApplication() {
+        return application;
+    }
+
+    public void setApplication(Application application) {
+        this.application = application;
     }
 
     public static class OwaspLlm {
@@ -145,6 +154,18 @@ public class ConfigProperties {
 
         public void setRequestsPerMinute(int requestsPerMinute) {
             this.requestsPerMinute = requestsPerMinute;
+        }
+    }
+
+    public static class Application {
+        private String baseUrl = "http://localhost:8080";
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
         }
     }
 }
