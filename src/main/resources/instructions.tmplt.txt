@@ -1,6 +1,6 @@
 OWASP Top 10 LLM Challenge
 
-API for the OWASP Top 10 for LLMs challenge
+API for the "2025 OWASP Top 10 for LLMs" challenge
 
 Instructions:
 
