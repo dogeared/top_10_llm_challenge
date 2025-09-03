@@ -1,6 +1,3 @@
-rate-limiting:
-  burst-capacity: 3
-  requests-per-minute: 6
 bucket4j:
   enabled: false
 logging:
