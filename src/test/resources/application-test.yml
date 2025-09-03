@@ -19,3 +19,5 @@ tokens:
     expiration: 1500
   completion:
     expiration: 31536000000  # 1 year in milliseconds
+bucket4j:
+  enabled: false
