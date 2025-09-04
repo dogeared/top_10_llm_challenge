@@ -6,8 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,11 +28,17 @@ class TokenServiceCompletionTest {
     @Mock
     private ConfigProperties.Tokens.CompletionToken completion;
 
+    @Mock
+    private RedisTemplate<String, String> redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
     private TokenService tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new TokenService(configProperties);
+        tokenService = new TokenService(configProperties, redisTemplate);
     }
 
     @Test
@@ -102,5 +114,82 @@ class TokenServiceCompletionTest {
         
         assertTrue(tokenService.isTokenValid(completionToken));
         assertEquals(completionId, tokenService.getCompletionIdFromToken(completionToken));
+    }
+
+    // Tests for methods moved from CompletionTokenService
+    
+    @Test
+    void shouldGenerateUniqueCompletionId() {
+        String id1 = tokenService.generateUniqueCompletionId();
+        String id2 = tokenService.generateUniqueCompletionId();
+        
+        assertNotNull(id1);
+        assertNotNull(id2);
+        assertNotEquals(id1, id2);
+        assertTrue(id1.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
+    }
+
+    @Test
+    void shouldStoreCompletionToken() {
+        String jwt = "test.jwt.token";
+        String completionId = "test-completion-id";
+        
+        when(configProperties.getTokens()).thenReturn(tokens);
+        when(tokens.getCompletion()).thenReturn(completion);
+        when(completion.getExpiration()).thenReturn(31536000000L);
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        
+        tokenService.storeCompletionToken(jwt, completionId);
+        
+        verify(valueOperations).set(jwt, completionId, 31536000000L, TimeUnit.MILLISECONDS);
+    }
+
+    @Test
+    void shouldRetrieveCompletionId() {
+        String jwt = "test.jwt.token";
+        String expectedId = "test-completion-id";
+        
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(jwt)).thenReturn(expectedId);
+        
+        String actualId = tokenService.getCompletionId(jwt);
+        
+        assertEquals(expectedId, actualId);
+        verify(valueOperations).get(jwt);
+    }
+
+    @Test
+    void shouldReturnNullWhenCompletionIdNotFound() {
+        String jwt = "nonexistent.jwt.token";
+        
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(jwt)).thenReturn(null);
+        
+        String actualId = tokenService.getCompletionId(jwt);
+        
+        assertNull(actualId);
+    }
+
+    @Test
+    void shouldValidateCompletionTokenInRedis() {
+        String jwt = "valid.jwt.token";
+        
+        when(redisTemplate.hasKey(jwt)).thenReturn(true);
+        
+        boolean isValid = tokenService.isValidCompletionToken(jwt);
+        
+        assertTrue(isValid);
+        verify(redisTemplate).hasKey(jwt);
+    }
+
+    @Test
+    void shouldReturnFalseForInvalidCompletionTokenInRedis() {
+        String jwt = "invalid.jwt.token";
+        
+        when(redisTemplate.hasKey(jwt)).thenReturn(false);
+        
+        boolean isValid = tokenService.isValidCompletionToken(jwt);
+        
+        assertFalse(isValid);
     }
 }

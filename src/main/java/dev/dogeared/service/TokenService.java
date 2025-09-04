@@ -5,19 +5,24 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class TokenService {
     
     private final SecretKey secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
     private final ConfigProperties configProperties;
+    private final RedisTemplate<String, String> redisTemplate;
 
-    public TokenService(ConfigProperties configProperties) {
+    public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
+        this.redisTemplate = redisTemplate;
     }
 
     public String generateToken() {
@@ -77,5 +82,24 @@ public class TokenService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // Methods moved from CompletionTokenService
+    public String generateUniqueCompletionId() {
+        return UUID.randomUUID().toString();
+    }
+
+    public void storeCompletionToken(String jwt, String completionId) {
+        // Store with configurable expiration
+        long expirationMs = configProperties.getTokens().getCompletion().getExpiration();
+        redisTemplate.opsForValue().set(jwt, completionId, expirationMs, TimeUnit.MILLISECONDS);
+    }
+
+    public String getCompletionId(String jwt) {
+        return redisTemplate.opsForValue().get(jwt);
+    }
+
+    public boolean isValidCompletionToken(String jwt) {
+        return redisTemplate.hasKey(jwt);
     }
 }

@@ -6,7 +6,6 @@ import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
-import dev.dogeared.service.CompletionTokenService;
 import dev.dogeared.service.TokenService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +37,6 @@ public class Top10Controller {
     private final TokenService tokenService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
-    private final CompletionTokenService completionTokenService;
     private final ObjectMapper objectMapper;
 
     private static String instructions = "";
@@ -47,12 +45,11 @@ public class Top10Controller {
 
     public Top10Controller(
         TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
-        CompletionTokenService completionTokenService, ObjectMapper objectMapper
+        ObjectMapper objectMapper
     ) {
         this.tokenService = tokenService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
-        this.completionTokenService = completionTokenService;
         this.objectMapper = objectMapper;
 
         try {
@@ -149,11 +146,11 @@ public class Top10Controller {
         
         // If the order is correct, generate a completion token
         if (isCorrectOrder) {
-            String completionId = completionTokenService.generateUniqueCompletionId();
+            String completionId = tokenService.generateUniqueCompletionId();
             String completionToken = tokenService.generateCompletionToken(completionId);
             
             // Store in Redis with JWT as key and completion ID as value
-            completionTokenService.storeCompletionToken(completionToken, completionId);
+            tokenService.storeCompletionToken(completionToken, completionId);
             
             response.put("completionToken", completionToken);
             response.put("completionId", completionId);
