@@ -1,0 +1,5 @@
+bucket4j:
+  enabled: false
+logging:
+  level:
+    com.giffing.bucket4j: DEBUG

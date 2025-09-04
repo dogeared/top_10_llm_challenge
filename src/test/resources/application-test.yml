@@ -11,11 +11,10 @@ owasp:
         title: Four Issue
       - id: TEST05
         title: Five Problem
-rate-limiting:
-  burst-capacity: 3
-  requests-per-minute: 6
 tokens:
   challenge:
     expiration: 1500
   completion:
     expiration: 31536000000  # 1 year in milliseconds
+bucket4j:
+  enabled: false
