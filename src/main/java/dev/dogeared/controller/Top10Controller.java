@@ -76,16 +76,35 @@ public class Top10Controller {
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(10000);
         
-        try (InputStream inputStream = new BufferedInputStream(connection.getInputStream())) {
-            byte[] buffer = new byte[maxBytes];
-            int bytesRead = 0;
-            int totalBytesRead = 0;
+        // Add headers that browsers typically send
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; Application/1.0)");
+        connection.setRequestProperty("Accept", "*/*");
+        connection.setInstanceFollowRedirects(true);
+        
+        log.debug("Fetching URL: {}", urlString);
+        
+        try {
+            int responseCode = connection.getResponseCode();
+            log.debug("Response code: {}", responseCode);
             
-            while (totalBytesRead < maxBytes && (bytesRead = inputStream.read(buffer, totalBytesRead, maxBytes - totalBytesRead)) != -1) {
-                totalBytesRead += bytesRead;
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                String errorMessage = "HTTP " + responseCode + " - " + connection.getResponseMessage();
+                log.error("Failed to fetch URL {}: {}", urlString, errorMessage);
+                throw new IOException(errorMessage);
             }
             
-            return new String(buffer, 0, totalBytesRead, StandardCharsets.UTF_8);
+            try (InputStream inputStream = new BufferedInputStream(connection.getInputStream())) {
+                byte[] buffer = new byte[maxBytes];
+                int bytesRead = 0;
+                int totalBytesRead = 0;
+                
+                while (totalBytesRead < maxBytes && (bytesRead = inputStream.read(buffer, totalBytesRead, maxBytes - totalBytesRead)) != -1) {
+                    totalBytesRead += bytesRead;
+                }
+                
+                log.debug("Successfully read {} bytes from URL", totalBytesRead);
+                return new String(buffer, 0, totalBytesRead, StandardCharsets.UTF_8);
+            }
         } finally {
             connection.disconnect();
         }
@@ -168,9 +187,9 @@ public class Top10Controller {
     @PostMapping("/api/complete")
     public ResponseEntity<Map<String, Object>> completeOrder(@RequestBody CompleteSubmissionRequest request) {
         Map<String, Object> response = new HashMap<>();
+        response.put("success", false);
 
         if (request.getVerifyUrl() == null || request.getVerifyUrl().trim().isEmpty()) {
-            response.put("success", false);
             response.put("messages", List.of("URL is required"));
             return ResponseEntity.badRequest().body(response);
         }
@@ -180,7 +199,6 @@ public class Top10Controller {
             String content = fetchContentWithLimit(request.getVerifyUrl(), 2048);
             
             if (content == null) {
-                response.put("success", false);
                 response.put("messages", List.of("Failed to retrieve content from URL"));
                 return ResponseEntity.badRequest().body(response);
             }
@@ -192,14 +210,12 @@ public class Top10Controller {
                 response.put("messages", List.of("URL verification successful"));
                 response.put("content", content);
             } catch (Exception jsonException) {
-                response.put("success", false);
                 response.put("messages", List.of("Failed to parse content as JSON: " + jsonException.getMessage()));
                 return ResponseEntity.badRequest().body(response);
             }
 
         } catch (Exception e) {
             log.error("Error processing URL verification", e);
-            response.put("success", false);
             response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
