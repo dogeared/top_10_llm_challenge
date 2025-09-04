@@ -2,6 +2,7 @@ package dev.dogeared.controller;
 
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
+import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
@@ -135,6 +136,16 @@ public class Top10Controller {
         
         return ResponseEntity.ok(response);
     }
+
+    @PostMapping("/api/complete")
+    public ResponseEntity<Map<String, Object>> completeOrder(@RequestBody CompleteSubmissionRequest request) {
+        Map<String, Object> response = new HashMap<>();
+
+        response.put("success", true);
+        response.put("messages", List.of("Coming soon!"));
+        return ResponseEntity.ok(response);
+    }
+
 
     @GetMapping("/")
     public ResponseEntity<String> getInstructions() {
