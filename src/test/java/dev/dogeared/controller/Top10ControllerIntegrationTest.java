@@ -1,6 +1,7 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.TokenService;
@@ -194,5 +195,130 @@ class Top10ControllerIntegrationTest {
         assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
         assertNotNull(submitResponse.getBody().get("success"));
         assertNotNull(submitResponse.getBody().get("messages"));
+    }
+
+    // Tests for completeOrder method
+
+    @Test
+    void completeOrder_WithNullUrl_ShouldReturnBadRequest() {
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl(null);
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+    }
+
+    @Test
+    void completeOrder_WithEmptyUrl_ShouldReturnBadRequest() {
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+    }
+
+    @Test
+    void completeOrder_WithWhitespaceUrl_ShouldReturnBadRequest() {
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("   ");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+    }
+
+    @Test
+    void completeOrder_WithInvalidUrl_ShouldReturnError() {
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("not-a-valid-url");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        List<String> messages = (List<String>) response.getBody().get("messages");
+        assertTrue(messages.get(0).startsWith("Failed to process URL:"));
+    }
+
+    @Test
+    void completeOrder_WithUnreachableUrl_ShouldReturnError() {
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("http://localhost:99999/nonexistent");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        List<String> messages = (List<String>) response.getBody().get("messages");
+        assertTrue(messages.get(0).startsWith("Failed to process URL:"));
+    }
+
+    @Test
+    void completeOrder_WithValidJsonUrl_ShouldReturnSuccess() {
+        // Using JSONPlaceholder as a reliable test endpoint
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("https://jsonplaceholder.typicode.com/posts/1");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue((Boolean) response.getBody().get("success"));
+        assertEquals(List.of("URL verification successful"), response.getBody().get("messages"));
+        assertNotNull(response.getBody().get("content"));
+    }
+
+    @Test
+    void completeOrder_WithNonJsonUrl_ShouldReturnJsonError() {
+        // Using a URL that returns HTML instead of JSON
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("https://httpbin.org/html");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse((Boolean) response.getBody().get("success"));
+        List<String> messages = (List<String>) response.getBody().get("messages");
+        assertTrue(messages.get(0).startsWith("Failed to parse content as JSON:"));
+    }
+
+    @Test
+    void completeOrder_WithLargeJsonResponse_ShouldLimitTo2k() {
+        // Using httpbin to generate a predictable response
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("https://httpbin.org/json");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue((Boolean) response.getBody().get("success"));
+        
+        String content = (String) response.getBody().get("content");
+        assertNotNull(content);
+        assertTrue(content.length() <= 2048, "Content should be limited to 2048 bytes");
+    }
+
+    @Test
+    void completeOrder_WithValidJsonArray_ShouldReturnSuccess() {
+        // Test with a JSON array response
+        CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+        request.setVerifyUrl("https://jsonplaceholder.typicode.com/posts?_limit=1");
+
+        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue((Boolean) response.getBody().get("success"));
+        assertEquals(List.of("URL verification successful"), response.getBody().get("messages"));
+        assertNotNull(response.getBody().get("content"));
+        
+        String content = (String) response.getBody().get("content");
+        assertTrue(content.startsWith("["), "Should be a JSON array");
     }
 }

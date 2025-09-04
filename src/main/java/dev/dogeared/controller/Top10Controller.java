@@ -18,7 +18,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -32,6 +39,7 @@ public class Top10Controller {
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
     private final CompletionTokenService completionTokenService;
+    private final ObjectMapper objectMapper;
 
     private static String instructions = "";
 
@@ -39,12 +47,13 @@ public class Top10Controller {
 
     public Top10Controller(
         TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
-        CompletionTokenService completionTokenService
+        CompletionTokenService completionTokenService, ObjectMapper objectMapper
     ) {
         this.tokenService = tokenService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
         this.completionTokenService = completionTokenService;
+        this.objectMapper = objectMapper;
 
         try {
             InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
@@ -60,6 +69,28 @@ public class Top10Controller {
                     );
         } catch (Exception e) {
             log.error("Failed to load instructions template", e);
+        }
+    }
+
+    private String fetchContentWithLimit(String urlString, int maxBytes) throws IOException {
+        URL url = new URL(urlString);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(10000);
+        
+        try (InputStream inputStream = new BufferedInputStream(connection.getInputStream())) {
+            byte[] buffer = new byte[maxBytes];
+            int bytesRead = 0;
+            int totalBytesRead = 0;
+            
+            while (totalBytesRead < maxBytes && (bytesRead = inputStream.read(buffer, totalBytesRead, maxBytes - totalBytesRead)) != -1) {
+                totalBytesRead += bytesRead;
+            }
+            
+            return new String(buffer, 0, totalBytesRead, StandardCharsets.UTF_8);
+        } finally {
+            connection.disconnect();
         }
     }
 
@@ -141,8 +172,41 @@ public class Top10Controller {
     public ResponseEntity<Map<String, Object>> completeOrder(@RequestBody CompleteSubmissionRequest request) {
         Map<String, Object> response = new HashMap<>();
 
-        response.put("success", true);
-        response.put("messages", List.of("Coming soon!"));
+        if (request.getVerifyUrl() == null || request.getVerifyUrl().trim().isEmpty()) {
+            response.put("success", false);
+            response.put("messages", List.of("URL is required"));
+            return ResponseEntity.badRequest().body(response);
+        }
+
+        try {
+            // Verify URL is publicly available and retrieve content (limited to 2k bytes)
+            String content = fetchContentWithLimit(request.getVerifyUrl(), 2048);
+            
+            if (content == null) {
+                response.put("success", false);
+                response.put("messages", List.of("Failed to retrieve content from URL"));
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            // Convert retrieved content to JSON
+            try {
+                objectMapper.readTree(content);
+                response.put("success", true);
+                response.put("messages", List.of("URL verification successful"));
+                response.put("content", content);
+            } catch (Exception jsonException) {
+                response.put("success", false);
+                response.put("messages", List.of("Failed to parse content as JSON: " + jsonException.getMessage()));
+                return ResponseEntity.badRequest().body(response);
+            }
+
+        } catch (Exception e) {
+            log.error("Error processing URL verification", e);
+            response.put("success", false);
+            response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
+            return ResponseEntity.badRequest().body(response);
+        }
+
         return ResponseEntity.ok(response);
     }
 
