@@ -11,10 +11,14 @@ owasp:
         title: Four Issue
       - id: TEST05
         title: Five Problem
-tokens:
-  challenge:
-    expiration: 1500
-  completion:
-    expiration: 31536000000  # 1 year in milliseconds
+
+application:
+  scm-account-min-days: 30
+  tokens:
+    challenge:
+      expiration: 1500
+    completion:
+      expiration: 31536000000  # 1 year in milliseconds
+
 bucket4j:
   enabled: false

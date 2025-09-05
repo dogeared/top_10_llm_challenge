@@ -23,6 +23,9 @@ class TokenServiceCompletionTest {
     private ConfigProperties configProperties;
 
     @Mock
+    private ConfigProperties.Application application;
+
+    @Mock
     private ConfigProperties.Tokens tokens;
 
     @Mock
@@ -45,7 +48,8 @@ class TokenServiceCompletionTest {
     void shouldGenerateCompletionToken() {
         String completionId = "test-completion-id-123";
         
-        when(configProperties.getTokens()).thenReturn(tokens);
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
@@ -60,7 +64,8 @@ class TokenServiceCompletionTest {
     void shouldExtractCompletionIdFromToken() {
         String completionId = "test-completion-id-456";
         
-        when(configProperties.getTokens()).thenReturn(tokens);
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
@@ -90,7 +95,8 @@ class TokenServiceCompletionTest {
     void shouldValidateCompletionToken() {
         String completionId = "test-completion-id-789";
         
-        when(configProperties.getTokens()).thenReturn(tokens);
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
@@ -103,7 +109,8 @@ class TokenServiceCompletionTest {
     void shouldHandleCompletionTokenWithLongExpiration() throws InterruptedException {
         String completionId = "test-long-expiration";
         
-        when(configProperties.getTokens()).thenReturn(tokens);
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         
@@ -134,7 +141,8 @@ class TokenServiceCompletionTest {
         String jwt = "test.jwt.token";
         String completionId = "test-completion-id";
         
-        when(configProperties.getTokens()).thenReturn(tokens);
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);

@@ -27,7 +27,7 @@ class ApplicationConfigIntegrationTest {
 
     @Test
     void applicationTestYml_ShouldLoadTokenConfiguration() {
-        assertEquals(1500L, configProperties.getTokens().getChallenge().getExpiration());
+        assertEquals(1500L, configProperties.getApplication().getTokens().getChallenge().getExpiration());
     }
 
     @Test

@@ -24,7 +24,7 @@ class ChallengeCacheTest {
     void setUp() {
         configProperties = new ConfigProperties();
         // Set up challenge token expiration
-        configProperties.getTokens().getChallenge().setExpiration(100L); // Short expiration for testing
+        configProperties.getApplication().getTokens().getChallenge().setExpiration(100L); // Short expiration for testing
         challengeCache = new ChallengeCache(configProperties);
     }
 

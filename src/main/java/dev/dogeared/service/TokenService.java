@@ -27,7 +27,7 @@ public class TokenService {
 
     public String generateToken() {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + configProperties.getTokens().getChallenge().getExpiration());
+        Date expiration = new Date(now.getTime() + configProperties.getApplication().getTokens().getChallenge().getExpiration());
         
         return Jwts.builder()
                 .issuedAt(now)
@@ -38,7 +38,7 @@ public class TokenService {
 
     public String generateCompletionToken(String completionId) {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + configProperties.getTokens().getCompletion().getExpiration());
+        Date expiration = new Date(now.getTime() + configProperties.getApplication().getTokens().getCompletion().getExpiration());
         
         return Jwts.builder()
                 .claim("completionId", completionId)
@@ -91,7 +91,7 @@ public class TokenService {
 
     public void storeCompletionToken(String jwt, String completionId) {
         // Store with configurable expiration
-        long expirationMs = configProperties.getTokens().getCompletion().getExpiration();
+        long expirationMs = configProperties.getApplication().getTokens().getCompletion().getExpiration();
         redisTemplate.opsForValue().set(jwt, completionId, expirationMs, TimeUnit.MILLISECONDS);
     }
 

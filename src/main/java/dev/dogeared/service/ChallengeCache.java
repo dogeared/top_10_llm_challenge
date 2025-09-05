@@ -21,7 +21,7 @@ public class ChallengeCache {
 
     public void storeOrder(String token, List<Integer> order) {
         // Cache expires after double the token validity time
-        long cacheExpirationMs = configProperties.getTokens().getChallenge().getExpiration() * 2;
+        long cacheExpirationMs = configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
         LocalDateTime expirationTime = LocalDateTime.now().plusNanos(cacheExpirationMs * 1_000_000);
         
         CacheEntry entry = new CacheEntry(order, expirationTime);

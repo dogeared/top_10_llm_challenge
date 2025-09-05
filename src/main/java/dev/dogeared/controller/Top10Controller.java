@@ -1,14 +1,18 @@
 package dev.dogeared.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.SCMUserValidationService;
 import dev.dogeared.service.TokenService;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,22 +39,24 @@ import java.util.Map;
 public class Top10Controller {
 
     private final TokenService tokenService;
+    private final SCMUserValidationService scmUserValidationService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
-    private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    
 
     private static String instructions = "";
 
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
     public Top10Controller(
-        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache,
-        ObjectMapper objectMapper
+        TokenService tokenService, SCMUserValidationService scmUserValidationService,
+        ConfigProperties configProperties, ChallengeCache challengeCache
     ) {
         this.tokenService = tokenService;
+        this.scmUserValidationService = scmUserValidationService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
-        this.objectMapper = objectMapper;
 
         try {
             InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
@@ -62,7 +68,7 @@ public class Top10Controller {
                 )
                     .replaceAll(
                         "\\{\\{tokens.challenge.expiration\\}\\}",
-                        String.valueOf(configProperties.getTokens().getChallenge().getExpiration())
+                        String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
                     );
         } catch (Exception e) {
             log.error("Failed to load instructions template", e);
@@ -194,6 +200,14 @@ public class Top10Controller {
             return ResponseEntity.badRequest().body(response);
         }
 
+        int minDays = configProperties.getApplication().getScmAccountMinDays();
+        boolean isAccountOldEnough = scmUserValidationService.validateGitHub(request.getVerifyUrl(), minDays);
+
+        if (!isAccountOldEnough) {
+            response.put("messages", List.of("GitHub account is not old enough (minimum " + minDays + " days required)"));
+            return ResponseEntity.badRequest().body(response);
+        }
+
         try {
             // Verify URL is publicly available and retrieve content (limited to 2k bytes)
             String content = fetchContentWithLimit(request.getVerifyUrl(), 2048);
@@ -205,7 +219,13 @@ public class Top10Controller {
 
             // Convert retrieved content to JSON
             try {
-                objectMapper.readTree(content);
+                JsonNode contentNode = objectMapper.readTree(content);
+                // TODO:
+                // - obtain completionToken
+                // - validate JWT and ensure it's not expired
+                // - lookup JWT in Redis to get completionId
+                // - if everything checks out, save new key/value with scm username and date
+                // - generate new prize token and return to user
                 response.put("success", true);
                 response.put("messages", List.of("URL verification successful"));
                 response.put("content", content);

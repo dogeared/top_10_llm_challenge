@@ -11,7 +11,6 @@ import java.util.List;
 public class ConfigProperties {
     private OwaspLlm owasp = new OwaspLlm();
     private Completion completion = new Completion();
-    private Tokens tokens = new Tokens();
     private RateLimiting rateLimiting = new RateLimiting();
     private Application application = new Application();
 
@@ -31,13 +30,6 @@ public class ConfigProperties {
         this.completion = completion;
     }
 
-    public Tokens getTokens() {
-        return tokens;
-    }
-
-    public void setTokens(Tokens tokens) {
-        this.tokens = tokens;
-    }
 
     public RateLimiting getRateLimiting() {
         return rateLimiting;
@@ -159,6 +151,8 @@ public class ConfigProperties {
 
     public static class Application {
         private String baseUrl = "http://localhost:8080";
+        private int scmAccountMinDays = 90;
+        private Tokens tokens = new Tokens();
 
         public String getBaseUrl() {
             return baseUrl;
@@ -166,6 +160,22 @@ public class ConfigProperties {
 
         public void setBaseUrl(String baseUrl) {
             this.baseUrl = baseUrl;
+        }
+
+        public int getScmAccountMinDays() {
+            return scmAccountMinDays;
+        }
+
+        public void setScmAccountMinDays(int scmAccountMinDays) {
+            this.scmAccountMinDays = scmAccountMinDays;
+        }
+
+        public Tokens getTokens() {
+            return tokens;
+        }
+
+        public void setTokens(Tokens tokens) {
+            this.tokens = tokens;
         }
     }
 }
