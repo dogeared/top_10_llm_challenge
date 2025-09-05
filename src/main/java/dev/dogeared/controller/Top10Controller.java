@@ -7,6 +7,7 @@ import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.SCMUserValidationService;
 import dev.dogeared.service.TokenService;
 import jakarta.annotation.PostConstruct;
@@ -39,7 +40,6 @@ import java.util.Map;
 public class Top10Controller {
 
     private final TokenService tokenService;
-    private final SCMUserValidationService scmUserValidationService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -50,11 +50,9 @@ public class Top10Controller {
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
     public Top10Controller(
-        TokenService tokenService, SCMUserValidationService scmUserValidationService,
-        ConfigProperties configProperties, ChallengeCache challengeCache
+        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache
     ) {
         this.tokenService = tokenService;
-        this.scmUserValidationService = scmUserValidationService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
 
@@ -72,47 +70,6 @@ public class Top10Controller {
                     );
         } catch (Exception e) {
             log.error("Failed to load instructions template", e);
-        }
-    }
-
-    private String fetchContentWithLimit(String urlString, int maxBytes) throws IOException {
-        URL url = new URL(urlString);
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        connection.setRequestMethod("GET");
-        connection.setConnectTimeout(5000);
-        connection.setReadTimeout(10000);
-        
-        // Add headers that browsers typically send
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; Application/1.0)");
-        connection.setRequestProperty("Accept", "*/*");
-        connection.setInstanceFollowRedirects(true);
-        
-        log.debug("Fetching URL: {}", urlString);
-        
-        try {
-            int responseCode = connection.getResponseCode();
-            log.debug("Response code: {}", responseCode);
-            
-            if (responseCode != HttpURLConnection.HTTP_OK) {
-                String errorMessage = "HTTP " + responseCode + " - " + connection.getResponseMessage();
-                log.error("Failed to fetch URL {}: {}", urlString, errorMessage);
-                throw new IOException(errorMessage);
-            }
-            
-            try (InputStream inputStream = new BufferedInputStream(connection.getInputStream())) {
-                byte[] buffer = new byte[maxBytes];
-                int bytesRead = 0;
-                int totalBytesRead = 0;
-                
-                while (totalBytesRead < maxBytes && (bytesRead = inputStream.read(buffer, totalBytesRead, maxBytes - totalBytesRead)) != -1) {
-                    totalBytesRead += bytesRead;
-                }
-                
-                log.debug("Successfully read {} bytes from URL", totalBytesRead);
-                return new String(buffer, 0, totalBytesRead, StandardCharsets.UTF_8);
-            }
-        } finally {
-            connection.disconnect();
         }
     }
 
@@ -200,17 +157,28 @@ public class Top10Controller {
             return ResponseEntity.badRequest().body(response);
         }
 
+        String verifyUrl = request.getVerifyUrl().trim();
         int minDays = configProperties.getApplication().getScmAccountMinDays();
-        boolean isAccountOldEnough = scmUserValidationService.validateGitHub(request.getVerifyUrl(), minDays);
+
+        // TODO: try catch for IllegalArgumentException
+        SCMUserValidation.SupportedSCM scm = SCMUserValidation.determineSCMProvider(verifyUrl);
+        SCMUserValidation scmUserValidationService = SCMUserValidation.instances.get(scm);
+        if (scmUserValidationService == null) {
+            response.put("messages", List.of("Unsupported SCM provider in URL: " + verifyUrl));
+            return ResponseEntity.badRequest().body(response);
+        }
+        String scmUsername = scmUserValidationService.extractUsernameFromUrl(verifyUrl);
+        boolean isAccountOldEnough = scmUserValidationService.isAccountOldEnough(scmUsername, minDays);
 
         if (!isAccountOldEnough) {
-            response.put("messages", List.of("GitHub account is not old enough (minimum " + minDays + " days required)"));
+            response.put("messages", List.of("SCM account is not old enough (minimum " + minDays + " days required)"));
             return ResponseEntity.badRequest().body(response);
         }
 
         try {
             // Verify URL is publicly available and retrieve content (limited to 2k bytes)
-            String content = fetchContentWithLimit(request.getVerifyUrl(), 2048);
+            // TODO: add max size to application config
+            String content = scmUserValidationService.fetchContent(verifyUrl, 2048);
             
             if (content == null) {
                 response.put("messages", List.of("Failed to retrieve content from URL"));
