@@ -236,7 +236,7 @@ class Top10ControllerIntegrationTest {
     }
 
     @Test
-    void completeOrder_WithNonGitHubUrl_ShouldReturnGitHubValidationError() {
+    void completeOrder_WithNonGitHubUrl_ShouldReturnSCMProviderError() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://example.com/not-github");
 
@@ -245,11 +245,11 @@ class Top10ControllerIntegrationTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
         List<String> messages = (List<String>) response.getBody().get("messages");
-        assertTrue(messages.get(0).contains("GitHub account is not old enough"));
+        assertTrue(messages.get(0).contains("Unsupported SCM provider"));
     }
 
     @Test
-    void completeOrder_WithNonExistentGitHubUser_ShouldReturnGitHubValidationError() {
+    void completeOrder_WithNonExistentGitHubUser_ShouldReturnAccountValidationError() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://github.com/this-user-should-not-exist-12345-xyz");
 
@@ -258,7 +258,7 @@ class Top10ControllerIntegrationTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
         List<String> messages = (List<String>) response.getBody().get("messages");
-        assertTrue(messages.get(0).contains("GitHub account is not old enough"));
+        assertTrue(messages.get(0).contains("SCM account is not old enough"));
     }
 
     @Test

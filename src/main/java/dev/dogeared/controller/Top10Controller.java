@@ -8,7 +8,6 @@ import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.SCMUserValidation;
-import dev.dogeared.service.SCMUserValidationService;
 import dev.dogeared.service.TokenService;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -160,8 +159,14 @@ public class Top10Controller {
         String verifyUrl = request.getVerifyUrl().trim();
         int minDays = configProperties.getApplication().getScmAccountMinDays();
 
-        // TODO: try catch for IllegalArgumentException
-        SCMUserValidation.SupportedSCM scm = SCMUserValidation.determineSCMProvider(verifyUrl);
+        SCMUserValidation.SupportedSCM scm;
+        try {
+            scm = SCMUserValidation.determineSCMProvider(verifyUrl);
+        } catch (IllegalArgumentException e) {
+            response.put("messages", List.of("Unsupported SCM provider in URL: " + verifyUrl));
+            return ResponseEntity.badRequest().body(response);
+        }
+
         SCMUserValidation scmUserValidationService = SCMUserValidation.instances.get(scm);
         if (scmUserValidationService == null) {
             response.put("messages", List.of("Unsupported SCM provider in URL: " + verifyUrl));
