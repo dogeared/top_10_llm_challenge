@@ -84,7 +84,9 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
             LocalDateTime creationDate = LocalDateTime.parse(gitHubUser.createdAt, DateTimeFormatter.ISO_DATE_TIME);
             LocalDateTime minimumDate = LocalDateTime.now().minus(minimumDays, ChronoUnit.DAYS);
 
-            boolean isOldEnough = creationDate.isBefore(minimumDate);
+            // Account is old enough if it was created at or before the minimum date
+            // Using isAfter with negation to handle edge cases better than isBefore
+            boolean isOldEnough = !creationDate.isAfter(minimumDate);
             log.debug("Account created: {}, Minimum date: {}, Valid: {}", creationDate, minimumDate, isOldEnough);
 
             return isOldEnough;
