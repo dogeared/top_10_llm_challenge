@@ -152,6 +152,7 @@ public class ConfigProperties {
     public static class Application {
         private String baseUrl = "http://localhost:8080";
         private int scmAccountMinDays = 90;
+        private int completionFileMaxSize = 2048;
         private Tokens tokens = new Tokens();
 
         public String getBaseUrl() {
@@ -168,6 +169,14 @@ public class ConfigProperties {
 
         public void setScmAccountMinDays(int scmAccountMinDays) {
             this.scmAccountMinDays = scmAccountMinDays;
+        }
+
+        public int getCompletionFileMaxSize() {
+            return completionFileMaxSize;
+        }
+
+        public void setCompletionFileMaxSize(int completionFileMaxSize) {
+            this.completionFileMaxSize = completionFileMaxSize;
         }
 
         public Tokens getTokens() {

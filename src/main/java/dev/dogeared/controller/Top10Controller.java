@@ -181,9 +181,8 @@ public class Top10Controller {
         }
 
         try {
-            // Verify URL is publicly available and retrieve content (limited to 2k bytes)
-            // TODO: add max size to application config
-            String content = scmUserValidationService.fetchContent(verifyUrl, 2048);
+            // Verify URL is publicly available and retrieve content (limited to by completionFileMaxSize)
+            String content = scmUserValidationService.fetchContent(verifyUrl, configProperties.getApplication().getCompletionFileMaxSize());
             
             if (content == null) {
                 response.put("messages", List.of("Failed to retrieve content from URL"));
