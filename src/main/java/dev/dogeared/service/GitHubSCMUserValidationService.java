@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.dogeared.config.ConfigProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -28,11 +29,14 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
     private final ObjectMapper objectMapper;
     private final WebClient webClient;
     private final WebClient apiWebClient;
+    private final ConfigProperties configProperties;
 
     Logger log = LoggerFactory.getLogger(GitHubSCMUserValidationService.class);
 
-    public GitHubSCMUserValidationService(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+    public GitHubSCMUserValidationService(ConfigProperties configProperties) {
+        this.configProperties = configProperties;
+
+        this.objectMapper = new ObjectMapper();
         
         // WebClient for general content fetching (GitHub raw files, etc.)
         this.webClient = WebClient.builder()
@@ -43,7 +47,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
         
         // WebClient specifically for GitHub API calls
         this.apiWebClient = WebClient.builder()
-                .baseUrl("https://api.github.com")
+                .baseUrl(configProperties.getApplication().getScm().getGithub().getApiBaseUrl())
                 .defaultHeader("User-Agent", "SCMUserValidationService/1.0")
                 .defaultHeader("Accept", "application/vnd.github.v3+json")
                 .build();
@@ -61,7 +65,10 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
 
     private GitHubUser fetchGitHubUser(String username) throws IOException {
         String apiPath = "/users/" + username;
-        log.debug("Fetching GitHub user profile from: https://api.github.com{}", apiPath);
+        log.debug(
+            "Fetching GitHub user profile from: {}}{}",
+            this.configProperties.getApplication().getScm().getGithub().getApiBaseUrl(), apiPath
+        );
 
         try {
             JsonNode jsonNode = apiWebClient

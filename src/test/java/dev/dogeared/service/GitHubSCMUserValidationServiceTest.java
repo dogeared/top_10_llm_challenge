@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,18 @@ import static org.mockito.Mockito.*;
 class GitHubSCMUserValidationServiceTest {
 
     private GitHubSCMUserValidationService service;
-    private ObjectMapper objectMapper;
+    
+    @Mock
+    private ConfigProperties mockConfigProperties;
+    
+    @Mock
+    private ConfigProperties.Application mockApplication;
+    
+    @Mock
+    private ConfigProperties.Scm mockScm;
+    
+    @Mock
+    private ConfigProperties.Scm.ScmProps mockGithubProps;
 
     @Mock
     private HttpURLConnection mockConnection;
@@ -33,8 +45,14 @@ class GitHubSCMUserValidationServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        objectMapper = new ObjectMapper();
-        service = new GitHubSCMUserValidationService(objectMapper);
+        
+        // Set up the mock configuration chain
+        when(mockConfigProperties.getApplication()).thenReturn(mockApplication);
+        when(mockApplication.getScm()).thenReturn(mockScm);
+        when(mockScm.getGithub()).thenReturn(mockGithubProps);
+        when(mockGithubProps.getApiBaseUrl()).thenReturn("https://api.github.com");
+        
+        service = new GitHubSCMUserValidationService(mockConfigProperties);
     }
 
     @Test

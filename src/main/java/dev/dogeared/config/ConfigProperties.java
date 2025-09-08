@@ -128,6 +128,66 @@ public class ConfigProperties {
         }
     }
 
+    public static class Scm {
+        private ScmProps github = new ScmProps();
+        private ScmProps gitlab = new ScmProps();
+        private ScmProps bitBucket = new ScmProps();
+
+        public ScmProps getGithub() {
+            return github;
+        }
+
+        public void setGithub(ScmProps github) {
+            this.github = github;
+        }
+
+        public ScmProps getGitlab() {
+            return gitlab;
+        }
+
+        public void setGitlab(ScmProps gitlab) {
+            this.gitlab = gitlab;
+        }
+
+        public ScmProps getBitBucket() {
+            return bitBucket;
+        }
+
+        public void setBitBucket(ScmProps bitBucket) {
+            this.bitBucket = bitBucket;
+        }
+
+        public static class ScmProps {
+            private String apiBaseUrl;
+            private String graphqlBaseUrl;
+            private String accessToken;
+
+            public String getApiBaseUrl() {
+                return apiBaseUrl;
+            }
+
+            public void setApiBaseUrl(String apiBaseUrl) {
+                this.apiBaseUrl = apiBaseUrl;
+            }
+
+            public String getGraphqlBaseUrl() {
+                return graphqlBaseUrl;
+            }
+
+            public void setGraphqlBaseUrl(String graphqlBaseUrl) {
+                this.graphqlBaseUrl = graphqlBaseUrl;
+            }
+
+            public String getAccessToken() {
+                return accessToken;
+            }
+
+            public void setAccessToken(String accessToken) {
+                this.accessToken = accessToken;
+            }
+        }
+    }
+
     public static class RateLimiting {
         private int burstCapacity = 5;
         private int requestsPerMinute = 10;
@@ -154,6 +214,7 @@ public class ConfigProperties {
         private int scmAccountMinDays = 90;
         private int completionFileMaxSize = 2048;
         private Tokens tokens = new Tokens();
+        private Scm scm = new Scm();
 
         public String getBaseUrl() {
             return baseUrl;
@@ -185,6 +246,14 @@ public class ConfigProperties {
 
         public void setTokens(Tokens tokens) {
             this.tokens = tokens;
+        }
+
+        public Scm getScm() {
+            return scm;
+        }
+
+        public void setScm(Scm scm) {
+            this.scm = scm;
         }
     }
 }
