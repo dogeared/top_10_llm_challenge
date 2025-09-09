@@ -41,7 +41,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
         this.apiWebClient = SCMWebClientUtils.createGitHubApiWebClient(
             configProperties.getApplication().getScm().getGithub().getApiBaseUrl()
         );
-        
+
         instances.put(SupportedSCM.GITHUB, this);
     }
 

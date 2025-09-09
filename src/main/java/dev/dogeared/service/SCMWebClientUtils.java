@@ -9,6 +9,8 @@ import reactor.util.retry.Retry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 public class SCMWebClientUtils {
 
@@ -17,37 +19,61 @@ public class SCMWebClientUtils {
     private static final int MAX_IN_MEMORY_SIZE = 10 * 1024 * 1024; // 10MB limit
 
     /**
+     * Creates a WebClient with configurable base URL and headers
+     * 
+     * @param baseUrl Optional base URL for the WebClient
+     * @param headers Map of header names to values (optional)
+     * @param enableLargeMemorySize Whether to enable large in-memory size for content fetching
+     * @return Configured WebClient instance
+     */
+    public static WebClient createWebClient(String baseUrl, Map<String, String> headers, boolean enableLargeMemorySize) {
+        WebClient.Builder builder = WebClient.builder();
+        
+        // Set base URL if provided
+        if (baseUrl != null && !baseUrl.trim().isEmpty()) {
+            builder.baseUrl(baseUrl);
+        }
+        
+        // Add headers if provided
+        if (headers != null && !headers.isEmpty()) {
+            headers.forEach(builder::defaultHeader);
+        }
+        
+        // Configure codec settings for content fetching
+        if (enableLargeMemorySize) {
+            builder.codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_SIZE));
+        }
+        
+        return builder.build();
+    }
+
+    /**
      * Creates a WebClient for general content fetching (GitHub raw files, etc.)
      */
     public static WebClient createContentFetchingWebClient() {
-        return WebClient.builder()
-                .defaultHeader("User-Agent", BROWSER_USER_AGENT)
-                .defaultHeader("Accept", "*/*")
-                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_SIZE))
-                .build();
+        return createWebClient(null, 
+            Map.of("User-Agent", BROWSER_USER_AGENT, "Accept", "*/*"), 
+            true);
     }
 
     /**
      * Creates a WebClient for GitHub API calls
      */
     public static WebClient createGitHubApiWebClient(String apiBaseUrl) {
-        return WebClient.builder()
-                .baseUrl(apiBaseUrl)
-                .defaultHeader("User-Agent", API_USER_AGENT)
-                .defaultHeader("Accept", "application/vnd.github.v3+json")
-                .build();
+        return createWebClient(apiBaseUrl, 
+            Map.of("User-Agent", API_USER_AGENT, "Accept", "application/vnd.github.v3+json"), 
+            false);
     }
 
     /**
      * Creates a WebClient for GitLab GraphQL API calls
      */
     public static WebClient createGitLabGraphQLWebClient(String graphqlBaseUrl, String accessToken) {
-        return WebClient.builder()
-                .baseUrl(graphqlBaseUrl)
-                .defaultHeader("User-Agent", API_USER_AGENT)
-                .defaultHeader("Authorization", "Bearer " + accessToken)
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+        return createWebClient(graphqlBaseUrl, 
+            Map.of("User-Agent", API_USER_AGENT, 
+                   "Authorization", "Bearer " + accessToken,
+                   "Content-Type", "application/json"), 
+            false);
     }
 
     /**
