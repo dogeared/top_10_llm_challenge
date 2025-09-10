@@ -107,6 +107,11 @@ public class TokenService {
         return redisTemplate.hasKey(jwt);
     }
 
+    public boolean hasUserAlreadyWonPrize(String scmProvider, String username) {
+        String key = scmProvider.toLowerCase() + ":" + username;
+        return redisTemplate.hasKey(key);
+    }
+
     public void storePrizeCompletion(String scmProvider, String username, String verifyUrl) {
         String key = scmProvider.toLowerCase() + ":" + username;
         
@@ -122,5 +127,9 @@ public class TokenService {
         } catch (Exception e) {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
+    }
+
+    public void removeCompletionToken(String jwt) {
+        redisTemplate.delete(jwt);
     }
 }

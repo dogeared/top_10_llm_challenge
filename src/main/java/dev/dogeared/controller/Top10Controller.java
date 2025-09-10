@@ -173,6 +173,13 @@ public class Top10Controller {
             return ResponseEntity.badRequest().body(response);
         }
         String scmUsername = scmUserValidationService.extractUsernameFromUrl(verifyUrl);
+        
+        // Check if user has already won a prize
+        if (tokenService.hasUserAlreadyWonPrize(scm.name(), scmUsername)) {
+            response.put("messages", List.of("You have already won your prize. Each user can only win once."));
+            return ResponseEntity.badRequest().body(response);
+        }
+        
         boolean isAccountOldEnough = scmUserValidationService.isAccountOldEnough(scmUsername, minDays);
 
         if (!isAccountOldEnough) {
@@ -221,6 +228,9 @@ public class Top10Controller {
                 
                 // Store prize completion record in Redis
                 tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
+                
+                // Remove the completion token from Redis since it's been successfully used
+                tokenService.removeCompletionToken(completionToken);
                 
                 // TODO: Generate new prize token and return to user
                 
