@@ -201,11 +201,11 @@ class Top10ControllerIntegrationTest {
     // Tests for completeOrder method
 
     @Test
-    void completeOrder_WithNullUrl_ShouldReturnBadRequest() {
+    void complete_WithNullUrl_ShouldReturnBadRequest() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl(null);
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -213,11 +213,11 @@ class Top10ControllerIntegrationTest {
     }
 
     @Test
-    void completeOrder_WithEmptyUrl_ShouldReturnBadRequest() {
+    void complete_WithEmptyUrl_ShouldReturnBadRequest() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -225,11 +225,11 @@ class Top10ControllerIntegrationTest {
     }
 
     @Test
-    void completeOrder_WithWhitespaceUrl_ShouldReturnBadRequest() {
+    void complete_WithWhitespaceUrl_ShouldReturnBadRequest() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("   ");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -237,11 +237,11 @@ class Top10ControllerIntegrationTest {
     }
 
     @Test
-    void completeOrder_WithNonGitHubUrl_ShouldReturnSCMProviderError() {
+    void complete_WithNonGitHubUrl_ShouldReturnSCMProviderError() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://example.com/not-github");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -251,11 +251,11 @@ class Top10ControllerIntegrationTest {
 
     @Test
     @Disabled("Disabled due to GitHub API rate limiting - test makes actual GitHub API calls")
-    void completeOrder_WithNonExistentGitHubUser_ShouldReturnAccountValidationError() {
+    void complete_WithNonExistentGitHubUser_ShouldReturnAccountValidationError() {
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://github.com/this-user-should-not-exist-12345-xyz");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -265,12 +265,12 @@ class Top10ControllerIntegrationTest {
 
     @Test
     @Disabled("Disabled due to GitHub API rate limiting - test makes actual GitHub API calls")
-    void completeOrder_WithValidGitHubJsonUrl_ShouldReturnSuccess() {
+    void complete_WithValidGitHubJsonUrl_ShouldReturnSuccess() {
         // Using a GitHub raw URL that returns plain text (README), not JSON
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://raw.githubusercontent.com/octocat/Hello-World/master/README");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertNotNull(response.getBody());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -290,12 +290,12 @@ class Top10ControllerIntegrationTest {
 
     @Test
     @Disabled("Disabled due to GitHub API rate limiting - test makes actual GitHub API calls")
-    void completeOrder_WithNonJsonGitHubUrl_ShouldReturnJsonError() {
+    void complete_WithNonJsonGitHubUrl_ShouldReturnJsonError() {
         // Using a GitHub URL that returns non-JSON content
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://raw.githubusercontent.com/octocat/Hello-World/master/README");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -314,12 +314,12 @@ class Top10ControllerIntegrationTest {
 
     @Test
     @Disabled("Disabled due to GitHub API rate limiting - test makes actual GitHub API calls")
-    void completeOrder_WithGitHubAccountValidation_ShouldTestAccountAge() {
+    void complete_WithGitHubAccountValidation_ShouldTestAccountAge() {
         // Test the GitHub account age validation with octocat (created 2011)
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://github.com/octocat");
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -338,13 +338,13 @@ class Top10ControllerIntegrationTest {
 
     @Test
     @Disabled("Disabled due to GitHub API rate limiting - test makes actual GitHub API calls")
-    void completeOrder_WithOldGitHubAccount_ShouldPassValidation() {
+    void complete_WithOldGitHubAccount_ShouldPassValidation() {
         // Test with an old GitHub account that should pass the age validation
         // but will fail at content processing since it's not a raw file URL
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl("https://github.com/torvalds"); // Linus Torvalds, very old account
 
-        ResponseEntity<Map<String, Object>> response = controller.completeOrder(request);
+        ResponseEntity<Map<String, Object>> response = controller.complete(request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));

@@ -9,10 +9,8 @@ import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,12 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import java.io.BufferedInputStream;
-import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -147,108 +140,51 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/complete")
-    public ResponseEntity<Map<String, Object>> completeOrder(@RequestBody CompleteSubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> complete(@RequestBody CompleteSubmissionRequest request) {
         Map<String, Object> response = new HashMap<>();
         response.put("success", false);
 
-        if (request.getVerifyUrl() == null || request.getVerifyUrl().trim().isEmpty()) {
-            response.put("messages", List.of("URL is required"));
-            return ResponseEntity.badRequest().body(response);
-        }
-
-        String verifyUrl = request.getVerifyUrl().trim();
-        int minDays = configProperties.getApplication().getScmAccountMinDays();
-
-        SCMUserValidation.SupportedSCM scm;
         try {
-            scm = SCMUserValidation.determineSCMProvider(verifyUrl);
-        } catch (IllegalArgumentException e) {
-            response.put("messages", List.of("Unsupported SCM provider in URL: " + verifyUrl));
-            return ResponseEntity.badRequest().body(response);
-        }
-
-        SCMUserValidation scmUserValidationService = SCMUserValidation.instances.get(scm);
-        if (scmUserValidationService == null) {
-            response.put("messages", List.of("Unsupported SCM provider in URL: " + verifyUrl));
-            return ResponseEntity.badRequest().body(response);
-        }
-        String scmUsername = scmUserValidationService.extractUsernameFromUrl(verifyUrl);
-        
-        // Check if user has already won a prize
-        if (tokenService.hasUserAlreadyWonPrize(scm.name(), scmUsername)) {
-            response.put("messages", List.of("You have already won your prize. Each user can only win once."));
-            return ResponseEntity.badRequest().body(response);
-        }
-        
-        boolean isAccountOldEnough = scmUserValidationService.isAccountOldEnough(scmUsername, minDays);
-
-        if (!isAccountOldEnough) {
-            response.put("messages", List.of("SCM account is not old enough (minimum " + minDays + " days required)"));
-            return ResponseEntity.badRequest().body(response);
-        }
-
-        try {
-            // Verify URL is publicly available and retrieve content (limited to by completionFileMaxSize)
-            String content = scmUserValidationService.fetchContent(verifyUrl, configProperties.getApplication().getCompletionFileMaxSize());
+            // Step 1: Validate the request URL
+            String verifyUrl = validateAndExtractUrl(request);
             
-            if (content == null) {
-                response.put("messages", List.of("Failed to retrieve content from URL"));
-                return ResponseEntity.badRequest().body(response);
-            }
-
-            // Convert retrieved content to JSON
-            try {
-                JsonNode contentNode = objectMapper.readTree(content);
-                
-                // Extract completionToken from JSON
-                JsonNode completionTokenNode = contentNode.get("completionToken");
-                if (completionTokenNode == null || completionTokenNode.isNull()) {
-                    response.put("messages", List.of("completionToken not found in content"));
-                    return ResponseEntity.badRequest().body(response);
-                }
-                
-                String completionToken = completionTokenNode.asText();
-                if (completionToken == null || completionToken.trim().isEmpty()) {
-                    response.put("messages", List.of("completionToken is empty"));
-                    return ResponseEntity.badRequest().body(response);
-                }
-                
-                // Validate JWT and ensure it's not expired
-                if (!tokenService.isTokenValid(completionToken)) {
-                    response.put("messages", List.of("Invalid or expired completion token"));
-                    return ResponseEntity.badRequest().body(response);
-                }
-                
-                // Look up the completion token in Redis
-                String completionId = tokenService.getCompletionId(completionToken);
-                if (completionId == null) {
-                    response.put("messages", List.of("Completion token not found"));
-                    return ResponseEntity.badRequest().body(response);
-                }
-                
-                // Store prize completion record in Redis
-                tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
-                
-                // Remove the completion token from Redis since it's been successfully used
-                tokenService.removeCompletionToken(completionToken);
-                
-                // TODO: Generate new prize token and return to user
-                
-                response.put("success", true);
-                response.put("messages", List.of("URL verification successful"));
-                response.put("completionId", completionId);
-            } catch (Exception jsonException) {
-                response.put("messages", List.of("Failed to parse content as JSON: " + jsonException.getMessage()));
-                return ResponseEntity.badRequest().body(response);
-            }
-
+            // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
+            SCMValidationContext context = validateSCMProvider(verifyUrl);
+            
+            // Step 3: Extract the username from the URL
+            String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
+            
+            // Step 4: Check if the user has already won a prize (prevent duplicates)
+            validateUserHasNotWonPrize(context.scm(), scmUsername);
+            
+            // Step 5: Validate that the SCM account meets minimum age requirements
+            validateAccountAge(context.scmUserValidationService(), scmUsername);
+            
+            // Step 6: Fetch and validate the content from the provided URL
+            String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
+            
+            // Step 7: Parse the content as JSON and extract the completion token
+            String completionToken = parseAndExtractCompletionToken(content);
+            
+            // Step 8: Validate the completion token (JWT signature and expiration)
+            validateCompletionToken(completionToken);
+            
+            // Step 9: Verify the completion token exists in Redis and get completion ID
+            String completionId = verifyTokenInRedis(completionToken);
+            
+            // Step 10: Complete the verification process by storing the prize record
+            completeVerification(context.scm(), scmUsername, verifyUrl, completionToken, completionId, response);
+            
+            return ResponseEntity.ok(response);
+            
+        } catch (VerificationException e) {
+            response.put("messages", List.of(e.getMessage()));
+            return ResponseEntity.badRequest().body(response);
         } catch (Exception e) {
             log.error("Error processing URL verification", e);
             response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
-
-        return ResponseEntity.ok(response);
     }
 
 
@@ -258,5 +194,182 @@ public class Top10Controller {
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
             .body(instructions);
+    }
+
+    // Private methods for the complete endpoint verification process
+
+    /**
+     * Step 1: Validates the request and extracts the URL
+     * @param request The complete submission request
+     * @return The validated and trimmed verify URL
+     * @throws VerificationException if URL is null, empty, or whitespace only
+     */
+    private String validateAndExtractUrl(CompleteSubmissionRequest request) throws VerificationException {
+        if (request.getVerifyUrl() == null || request.getVerifyUrl().trim().isEmpty()) {
+            throw new VerificationException("URL is required");
+        }
+        return request.getVerifyUrl().trim();
+    }
+
+    /**
+     * Step 2: Validates the SCM provider and creates validation context
+     * @param verifyUrl The URL to validate
+     * @return SCMValidationContext containing the SCM provider and validation service
+     * @throws VerificationException if SCM provider is unsupported or service unavailable
+     */
+    private SCMValidationContext validateSCMProvider(String verifyUrl) throws VerificationException {
+        SCMUserValidation.SupportedSCM scm;
+        try {
+            scm = SCMUserValidation.determineSCMProvider(verifyUrl);
+        } catch (IllegalArgumentException e) {
+            throw new VerificationException("Unsupported SCM provider in URL: " + verifyUrl);
+        }
+
+        SCMUserValidation scmUserValidationService = SCMUserValidation.instances.get(scm);
+        if (scmUserValidationService == null) {
+            throw new VerificationException("Unsupported SCM provider in URL: " + verifyUrl);
+        }
+
+        return new SCMValidationContext(scm, scmUserValidationService);
+    }
+
+    /**
+     * Step 4: Validates that the user has not already won a prize
+     * @param scm The SCM provider
+     * @param scmUsername The username
+     * @throws VerificationException if user has already won a prize
+     */
+    private void validateUserHasNotWonPrize(SCMUserValidation.SupportedSCM scm, String scmUsername) throws VerificationException {
+        if (tokenService.hasUserAlreadyWonPrize(scm.name(), scmUsername)) {
+            throw new VerificationException("You have already won your prize. Each user can only win once.");
+        }
+    }
+
+    /**
+     * Step 5: Validates that the SCM account meets minimum age requirements
+     * @param scmUserValidationService The SCM validation service
+     * @param scmUsername The username
+     * @throws VerificationException if account is not old enough
+     */
+    private void validateAccountAge(SCMUserValidation scmUserValidationService, String scmUsername) throws VerificationException {
+        int minDays = configProperties.getApplication().getScmAccountMinDays();
+        boolean isAccountOldEnough = scmUserValidationService.isAccountOldEnough(scmUsername, minDays);
+
+        if (!isAccountOldEnough) {
+            throw new VerificationException("SCM account is not old enough (minimum " + minDays + " days required)");
+        }
+    }
+
+    /**
+     * Step 6: Fetches content from the URL and validates it's available
+     * @param scmUserValidationService The SCM validation service
+     * @param verifyUrl The URL to fetch content from
+     * @return The content as a string
+     * @throws VerificationException if content cannot be retrieved
+     */
+    private String fetchAndValidateContent(SCMUserValidation scmUserValidationService, String verifyUrl) throws VerificationException {
+        try {
+            String content = scmUserValidationService.fetchContent(verifyUrl, configProperties.getApplication().getCompletionFileMaxSize());
+            
+            if (content == null) {
+                throw new VerificationException("Failed to retrieve content from URL");
+            }
+            
+            return content;
+        } catch (Exception e) {
+            throw new VerificationException("Failed to process URL: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Step 7: Parses the content as JSON and extracts the completion token
+     * @param content The content to parse
+     * @return The completion token
+     * @throws VerificationException if JSON parsing fails or completion token is missing/invalid
+     */
+    private String parseAndExtractCompletionToken(String content) throws VerificationException {
+        try {
+            JsonNode contentNode = objectMapper.readTree(content);
+            
+            // Extract completionToken from JSON
+            JsonNode completionTokenNode = contentNode.get("completionToken");
+            if (completionTokenNode == null || completionTokenNode.isNull()) {
+                throw new VerificationException("completionToken not found in content");
+            }
+            
+            String completionToken = completionTokenNode.asText();
+            if (completionToken == null || completionToken.trim().isEmpty()) {
+                throw new VerificationException("completionToken is empty");
+            }
+            
+            return completionToken;
+        } catch (VerificationException e) {
+            throw e; // Re-throw verification exceptions as-is
+        } catch (Exception e) {
+            throw new VerificationException("Failed to parse content as JSON: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Step 8: Validates the completion token (JWT signature and expiration)
+     * @param completionToken The completion token to validate
+     * @throws VerificationException if token is invalid or expired
+     */
+    private void validateCompletionToken(String completionToken) throws VerificationException {
+        if (!tokenService.isTokenValid(completionToken)) {
+            throw new VerificationException("Invalid or expired completion token");
+        }
+    }
+
+    /**
+     * Step 9: Verifies the completion token exists in Redis and returns completion ID
+     * @param completionToken The completion token to verify
+     * @return The completion ID
+     * @throws VerificationException if token is not found in Redis
+     */
+    private String verifyTokenInRedis(String completionToken) throws VerificationException {
+        String completionId = tokenService.getCompletionId(completionToken);
+        if (completionId == null) {
+            throw new VerificationException("Completion token not found");
+        }
+        return completionId;
+    }
+
+    /**
+     * Step 10: Completes the verification process by storing prize record and cleaning up
+     * @param scm The SCM provider
+     * @param scmUsername The username
+     * @param verifyUrl The verification URL
+     * @param completionToken The completion token
+     * @param completionId The completion ID
+     * @param response The response map to populate
+     */
+    private void completeVerification(SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl, 
+                                    String completionToken, String completionId, Map<String, Object> response) {
+        // Store prize completion record in Redis
+        tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
+        
+        // Remove the completion token from Redis since it's been successfully used
+        tokenService.removeCompletionToken(completionToken);
+        
+        // TODO: Generate new prize token and return to user
+        
+        response.put("success", true);
+        response.put("messages", List.of("URL verification successful"));
+        response.put("completionId", completionId);
+    }
+
+    /**
+     * Context record for SCM validation containing the provider and service
+     */
+    private record SCMValidationContext(SCMUserValidation.SupportedSCM scm, SCMUserValidation scmUserValidationService) {}
+
+    /**
+     * Custom exception for verification process failures
+     */
+    private static class VerificationException extends Exception {
+        public VerificationException(String message) {
+            super(message);
+        }
     }
 }
