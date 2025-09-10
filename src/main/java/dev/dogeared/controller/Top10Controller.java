@@ -355,7 +355,11 @@ public class Top10Controller {
         // TODO: Generate new prize token and return to user
         
         response.put("success", true);
-        response.put("messages", List.of("URL verification successful"));
+        response.put("messages", List.of(
+            "URL verification successful",
+            "Next step will be to give instructions on how to claim the prize.",
+            "TBD"
+        ));
         response.put("completionId", completionId);
     }
 

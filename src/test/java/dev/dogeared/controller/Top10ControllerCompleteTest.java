@@ -1,0 +1,651 @@
+package dev.dogeared.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.SCMUserValidation;
+import dev.dogeared.service.TokenService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class Top10ControllerCompleteTest {
+
+    @Mock
+    private TokenService tokenService;
+    
+    @Mock
+    private ConfigProperties configProperties;
+    
+    @Mock
+    private ConfigProperties.Application applicationConfig;
+    
+    @Mock
+    private ConfigProperties.Tokens tokens;
+    
+    @Mock
+    private ConfigProperties.Tokens.Challenge challenge;
+    
+    @Mock
+    private ChallengeCache challengeCache;
+    
+    @Mock
+    private SCMUserValidation mockSCMUserValidation;
+
+    private Top10Controller controller;
+    
+    private static final String VALID_GITHUB_URL = "https://github.com/testuser/test-repo/blob/main/completion.json";
+    private static final String VALID_COMPLETION_TOKEN = "valid.jwt.token";
+    private static final String VALID_COMPLETION_ID = "completion-123";
+    private static final String TEST_USERNAME = "testuser";
+    private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\"}";
+
+    @BeforeEach
+    void setUp() {
+        // Setup mock configuration for constructor
+        when(configProperties.getApplication()).thenReturn(applicationConfig);
+        when(applicationConfig.getBaseUrl()).thenReturn("http://localhost:8080");
+        when(applicationConfig.getTokens()).thenReturn(tokens);
+        when(tokens.getChallenge()).thenReturn(challenge);
+        when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
+        
+        // Setup additional configuration for tests (using lenient to avoid unnecessary stubbing warnings)
+        lenient().when(applicationConfig.getScmAccountMinDays()).thenReturn(30);
+        lenient().when(applicationConfig.getCompletionFileMaxSize()).thenReturn(1024);
+        
+        // Create controller after mocks are set up
+        controller = new Top10Controller(tokenService, configProperties, challengeCache);
+        
+        // Setup SCM instances mock
+        SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
+    }
+
+    @Nested
+    class Step1_ValidateAndExtractUrl {
+        
+        @Test
+        void shouldSucceed_WhenUrlIsValid() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            // Mock all subsequent steps to pass
+            setupSuccessfulMocks();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+        }
+        
+        @Test
+        void shouldFail_WhenUrlIsNull() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(null);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenUrlIsEmpty() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl("");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenUrlIsWhitespace() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl("   ");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        }
+    }
+
+    @Nested
+    class Step2_ValidateSCMProvider {
+        
+        @Test
+        void shouldSucceed_WhenGitHubUrlIsValid() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            setupSuccessfulMocks();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+        }
+        
+        @Test
+        void shouldFail_WhenSCMProviderIsUnsupported() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl("https://example.com/not-supported");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Unsupported SCM provider"));
+        }
+        
+        @Test
+        void shouldFail_WhenSCMServiceIsUnavailable() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            // Remove the mock service to simulate unavailability
+            SCMUserValidation.instances.remove(SCMUserValidation.SupportedSCM.GITHUB);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Unsupported SCM provider"));
+            
+            // Restore for other tests
+            SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
+        }
+    }
+
+    @Nested
+    class Step3_ExtractUsername {
+        
+        @Test
+        void shouldSucceed_WhenUsernameCanBeExtracted() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            setupSuccessfulMocksAfterUsernameExtraction();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(mockSCMUserValidation).extractUsernameFromUrl(VALID_GITHUB_URL);
+        }
+        
+        @Test
+        void shouldFail_WhenUsernameCannotBeExtracted() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL))
+                .thenThrow(new IllegalArgumentException("Could not extract username"));
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Failed to process URL"));
+        }
+    }
+
+    @Nested
+    class Step4_ValidateUserHasNotWonPrize {
+        
+        @Test
+        void shouldSucceed_WhenUserHasNotWonPrize() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            setupSuccessfulMocksAfterDuplicateCheck();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(tokenService).hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME);
+        }
+        
+        @Test
+        void shouldFail_WhenUserHasAlreadyWonPrize() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(true);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("You have already won your prize. Each user can only win once."), 
+                        response.getBody().get("messages"));
+            verify(tokenService).hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME);
+        }
+    }
+
+    @Nested
+    class Step5_ValidateAccountAge {
+        
+        @Test
+        void shouldSucceed_WhenAccountIsOldEnough() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            setupSuccessfulMocksAfterAccountAgeCheck();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(mockSCMUserValidation).isAccountOldEnough(TEST_USERNAME, 30);
+        }
+        
+        @Test
+        void shouldFail_WhenAccountIsNotOldEnough() {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(false);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("SCM account is not old enough (minimum 30 days required)"), 
+                        response.getBody().get("messages"));
+            verify(mockSCMUserValidation).isAccountOldEnough(TEST_USERNAME, 30);
+        }
+    }
+
+    @Nested
+    class Step6_FetchAndValidateContent {
+        
+        @Test
+        void shouldSucceed_WhenContentIsFetchedSuccessfully() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            setupSuccessfulMocksAfterContentFetch();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(mockSCMUserValidation).fetchContent(VALID_GITHUB_URL, 1024);
+        }
+        
+        @Test
+        void shouldFail_WhenContentCannotBeFetched() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024))
+                .thenThrow(new RuntimeException("Network error"));
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Failed to process URL"));
+        }
+        
+        @Test
+        void shouldFail_WhenContentIsNull() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(null);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Failed to retrieve content from URL"));
+        }
+    }
+
+    @Nested
+    class Step7_ParseAndExtractCompletionToken {
+        
+        @Test
+        void shouldSucceed_WhenJsonContainsCompletionToken() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            setupSuccessfulMocksAfterTokenExtraction();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+        }
+        
+        @Test
+        void shouldFail_WhenContentIsNotValidJson() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("invalid json");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Failed to parse content as JSON"));
+        }
+        
+        @Test
+        void shouldFail_WhenJsonDoesNotContainCompletionToken() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"other\": \"value\"}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionToken not found in content"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionTokenIsNull() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": null}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionToken not found in content"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionTokenIsEmpty() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\"}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionToken is empty"), response.getBody().get("messages"));
+        }
+    }
+
+    @Nested
+    class Step8_ValidateCompletionToken {
+        
+        @Test
+        void shouldSucceed_WhenCompletionTokenIsValid() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+            setupSuccessfulMocksAfterTokenValidation();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(tokenService).isTokenValid(VALID_COMPLETION_TOKEN);
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionTokenIsInvalid() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(false);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("Invalid or expired completion token"), response.getBody().get("messages"));
+            verify(tokenService).isTokenValid(VALID_COMPLETION_TOKEN);
+        }
+    }
+
+    @Nested
+    class Step9_VerifyTokenInRedis {
+        
+        @Test
+        void shouldSucceed_WhenTokenExistsInRedis() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+            when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+            setupSuccessfulMocksAfterRedisVerification();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            verify(tokenService).getCompletionId(VALID_COMPLETION_TOKEN);
+        }
+        
+        @Test
+        void shouldFail_WhenTokenDoesNotExistInRedis() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+            when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(null);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("Completion token not found"), response.getBody().get("messages"));
+            verify(tokenService).getCompletionId(VALID_COMPLETION_TOKEN);
+        }
+    }
+
+    @Nested
+    class Step10_CompleteVerification {
+        
+        @Test
+        void shouldSucceed_WhenVerificationIsCompleted() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            setupSuccessfulMocks();
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertTrue((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("URL verification successful"), response.getBody().get("messages"));
+            assertEquals(VALID_COMPLETION_ID, response.getBody().get("completionId"));
+            
+            // Verify all the completion steps were called
+            verify(tokenService).storePrizeCompletion("GITHUB", TEST_USERNAME, VALID_GITHUB_URL);
+            verify(tokenService).removeCompletionToken(VALID_COMPLETION_TOKEN);
+        }
+    }
+
+    @Nested
+    class GeneralErrorHandling {
+        
+        @Test
+        void shouldHandleUnexpectedExceptions() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL))
+                .thenThrow(new RuntimeException("Unexpected error"));
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertTrue(messages.get(0).contains("Failed to process URL"));
+        }
+        
+        @Test
+        void shouldNotCallSubsequentSteps_WhenEarlyStepFails() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(true);
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            
+            // Verify subsequent methods were not called
+            verify(mockSCMUserValidation, never()).isAccountOldEnough(anyString(), anyInt());
+            verify(mockSCMUserValidation, never()).fetchContent(anyString(), anyInt());
+            verify(tokenService, never()).isTokenValid(anyString());
+            verify(tokenService, never()).getCompletionId(anyString());
+            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString());
+            verify(tokenService, never()).removeCompletionToken(anyString());
+        }
+    }
+
+    // Helper methods to setup successful mocks for different test scenarios
+
+    private void setupSuccessfulMocks() throws Exception {
+        when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+        when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+        when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+        when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterUsernameExtraction() throws Exception {
+        when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+        when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+        when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterDuplicateCheck() throws Exception {
+        when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+        when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterAccountAgeCheck() throws Exception {
+        when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterContentFetch() throws Exception {
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterTokenExtraction() throws Exception {
+        when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterTokenValidation() throws Exception {
+        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+    }
+
+    private void setupSuccessfulMocksAfterRedisVerification() throws Exception {
+        // No additional mocks needed for the final step
+    }
+}
