@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -9,7 +10,10 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.time.Instant;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -101,5 +105,22 @@ public class TokenService {
 
     public boolean isValidCompletionToken(String jwt) {
         return redisTemplate.hasKey(jwt);
+    }
+
+    public void storePrizeCompletion(String scmProvider, String username, String verifyUrl) {
+        String key = scmProvider.toLowerCase() + ":" + username;
+        
+        // Create JSON object with completion details
+        Map<String, Object> completionRecord = new HashMap<>();
+        completionRecord.put("timestamp", Instant.now().toString());
+        completionRecord.put("verifyUrl", verifyUrl);
+        
+        try {
+            String jsonValue = new ObjectMapper().writeValueAsString(completionRecord);
+            // Store without expiration - prize completions are permanent records
+            redisTemplate.opsForValue().set(key, jsonValue);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to store prize completion record", e);
+        }
     }
 }

@@ -219,8 +219,9 @@ public class Top10Controller {
                     return ResponseEntity.badRequest().body(response);
                 }
                 
-                // If everything checks out, save new key/value with scm username and date
-                // TODO: Implement saving with SCM username and date
+                // Store prize completion record in Redis
+                tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
+                
                 // TODO: Generate new prize token and return to user
                 
                 response.put("success", true);
