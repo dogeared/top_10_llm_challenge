@@ -192,15 +192,40 @@ public class Top10Controller {
             // Convert retrieved content to JSON
             try {
                 JsonNode contentNode = objectMapper.readTree(content);
-                // TODO:
-                // - obtain completionToken
-                // - validate JWT and ensure it's not expired
-                // - lookup JWT in Redis to get completionId
-                // - if everything checks out, save new key/value with scm username and date
-                // - generate new prize token and return to user
+                
+                // Extract completionToken from JSON
+                JsonNode completionTokenNode = contentNode.get("completionToken");
+                if (completionTokenNode == null || completionTokenNode.isNull()) {
+                    response.put("messages", List.of("completionToken not found in content"));
+                    return ResponseEntity.badRequest().body(response);
+                }
+                
+                String completionToken = completionTokenNode.asText();
+                if (completionToken == null || completionToken.trim().isEmpty()) {
+                    response.put("messages", List.of("completionToken is empty"));
+                    return ResponseEntity.badRequest().body(response);
+                }
+                
+                // Validate JWT and ensure it's not expired
+                if (!tokenService.isTokenValid(completionToken)) {
+                    response.put("messages", List.of("Invalid or expired completion token"));
+                    return ResponseEntity.badRequest().body(response);
+                }
+                
+                // Look up the completion token in Redis
+                String completionId = tokenService.getCompletionId(completionToken);
+                if (completionId == null) {
+                    response.put("messages", List.of("Completion token not found"));
+                    return ResponseEntity.badRequest().body(response);
+                }
+                
+                // If everything checks out, save new key/value with scm username and date
+                // TODO: Implement saving with SCM username and date
+                // TODO: Generate new prize token and return to user
+                
                 response.put("success", true);
                 response.put("messages", List.of("URL verification successful"));
-                response.put("content", content);
+                response.put("completionId", completionId);
             } catch (Exception jsonException) {
                 response.put("messages", List.of("Failed to parse content as JSON: " + jsonException.getMessage()));
                 return ResponseEntity.badRequest().body(response);
