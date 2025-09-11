@@ -112,16 +112,19 @@ public class TokenService {
         return redisTemplate.hasKey(key);
     }
 
-    public void storePrizeCompletion(String scmProvider, String username, String verifyUrl) {
+    public void storePrizeCompletion(
+        String scmProvider, String username, String verifyUrl, String completionId
+    ) {
         String key = scmProvider.toLowerCase() + ":" + username;
         
         // Create JSON object with completion details
-        Map<String, Object> completionRecord = new HashMap<>();
-        completionRecord.put("timestamp", Instant.now().toString());
-        completionRecord.put("verifyUrl", verifyUrl);
+        Map<String, Object> completionValue = new HashMap<>();
+        completionValue.put("timestamp", Instant.now().toString());
+        completionValue.put("verifyUrl", verifyUrl);
+        completionValue.put("completionId", completionId);
         
         try {
-            String jsonValue = new ObjectMapper().writeValueAsString(completionRecord);
+            String jsonValue = new ObjectMapper().writeValueAsString(completionValue);
             // Store without expiration - prize completions are permanent records
             redisTemplate.opsForValue().set(key, jsonValue);
         } catch (Exception e) {

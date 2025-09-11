@@ -173,7 +173,7 @@ public class Top10Controller {
             verifyTokenInRedis(completionRecord);
             
             // Step 10: Complete the verification process by storing the prize record
-            completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionToken(), completionRecord.completionId(), response);
+            completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionId(), response);
             
             return ResponseEntity.ok(response);
             
@@ -359,10 +359,12 @@ public class Top10Controller {
      * @param completionId The completion ID
      * @param response The response map to populate
      */
-    private void completeVerification(SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl, 
-                                    String completionToken, String completionId, Map<String, Object> response) {
+    private void completeVerification(
+        SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl,
+        String completionId, Map<String, Object> response
+    ) {
         // Store prize completion record in Redis
-        tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
+        tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl, completionId);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);

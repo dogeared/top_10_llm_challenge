@@ -625,7 +625,7 @@ class Top10ControllerCompleteTest {
             assertEquals(VALID_COMPLETION_ID, response.getBody().get("completionId"));
             
             // Verify all the completion steps were called
-            verify(tokenService).storePrizeCompletion("GITHUB", TEST_USERNAME, VALID_GITHUB_URL);
+            verify(tokenService).storePrizeCompletion("GITHUB", TEST_USERNAME, VALID_GITHUB_URL, VALID_COMPLETION_ID);
             verify(tokenService).removeCompletionToken(VALID_COMPLETION_ID);
         }
     }
@@ -667,7 +667,7 @@ class Top10ControllerCompleteTest {
             verify(mockSCMUserValidation, never()).fetchContent(anyString(), anyInt());
             verify(tokenService, never()).isTokenValid(anyString());
             verify(tokenService, never()).getCompletionToken(anyString());
-            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString());
+            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString(), anyString());
             verify(tokenService, never()).removeCompletionToken(anyString());
         }
     }
