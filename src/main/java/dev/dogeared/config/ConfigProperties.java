@@ -84,8 +84,17 @@ public class ConfigProperties {
     }
 
     public static class Tokens {
+        private String sharedSecret;
         private Challenge challenge = new Challenge();
         private CompletionToken completion = new CompletionToken();
+
+        public String getSharedSecret() {
+            return sharedSecret;
+        }
+
+        public void setSharedSecret(String sharedSecret) {
+            this.sharedSecret = sharedSecret;
+        }
 
         public Challenge getChallenge() {
             return challenge;

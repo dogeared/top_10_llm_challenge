@@ -41,6 +41,9 @@ class TokenServiceCompletionTest {
 
     @BeforeEach
     void setUp() {
+        when(configProperties.getApplication()).thenReturn(application);
+        when(application.getTokens()).thenReturn(tokens);
+        when(tokens.getSharedSecret()).thenReturn("test-shared-secret-that-is-long-enough-for-hs256-algorithm");
         tokenService = new TokenService(configProperties, redisTemplate);
     }
 

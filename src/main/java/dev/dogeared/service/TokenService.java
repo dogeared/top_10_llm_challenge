@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
@@ -20,13 +21,17 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class TokenService {
     
-    private final SecretKey secretKey = Keys.secretKeyFor(SignatureAlgorithm.HS256);
+    private final SecretKey secretKey;
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
 
     public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
         this.redisTemplate = redisTemplate;
+        // must be > 256 bits
+        this.secretKey = Keys.hmacShaKeyFor(
+            configProperties.getApplication().getTokens().getSharedSecret().getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     public String generateToken() {
