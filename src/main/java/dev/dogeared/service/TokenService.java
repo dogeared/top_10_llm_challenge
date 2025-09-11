@@ -93,18 +93,18 @@ public class TokenService {
         return UUID.randomUUID().toString();
     }
 
-    public void storeCompletionToken(String jwt, String completionId) {
-        // Store with configurable expiration
+    public void storeCompletionToken(String completionId, String jwt) {
+        // Store with configurable expiration - completionId is key, jwt is value
         long expirationMs = configProperties.getApplication().getTokens().getCompletion().getExpiration();
-        redisTemplate.opsForValue().set(jwt, completionId, expirationMs, TimeUnit.MILLISECONDS);
+        redisTemplate.opsForValue().set(completionId, jwt, expirationMs, TimeUnit.MILLISECONDS);
     }
 
-    public String getCompletionId(String jwt) {
-        return redisTemplate.opsForValue().get(jwt);
+    public String getCompletionToken(String completionId) {
+        return redisTemplate.opsForValue().get(completionId);
     }
 
-    public boolean isValidCompletionToken(String jwt) {
-        return redisTemplate.hasKey(jwt);
+    public boolean isValidCompletionId(String completionId) {
+        return redisTemplate.hasKey(completionId);
     }
 
     public boolean hasUserAlreadyWonPrize(String scmProvider, String username) {
@@ -129,7 +129,7 @@ public class TokenService {
         }
     }
 
-    public void removeCompletionToken(String jwt) {
-        redisTemplate.delete(jwt);
+    public void removeCompletionToken(String completionId) {
+        redisTemplate.delete(completionId);
     }
 }

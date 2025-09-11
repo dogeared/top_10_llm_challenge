@@ -123,8 +123,8 @@ public class Top10Controller {
             String completionId = tokenService.generateUniqueCompletionId();
             String completionToken = tokenService.generateCompletionToken(completionId);
             
-            // Store in Redis with JWT as key and completion ID as value
-            tokenService.storeCompletionToken(completionToken, completionId);
+            // Store in Redis with completion ID as key and JWT as value
+            tokenService.storeCompletionToken(completionId, completionToken);
             
             response.put("completionToken", completionToken);
             response.put("completionId", completionId);
@@ -163,17 +163,17 @@ public class Top10Controller {
             // Step 6: Fetch and validate the content from the provided URL
             String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
             
-            // Step 7: Parse the content as JSON and extract the completion token
-            String completionToken = parseAndExtractCompletionToken(content);
+            // Step 7: Parse the content as JSON and extract both completion token and completion ID
+            CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
             
             // Step 8: Validate the completion token (JWT signature and expiration)
-            validateCompletionToken(completionToken);
+            validateCompletionToken(completionRecord.completionToken());
             
-            // Step 9: Verify the completion token exists in Redis and get completion ID
-            String completionId = verifyTokenInRedis(completionToken);
+            // Step 9: Verify the completion token matches Redis and validate JWT
+            verifyTokenInRedis(completionRecord);
             
             // Step 10: Complete the verification process by storing the prize record
-            completeVerification(context.scm(), scmUsername, verifyUrl, completionToken, completionId, response);
+            completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionToken(), completionRecord.completionId(), response);
             
             return ResponseEntity.ok(response);
             
@@ -282,12 +282,12 @@ public class Top10Controller {
     }
 
     /**
-     * Step 7: Parses the content as JSON and extracts the completion token
+     * Step 7: Parses the content as JSON and extracts both completion token and completion ID
      * @param content The content to parse
-     * @return The completion token
-     * @throws VerificationException if JSON parsing fails or completion token is missing/invalid
+     * @return CompletionRecord containing both completionId and completionToken
+     * @throws VerificationException if JSON parsing fails or required fields are missing/invalid
      */
-    private String parseAndExtractCompletionToken(String content) throws VerificationException {
+    private CompletionRecord parseAndExtractCompletionToken(String content) throws VerificationException {
         try {
             JsonNode contentNode = objectMapper.readTree(content);
             
@@ -302,7 +302,18 @@ public class Top10Controller {
                 throw new VerificationException("completionToken is empty");
             }
             
-            return completionToken;
+            // Extract completionId from JSON
+            JsonNode completionIdNode = contentNode.get("completionId");
+            if (completionIdNode == null || completionIdNode.isNull()) {
+                throw new VerificationException("completionId not found in content");
+            }
+            
+            String completionId = completionIdNode.asText();
+            if (completionId == null || completionId.trim().isEmpty()) {
+                throw new VerificationException("completionId is empty");
+            }
+            
+            return new CompletionRecord(completionId, completionToken);
         } catch (VerificationException e) {
             throw e; // Re-throw verification exceptions as-is
         } catch (Exception e) {
@@ -322,17 +333,21 @@ public class Top10Controller {
     }
 
     /**
-     * Step 9: Verifies the completion token exists in Redis and returns completion ID
-     * @param completionToken The completion token to verify
-     * @return The completion ID
-     * @throws VerificationException if token is not found in Redis
+     * Step 9: Verifies the completion token matches Redis using completionId from content
+     * @param completionRecord The completion record containing completionId and completionToken
+     * @throws VerificationException if validation fails
      */
-    private String verifyTokenInRedis(String completionToken) throws VerificationException {
-        String completionId = tokenService.getCompletionId(completionToken);
-        if (completionId == null) {
+    private void verifyTokenInRedis(CompletionRecord completionRecord) throws VerificationException {
+        // Use the completionId from the JSON content to look up the stored token in Redis
+        String storedToken = tokenService.getCompletionToken(completionRecord.completionId());
+        if (storedToken == null) {
             throw new VerificationException("Completion token not found");
         }
-        return completionId;
+        
+        // Verify the stored token matches the provided token
+        if (!storedToken.equals(completionRecord.completionToken())) {
+            throw new VerificationException("Completion token mismatch");
+        }
     }
 
     /**
@@ -350,7 +365,7 @@ public class Top10Controller {
         tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl);
         
         // Remove the completion token from Redis since it's been successfully used
-        tokenService.removeCompletionToken(completionToken);
+        tokenService.removeCompletionToken(completionId);
         
         // TODO: Generate new prize token and return to user
         
@@ -367,6 +382,11 @@ public class Top10Controller {
      * Context record for SCM validation containing the provider and service
      */
     private record SCMValidationContext(SCMUserValidation.SupportedSCM scm, SCMUserValidation scmUserValidationService) {}
+
+    /**
+     * Record containing both completionId and completionToken extracted from JSON content
+     */
+    private record CompletionRecord(String completionId, String completionToken) {}
 
     /**
      * Custom exception for verification process failures

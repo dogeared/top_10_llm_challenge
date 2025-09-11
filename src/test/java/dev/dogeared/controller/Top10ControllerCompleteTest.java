@@ -63,7 +63,7 @@ class Top10ControllerCompleteTest {
     private static final String VALID_COMPLETION_TOKEN = "valid.jwt.token";
     private static final String VALID_COMPLETION_ID = "completion-123";
     private static final String TEST_USERNAME = "testuser";
-    private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\"}";
+    private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}";
 
     @BeforeEach
     void setUp() {
@@ -438,13 +438,64 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
-            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\"}");
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}");
             
             ResponseEntity<Map<String, Object>> response = controller.complete(request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
             assertEquals(List.of("completionToken is empty"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionIdNotFound() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\"}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionId not found in content"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionIdIsNull() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": null}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionId not found in content"), response.getBody().get("messages"));
+        }
+        
+        @Test
+        void shouldFail_WhenCompletionIdIsEmpty() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"\"}");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("completionId is empty"), response.getBody().get("messages"));
         }
     }
 
@@ -503,18 +554,18 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-            when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+            when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
             setupSuccessfulMocksAfterRedisVerification();
             
             ResponseEntity<Map<String, Object>> response = controller.complete(request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
-            verify(tokenService).getCompletionId(VALID_COMPLETION_TOKEN);
+            verify(tokenService).getCompletionToken(VALID_COMPLETION_ID);
         }
         
         @Test
-        void shouldFail_WhenTokenDoesNotExistInRedis() throws Exception {
+        void shouldFail_WhenCompletionIdDoesNotExistInRedis() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
             
@@ -523,14 +574,35 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-            when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(null);
+            when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(null);
             
             ResponseEntity<Map<String, Object>> response = controller.complete(request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
             assertEquals(List.of("Completion token not found"), response.getBody().get("messages"));
-            verify(tokenService).getCompletionId(VALID_COMPLETION_TOKEN);
+            verify(tokenService).getCompletionToken(VALID_COMPLETION_ID);
+        }
+        
+        
+        @Test
+        void shouldFail_WhenTokenMismatch() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+            
+            when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
+            when(tokenService.hasUserAlreadyWonPrize("GITHUB", TEST_USERNAME)).thenReturn(false);
+            when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
+            when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
+            when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn("different.token.value");
+            
+            ResponseEntity<Map<String, Object>> response = controller.complete(request);
+            
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertFalse((Boolean) response.getBody().get("success"));
+            assertEquals(List.of("Completion token mismatch"), response.getBody().get("messages"));
+            verify(tokenService).getCompletionToken(VALID_COMPLETION_ID);
         }
     }
 
@@ -548,12 +620,13 @@ class Top10ControllerCompleteTest {
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
-            assertEquals(List.of("URL verification successful"), response.getBody().get("messages"));
+            List<String> messages = (List<String>) response.getBody().get("messages");
+            assertEquals("URL verification successful", messages.get(0));
             assertEquals(VALID_COMPLETION_ID, response.getBody().get("completionId"));
             
             // Verify all the completion steps were called
             verify(tokenService).storePrizeCompletion("GITHUB", TEST_USERNAME, VALID_GITHUB_URL);
-            verify(tokenService).removeCompletionToken(VALID_COMPLETION_TOKEN);
+            verify(tokenService).removeCompletionToken(VALID_COMPLETION_ID);
         }
     }
 
@@ -593,7 +666,7 @@ class Top10ControllerCompleteTest {
             verify(mockSCMUserValidation, never()).isAccountOldEnough(anyString(), anyInt());
             verify(mockSCMUserValidation, never()).fetchContent(anyString(), anyInt());
             verify(tokenService, never()).isTokenValid(anyString());
-            verify(tokenService, never()).getCompletionId(anyString());
+            verify(tokenService, never()).getCompletionToken(anyString());
             verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString());
             verify(tokenService, never()).removeCompletionToken(anyString());
         }
@@ -607,7 +680,7 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterUsernameExtraction() throws Exception {
@@ -615,34 +688,34 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterDuplicateCheck() throws Exception {
         when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterAccountAgeCheck() throws Exception {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterContentFetch() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterTokenExtraction() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterTokenValidation() throws Exception {
-        when(tokenService.getCompletionId(VALID_COMPLETION_TOKEN)).thenReturn(VALID_COMPLETION_ID);
+        when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
     }
 
     private void setupSuccessfulMocksAfterRedisVerification() throws Exception {

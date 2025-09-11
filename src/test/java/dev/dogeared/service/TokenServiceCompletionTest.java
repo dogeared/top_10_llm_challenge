@@ -147,56 +147,56 @@ class TokenServiceCompletionTest {
         when(completion.getExpiration()).thenReturn(31536000000L);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         
-        tokenService.storeCompletionToken(jwt, completionId);
+        tokenService.storeCompletionToken(completionId, jwt);
         
-        verify(valueOperations).set(jwt, completionId, 31536000000L, TimeUnit.MILLISECONDS);
+        verify(valueOperations).set(completionId, jwt, 31536000000L, TimeUnit.MILLISECONDS);
     }
 
     @Test
-    void shouldRetrieveCompletionId() {
+    void shouldRetrieveCompletionToken() {
         String jwt = "test.jwt.token";
-        String expectedId = "test-completion-id";
+        String completionId = "test-completion-id";
         
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(jwt)).thenReturn(expectedId);
+        when(valueOperations.get(completionId)).thenReturn(jwt);
         
-        String actualId = tokenService.getCompletionId(jwt);
+        String actualToken = tokenService.getCompletionToken(completionId);
         
-        assertEquals(expectedId, actualId);
-        verify(valueOperations).get(jwt);
+        assertEquals(jwt, actualToken);
+        verify(valueOperations).get(completionId);
     }
 
     @Test
     void shouldReturnNullWhenCompletionIdNotFound() {
-        String jwt = "nonexistent.jwt.token";
+        String completionId = "nonexistent-completion-id";
         
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(jwt)).thenReturn(null);
+        when(valueOperations.get(completionId)).thenReturn(null);
         
-        String actualId = tokenService.getCompletionId(jwt);
+        String actualToken = tokenService.getCompletionToken(completionId);
         
-        assertNull(actualId);
+        assertNull(actualToken);
     }
 
     @Test
-    void shouldValidateCompletionTokenInRedis() {
-        String jwt = "valid.jwt.token";
+    void shouldValidateCompletionIdInRedis() {
+        String completionId = "valid-completion-id";
         
-        when(redisTemplate.hasKey(jwt)).thenReturn(true);
+        when(redisTemplate.hasKey(completionId)).thenReturn(true);
         
-        boolean isValid = tokenService.isValidCompletionToken(jwt);
+        boolean isValid = tokenService.isValidCompletionId(completionId);
         
         assertTrue(isValid);
-        verify(redisTemplate).hasKey(jwt);
+        verify(redisTemplate).hasKey(completionId);
     }
 
     @Test
-    void shouldReturnFalseForInvalidCompletionTokenInRedis() {
-        String jwt = "invalid.jwt.token";
+    void shouldReturnFalseForInvalidCompletionIdInRedis() {
+        String completionId = "invalid-completion-id";
         
-        when(redisTemplate.hasKey(jwt)).thenReturn(false);
+        when(redisTemplate.hasKey(completionId)).thenReturn(false);
         
-        boolean isValid = tokenService.isValidCompletionToken(jwt);
+        boolean isValid = tokenService.isValidCompletionId(completionId);
         
         assertFalse(isValid);
     }
