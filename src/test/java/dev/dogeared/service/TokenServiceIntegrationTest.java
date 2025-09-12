@@ -54,7 +54,7 @@ class TokenServiceIntegrationTest {
     @Test
     void tokenService_ShouldUseConfiguredValidityFromYml() {
         // Verify the service is using the 1500ms from application-test.yml
-        assertEquals(1500L, configProperties.getTokens().getChallenge().getExpiration());
+        assertEquals(1500L, configProperties.getApplication().getTokens().getChallenge().getExpiration());
         
         String token = tokenService.generateToken();
         

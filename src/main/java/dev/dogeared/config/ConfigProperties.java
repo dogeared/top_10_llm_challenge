@@ -11,7 +11,6 @@ import java.util.List;
 public class ConfigProperties {
     private OwaspLlm owasp = new OwaspLlm();
     private Completion completion = new Completion();
-    private Tokens tokens = new Tokens();
     private RateLimiting rateLimiting = new RateLimiting();
     private Application application = new Application();
 
@@ -31,13 +30,6 @@ public class ConfigProperties {
         this.completion = completion;
     }
 
-    public Tokens getTokens() {
-        return tokens;
-    }
-
-    public void setTokens(Tokens tokens) {
-        this.tokens = tokens;
-    }
 
     public RateLimiting getRateLimiting() {
         return rateLimiting;
@@ -92,8 +84,17 @@ public class ConfigProperties {
     }
 
     public static class Tokens {
+        private String sharedSecret;
         private Challenge challenge = new Challenge();
         private CompletionToken completion = new CompletionToken();
+
+        public String getSharedSecret() {
+            return sharedSecret;
+        }
+
+        public void setSharedSecret(String sharedSecret) {
+            this.sharedSecret = sharedSecret;
+        }
 
         public Challenge getChallenge() {
             return challenge;
@@ -136,6 +137,66 @@ public class ConfigProperties {
         }
     }
 
+    public static class Scm {
+        private ScmProps github = new ScmProps();
+        private ScmProps gitlab = new ScmProps();
+        private ScmProps bitBucket = new ScmProps();
+
+        public ScmProps getGithub() {
+            return github;
+        }
+
+        public void setGithub(ScmProps github) {
+            this.github = github;
+        }
+
+        public ScmProps getGitlab() {
+            return gitlab;
+        }
+
+        public void setGitlab(ScmProps gitlab) {
+            this.gitlab = gitlab;
+        }
+
+        public ScmProps getBitBucket() {
+            return bitBucket;
+        }
+
+        public void setBitBucket(ScmProps bitBucket) {
+            this.bitBucket = bitBucket;
+        }
+
+        public static class ScmProps {
+            private String apiBaseUrl;
+            private String graphqlBaseUrl;
+            private String accessToken;
+
+            public String getApiBaseUrl() {
+                return apiBaseUrl;
+            }
+
+            public void setApiBaseUrl(String apiBaseUrl) {
+                this.apiBaseUrl = apiBaseUrl;
+            }
+
+            public String getGraphqlBaseUrl() {
+                return graphqlBaseUrl;
+            }
+
+            public void setGraphqlBaseUrl(String graphqlBaseUrl) {
+                this.graphqlBaseUrl = graphqlBaseUrl;
+            }
+
+            public String getAccessToken() {
+                return accessToken;
+            }
+
+            public void setAccessToken(String accessToken) {
+                this.accessToken = accessToken;
+            }
+        }
+    }
+
     public static class RateLimiting {
         private int burstCapacity = 5;
         private int requestsPerMinute = 10;
@@ -159,6 +220,10 @@ public class ConfigProperties {
 
     public static class Application {
         private String baseUrl = "http://localhost:8080";
+        private int scmAccountMinDays = 90;
+        private int completionFileMaxSize = 2048;
+        private Tokens tokens = new Tokens();
+        private Scm scm = new Scm();
 
         public String getBaseUrl() {
             return baseUrl;
@@ -166,6 +231,38 @@ public class ConfigProperties {
 
         public void setBaseUrl(String baseUrl) {
             this.baseUrl = baseUrl;
+        }
+
+        public int getScmAccountMinDays() {
+            return scmAccountMinDays;
+        }
+
+        public void setScmAccountMinDays(int scmAccountMinDays) {
+            this.scmAccountMinDays = scmAccountMinDays;
+        }
+
+        public int getCompletionFileMaxSize() {
+            return completionFileMaxSize;
+        }
+
+        public void setCompletionFileMaxSize(int completionFileMaxSize) {
+            this.completionFileMaxSize = completionFileMaxSize;
+        }
+
+        public Tokens getTokens() {
+            return tokens;
+        }
+
+        public void setTokens(Tokens tokens) {
+            this.tokens = tokens;
+        }
+
+        public Scm getScm() {
+            return scm;
+        }
+
+        public void setScm(Scm scm) {
+            this.scm = scm;
         }
     }
 }
