@@ -35,10 +35,10 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
         this.objectMapper = new ObjectMapper();
         
         // WebClient for general content fetching (GitHub raw files, etc.)
-        this.webClient = SCMWebClientUtils.createContentFetchingWebClient();
+        this.webClient = WebClientUtils.createContentFetchingWebClient();
         
         // WebClient specifically for GitHub API calls
-        this.apiWebClient = SCMWebClientUtils.createGitHubApiWebClient(
+        this.apiWebClient = WebClientUtils.createGitHubApiWebClient(
             configProperties.getApplication().getScm().getGithub().getApiBaseUrl()
         );
 
@@ -75,7 +75,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
                     })
                     .bodyToMono(JsonNode.class)
                     .timeout(Duration.ofSeconds(10))
-                    .retryWhen(SCMWebClientUtils.createApiRetrySpec())
+                    .retryWhen(WebClientUtils.createApiRetrySpec())
                     .doOnSuccess(result -> {
                         if (result != null) {
                             String createdAt = result.get("created_at").asText();
@@ -152,7 +152,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
         log.debug("Fetching URL: {} (max {} bytes)", urlString, maxBytes);
         
         try {
-            String content = SCMWebClientUtils.fetchContentWithStreaming(webClient, urlString, maxBytes);
+            String content = WebClientUtils.fetchContentWithStreaming(webClient, urlString, maxBytes);
             log.debug("Successfully fetched {} bytes from URL: {}", content.length(), urlString);
             return content;
         } catch (Exception e) {

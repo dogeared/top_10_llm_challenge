@@ -34,10 +34,10 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
         this.configProperties = configProperties;
         
         // WebClient for general content fetching
-        this.webClient = SCMWebClientUtils.createContentFetchingWebClient();
+        this.webClient = WebClientUtils.createContentFetchingWebClient();
         
         // WebClient specifically for GitLab GraphQL API calls
-        this.graphqlWebClient = SCMWebClientUtils.createGitLabGraphQLWebClient(
+        this.graphqlWebClient = WebClientUtils.createGitLabGraphQLWebClient(
             configProperties.getApplication().getScm().getGitlab().getGraphqlBaseUrl(),
             configProperties.getApplication().getScm().getGitlab().getAccessToken()
         );
@@ -76,7 +76,7 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
                     })
                     .bodyToMono(JsonNode.class)
                     .timeout(Duration.ofSeconds(10))
-                    .retryWhen(SCMWebClientUtils.createApiRetrySpec())
+                    .retryWhen(WebClientUtils.createApiRetrySpec())
                     .doOnSuccess(result -> {
                         if (result != null && result.has("data") && result.get("data").has("users")) {
                             JsonNode users = result.get("data").get("users").get("nodes");
@@ -146,7 +146,7 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
         log.debug("Fetching URL: {} (max {} bytes)", urlString, maxBytes);
         
         try {
-            String content = SCMWebClientUtils.fetchContentWithStreaming(webClient, urlString, maxBytes);
+            String content = WebClientUtils.fetchContentWithStreaming(webClient, urlString, maxBytes);
             log.debug("Successfully fetched {} bytes from URL: {}", content.length(), urlString);
             return content;
         } catch (Exception e) {
