@@ -6,9 +6,13 @@ import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
+import dev.dogeared.model.egifter.EGifterOrdersRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.WebClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,11 +31,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 public class Top10Controller {
 
     private final TokenService tokenService;
+    private final EGifterService egifterService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -42,9 +48,11 @@ public class Top10Controller {
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
     public Top10Controller(
-        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache
+        TokenService tokenService, EGifterService egifterService,
+        ConfigProperties configProperties, ChallengeCache challengeCache
     ) {
         this.tokenService = tokenService;
+        this.egifterService = egifterService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
 
@@ -171,8 +179,14 @@ public class Top10Controller {
             
             // Step 9: Verify the completion token matches Redis and validate JWT
             verifyTokenInRedis(completionRecord);
+
+            // Step 10: Obtain prize from eGifter
+            EGifterOrdersResponse egifterResponse = orderEGiftCard();
+            // save important elements of the response to redis in completeVerification
+            // - id, claimData.id, claimData.LinkChallengeAnswer, poNumber
+            response.put("prizeInfo", egifterResponse.getLineItems().getFirst().getClaimData());
             
-            // Step 10: Complete the verification process by storing the prize record
+            // Step 11: Complete the verification process by storing the prize record
             completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionId(), response);
             
             return ResponseEntity.ok(response);
@@ -351,7 +365,24 @@ public class Top10Controller {
     }
 
     /**
-     * Step 10: Completes the verification process by storing prize record and cleaning up
+     * Step 10: Orders an eGift card from eGifter
+     * @return The eGifter order response
+     * @throws VerificationException if ordering fails
+     */
+    private EGifterOrdersResponse orderEGiftCard() throws VerificationException {
+        // TODO - spike - will make more robust later
+        String poNumber = "PO-" + UUID.randomUUID().toString();
+        EGifterOrdersRequest ordersRequest = EGifterOrdersRequest.oneRewardsChoiceCard(15, poNumber);
+        try {
+            return egifterService.createOrder(ordersRequest);
+        } catch (Exception e) {
+            log.error("Failed to order eGift card from eGifter", e);
+            throw new VerificationException("Failed to order eGift card: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Step 11: Completes the verification process by storing prize record and cleaning up
      * @param scm The SCM provider
      * @param scmUsername The username
      * @param verifyUrl The verification URL
@@ -363,13 +394,12 @@ public class Top10Controller {
         SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl,
         String completionId, Map<String, Object> response
     ) {
+
         // Store prize completion record in Redis
         tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl, completionId);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);
-        
-        // TODO: Generate new prize token and return to user
         
         response.put("success", true);
         response.put("messages", List.of(

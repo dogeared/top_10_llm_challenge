@@ -2,6 +2,8 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.egifter.EGifterOrdersRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -92,6 +94,35 @@ public class WebClientUtils {
             
         } catch (Exception e) {
             throw new RuntimeException("Failed to get EGifter bearer token", e);
+        }
+    }
+
+    /**
+     * Creates an EGifter order using the provided bearer token and order request
+     */
+    public static EGifterOrdersResponse createEGifterOrder(String bearerToken, EGifterOrdersRequest orderRequest, ConfigProperties configProperties) {
+        try {
+            ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
+            WebClient webClient = WebClient.builder()
+                .baseUrl(eGifterConfig.getApiBaseUrl())
+                .build();
+            
+            EGifterOrdersResponse response = webClient
+                .post()
+                .uri("/v1/Orders")
+                .header("Authorization", "Bearer " + bearerToken)
+                .header("Content-Type", "application/json")
+                .bodyValue(orderRequest)
+                .retrieve()
+                .bodyToMono(EGifterOrdersResponse.class)
+                .timeout(Duration.ofSeconds(30))
+                .retryWhen(createApiRetrySpec())
+                .block();
+            
+            return response;
+            
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to create EGifter order", e);
         }
     }
 
