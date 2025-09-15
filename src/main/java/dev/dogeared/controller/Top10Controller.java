@@ -182,15 +182,26 @@ public class Top10Controller {
 
             // Step 10: Obtain prize from eGifter
             EGifterOrdersResponse egifterResponse = orderEGiftCard();
-            // save important elements of the response to redis in completeVerification
-            // - id, claimData.id, claimData.LinkChallengeAnswer, poNumber
-            response.put("prizeInfo", egifterResponse.getLineItems().getFirst().getClaimData());
             
             // Step 11: Complete the verification process by storing the prize record
-            completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionId(), response);
+            completeVerification(
+                context.scm().name(), scmUsername, verifyUrl, completionRecord.completionId(), egifterResponse
+            );
+
+            // Step 12: Return success response with prize details
+            // TODO: null check?
+            EGifterOrdersResponse.ClaimData claimData =
+                egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
+            response.put("success", true);
+            response.put("completionId", completionRecord.completionId());
+            response.put("messages", List.of(
+                "URL verification successful!",
+                "Use the following information to claim your prize:",
+                "Claim Link: " + claimData.getClaimLink(),
+                "Claim Challenge Answer: " + claimData.getClaimLinkChallengeAnswer()
+            ));
             
             return ResponseEntity.ok(response);
-            
         } catch (VerificationException e) {
             response.put("messages", List.of(e.getMessage()));
             return ResponseEntity.badRequest().body(response);
@@ -391,23 +402,15 @@ public class Top10Controller {
      * @param response The response map to populate
      */
     private void completeVerification(
-        SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl,
-        String completionId, Map<String, Object> response
+        String scmName, String scmUsername, String verifyUrl,
+        String completionId, EGifterOrdersResponse eGifterOrdersResponse
     ) {
 
         // Store prize completion record in Redis
-        tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl, completionId);
+        tokenService.storePrizeCompletion(scmName, scmUsername, verifyUrl, completionId, eGifterOrdersResponse);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);
-        
-        response.put("success", true);
-        response.put("messages", List.of(
-            "URL verification successful",
-            "Next step will be to give instructions on how to claim the prize.",
-            "TBD"
-        ));
-        response.put("completionId", completionId);
     }
 
     /**

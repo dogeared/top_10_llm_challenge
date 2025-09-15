@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -118,7 +120,8 @@ public class TokenService {
     }
 
     public void storePrizeCompletion(
-        String scmProvider, String username, String verifyUrl, String completionId
+        String scmProvider, String username, String verifyUrl, String completionId,
+        EGifterOrdersResponse egifterOrdersResponse
     ) {
         String key = scmProvider.toLowerCase() + ":" + username;
         
@@ -127,6 +130,18 @@ public class TokenService {
         completionValue.put("timestamp", Instant.now().toString());
         completionValue.put("verifyUrl", verifyUrl);
         completionValue.put("completionId", completionId);
+
+        // TODO - Null checks?
+        EGifterOrdersResponse.ClaimData claimData =
+            egifterOrdersResponse.getLineItems().getFirst().getClaimData().getFirst();
+        Map<String, String> prizeInfo = Map.of(
+            "orderId", egifterOrdersResponse.getId(),
+            "poNumber", egifterOrdersResponse.getPoNumber(),
+            "claimId", claimData.getId(),
+            "claimLink", claimData.getClaimLink(),
+            "claimLinkChallengeAnswer", claimData.getClaimLinkChallengeAnswer()
+        );
+        completionValue.put("prizeInfo", prizeInfo);
         
         try {
             String jsonValue = new ObjectMapper().writeValueAsString(completionValue);
