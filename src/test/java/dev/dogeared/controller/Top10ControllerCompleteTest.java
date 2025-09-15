@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +40,9 @@ class Top10ControllerCompleteTest {
 
     @Mock
     private TokenService tokenService;
+    
+    @Mock
+    private EGifterService egifterService;
     
     @Mock
     private ConfigProperties configProperties;
@@ -79,7 +84,7 @@ class Top10ControllerCompleteTest {
         lenient().when(applicationConfig.getCompletionFileMaxSize()).thenReturn(1024);
         
         // Create controller after mocks are set up
-        controller = new Top10Controller(tokenService, configProperties, challengeCache);
+        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache);
         
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
@@ -621,11 +626,11 @@ class Top10ControllerCompleteTest {
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
             List<String> messages = (List<String>) response.getBody().get("messages");
-            assertEquals("URL verification successful", messages.get(0));
+            assertEquals("URL verification successful!", messages.get(0));
             assertEquals(VALID_COMPLETION_ID, response.getBody().get("completionId"));
             
             // Verify all the completion steps were called
-            verify(tokenService).storePrizeCompletion("GITHUB", TEST_USERNAME, VALID_GITHUB_URL, VALID_COMPLETION_ID);
+            verify(tokenService).storePrizeCompletion(eq("GITHUB"), eq(TEST_USERNAME), eq(VALID_GITHUB_URL), eq(VALID_COMPLETION_ID), any(EGifterOrdersResponse.class));
             verify(tokenService).removeCompletionToken(VALID_COMPLETION_ID);
         }
     }
@@ -667,7 +672,7 @@ class Top10ControllerCompleteTest {
             verify(mockSCMUserValidation, never()).fetchContent(anyString(), anyInt());
             verify(tokenService, never()).isTokenValid(anyString());
             verify(tokenService, never()).getCompletionToken(anyString());
-            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString(), anyString());
+            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString(), anyString(), any(EGifterOrdersResponse.class));
             verify(tokenService, never()).removeCompletionToken(anyString());
         }
     }
@@ -681,6 +686,10 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterUsernameExtraction() throws Exception {
@@ -689,6 +698,10 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterDuplicateCheck() throws Exception {
@@ -696,29 +709,69 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterAccountAgeCheck() throws Exception {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterContentFetch() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterTokenExtraction() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterTokenValidation() throws Exception {
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
+        
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
     }
 
     private void setupSuccessfulMocksAfterRedisVerification() throws Exception {
-        // No additional mocks needed for the final step
+        // Mock EGifter service response
+        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
+        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+    }
+    
+    private EGifterOrdersResponse createMockEGifterOrdersResponse() {
+        EGifterOrdersResponse response = new EGifterOrdersResponse();
+        response.setId("test-order-id");
+        response.setPoNumber("TEST-456");
+        
+        EGifterOrdersResponse.LineItem lineItem = new EGifterOrdersResponse.LineItem();
+        
+        EGifterOrdersResponse.ClaimData claimData = new EGifterOrdersResponse.ClaimData();
+        claimData.setId("test-claim-id");
+        claimData.setClaimLink("https://test-claim-link.com");
+        claimData.setClaimLinkChallengeAnswer("TEST123");
+        
+        lineItem.setClaimData(List.of(claimData));
+        response.setLineItems(List.of(lineItem));
+        
+        return response;
     }
 }
