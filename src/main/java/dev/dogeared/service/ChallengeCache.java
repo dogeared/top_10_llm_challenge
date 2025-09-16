@@ -1,58 +1,65 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
-import dev.dogeared.model.CacheEntry;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class ChallengeCache {
     
-    private final ConcurrentMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
     private final ConfigProperties configProperties;
+    private final RedisTemplate<String, String> redisTemplate;
+    private final ObjectMapper objectMapper;
+    private static final String CACHE_KEY_PREFIX = "challenge:";
 
-    public ChallengeCache(ConfigProperties configProperties) {
+    public ChallengeCache(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = new ObjectMapper();
     }
 
     public void storeOrder(String token, List<Integer> order) {
-        // Cache expires after double the token validity time
-        long cacheExpirationMs = configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
-        LocalDateTime expirationTime = LocalDateTime.now().plusNanos(cacheExpirationMs * 1_000_000);
-        
-        CacheEntry entry = new CacheEntry(order, expirationTime);
-        cache.put(token, entry);
-        
-        // Clean up expired entries periodically
-        cleanupExpiredEntries();
+        try {
+            // Cache expires after double the token validity time
+            long cacheExpirationMs = configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
+            String key = CACHE_KEY_PREFIX + token;
+            String jsonValue = objectMapper.writeValueAsString(order);
+            
+            redisTemplate.opsForValue().set(key, jsonValue, cacheExpirationMs, TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to store challenge order in cache", e);
+        }
     }
 
     public List<Integer> getOrder(String token) {
-        CacheEntry entry = cache.get(token);
-        if (entry == null || entry.isExpired()) {
-            if (entry != null) {
-                cache.remove(token); // Remove expired entry
+        try {
+            String key = CACHE_KEY_PREFIX + token;
+            String jsonValue = redisTemplate.opsForValue().get(key);
+            
+            if (jsonValue == null) {
+                return null;
             }
-            return null;
+            
+            return objectMapper.readValue(jsonValue, new TypeReference<List<Integer>>() {});
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to retrieve challenge order from cache", e);
         }
-        return entry.getOrder();
     }
 
     public void removeEntry(String token) {
-        cache.remove(token);
-    }
-
-    private void cleanupExpiredEntries() {
-        cache.entrySet().removeIf(entry -> entry.getValue().isExpired());
+        String key = CACHE_KEY_PREFIX + token;
+        redisTemplate.delete(key);
     }
 
     // For testing purposes
     public int getCacheSize() {
-        cleanupExpiredEntries();
-        return cache.size();
+        Set<String> keys = redisTemplate.keys(CACHE_KEY_PREFIX + "*");
+        return keys != null ? keys.size() : 0;
     }
 }
