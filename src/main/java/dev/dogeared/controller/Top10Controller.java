@@ -6,9 +6,13 @@ import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
+import dev.dogeared.model.egifter.EGifterOrdersRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.WebClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -27,11 +31,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 public class Top10Controller {
 
     private final TokenService tokenService;
+    private final EGifterService egifterService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -42,9 +48,11 @@ public class Top10Controller {
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
     public Top10Controller(
-        TokenService tokenService, ConfigProperties configProperties, ChallengeCache challengeCache
+        TokenService tokenService, EGifterService egifterService,
+        ConfigProperties configProperties, ChallengeCache challengeCache
     ) {
         this.tokenService = tokenService;
+        this.egifterService = egifterService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
 
@@ -171,12 +179,29 @@ public class Top10Controller {
             
             // Step 9: Verify the completion token matches Redis and validate JWT
             verifyTokenInRedis(completionRecord);
+
+            // Step 10: Obtain prize from eGifter
+            EGifterOrdersResponse egifterResponse = orderEGiftCard();
             
-            // Step 10: Complete the verification process by storing the prize record
-            completeVerification(context.scm(), scmUsername, verifyUrl, completionRecord.completionId(), response);
+            // Step 11: Complete the verification process by storing the prize record
+            completeVerification(
+                context.scm().name(), scmUsername, verifyUrl, completionRecord.completionId(), egifterResponse
+            );
+
+            // Step 12: Return success response with prize details
+            // TODO: null check?
+            EGifterOrdersResponse.ClaimData claimData =
+                egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
+            response.put("success", true);
+            response.put("completionId", completionRecord.completionId());
+            response.put("messages", List.of(
+                "URL verification successful!",
+                "Use the following information to claim your prize:",
+                "Claim Link: " + claimData.getClaimLink(),
+                "Claim Challenge Answer: " + claimData.getClaimLinkChallengeAnswer()
+            ));
             
             return ResponseEntity.ok(response);
-            
         } catch (VerificationException e) {
             response.put("messages", List.of(e.getMessage()));
             return ResponseEntity.badRequest().body(response);
@@ -351,7 +376,24 @@ public class Top10Controller {
     }
 
     /**
-     * Step 10: Completes the verification process by storing prize record and cleaning up
+     * Step 10: Orders an eGift card from eGifter
+     * @return The eGifter order response
+     * @throws VerificationException if ordering fails
+     */
+    private EGifterOrdersResponse orderEGiftCard() throws VerificationException {
+        // TODO - spike - will make more robust later
+        String poNumber = "PO-" + UUID.randomUUID().toString();
+        EGifterOrdersRequest ordersRequest = EGifterOrdersRequest.oneRewardsChoiceCard(15, poNumber);
+        try {
+            return egifterService.createOrder(ordersRequest);
+        } catch (Exception e) {
+            log.error("Failed to order eGift card from eGifter", e);
+            throw new VerificationException("Failed to order eGift card: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Step 11: Completes the verification process by storing prize record and cleaning up
      * @param scm The SCM provider
      * @param scmUsername The username
      * @param verifyUrl The verification URL
@@ -360,24 +402,15 @@ public class Top10Controller {
      * @param response The response map to populate
      */
     private void completeVerification(
-        SCMUserValidation.SupportedSCM scm, String scmUsername, String verifyUrl,
-        String completionId, Map<String, Object> response
+        String scmName, String scmUsername, String verifyUrl,
+        String completionId, EGifterOrdersResponse eGifterOrdersResponse
     ) {
+
         // Store prize completion record in Redis
-        tokenService.storePrizeCompletion(scm.name(), scmUsername, verifyUrl, completionId);
+        tokenService.storePrizeCompletion(scmName, scmUsername, verifyUrl, completionId, eGifterOrdersResponse);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);
-        
-        // TODO: Generate new prize token and return to user
-        
-        response.put("success", true);
-        response.put("messages", List.of(
-            "URL verification successful",
-            "Next step will be to give instructions on how to claim the prize.",
-            "TBD"
-        ));
-        response.put("completionId", completionId);
     }
 
     /**

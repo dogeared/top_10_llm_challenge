@@ -13,6 +13,7 @@ public class ConfigProperties {
     private Completion completion = new Completion();
     private RateLimiting rateLimiting = new RateLimiting();
     private Application application = new Application();
+    private EGifter eGifter = new EGifter();
 
     public OwaspLlm getOwasp() {
         return owasp;
@@ -45,6 +46,14 @@ public class ConfigProperties {
 
     public void setApplication(Application application) {
         this.application = application;
+    }
+
+    public EGifter getEGifter() {
+        return eGifter;
+    }
+
+    public void setEGifter(EGifter eGifter) {
+        this.eGifter = eGifter;
     }
 
     public static class OwaspLlm {
@@ -263,6 +272,36 @@ public class ConfigProperties {
 
         public void setScm(Scm scm) {
             this.scm = scm;
+        }
+    }
+
+    public static class EGifter {
+        private String apiBaseUrl;
+        private String apiAccessToken;
+        private String apiEmail;
+
+        public String getApiBaseUrl() {
+            return apiBaseUrl;
+        }
+
+        public void setApiBaseUrl(String apiBaseUrl) {
+            this.apiBaseUrl = apiBaseUrl;
+        }
+
+        public String getApiAccessToken() {
+            return apiAccessToken;
+        }
+
+        public void setApiAccessToken(String apiAccessToken) {
+            this.apiAccessToken = apiAccessToken;
+        }
+
+        public String getApiEmail() {
+            return apiEmail;
+        }
+
+        public void setApiEmail(String apiEmail) {
+            this.apiEmail = apiEmail;
         }
     }
 }

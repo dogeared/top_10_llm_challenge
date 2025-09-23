@@ -1,7 +1,12 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.egifter.EGifterOrdersRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
@@ -11,8 +16,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
-public class SCMWebClientUtils {
+public class WebClientUtils {
 
     private static final String BROWSER_USER_AGENT = "Mozilla/5.0 (compatible; Application/1.0)";
     private static final String API_USER_AGENT = "SCMUserValidationService/1.0";
@@ -45,6 +51,79 @@ public class SCMWebClientUtils {
         }
         
         return builder.build();
+    }
+
+    /**
+     * Gets an EGifter bearer token, caching it in Redis
+     */
+    public static String getEGifterBearerToken(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
+        String cachedToken = redisTemplate.opsForValue().get("egifter-bearer-token");
+        if (cachedToken != null) {
+            return cachedToken;
+        }
+        
+        try {
+            ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
+            WebClient webClient = WebClient.builder()
+                .baseUrl(eGifterConfig.getApiBaseUrl())
+                .build();
+            
+            EGifterTokenResponse response = webClient
+                .post()
+                .uri("/v1/Tokens")
+                .header("Email", eGifterConfig.getApiEmail())
+                .header("AccessToken", eGifterConfig.getApiAccessToken())
+                .retrieve()
+                .bodyToMono(EGifterTokenResponse.class)
+                .timeout(Duration.ofSeconds(10))
+                .retryWhen(createApiRetrySpec())
+                .block();
+            
+            if (response != null && response.getValue() != null) {
+                // Store in Redis with expiration
+                redisTemplate.opsForValue().set(
+                    "egifter-bearer-token", 
+                    response.getValue(), 
+                    response.getExpiresIn(), 
+                    TimeUnit.MINUTES
+                );
+                return response.getValue();
+            }
+            
+            throw new RuntimeException("Failed to get EGifter bearer token: empty response");
+            
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to get EGifter bearer token", e);
+        }
+    }
+
+    /**
+     * Creates an EGifter order using the provided bearer token and order request
+     */
+    public static EGifterOrdersResponse createEGifterOrder(String bearerToken, EGifterOrdersRequest orderRequest, ConfigProperties configProperties) {
+        try {
+            ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
+            WebClient webClient = WebClient.builder()
+                .baseUrl(eGifterConfig.getApiBaseUrl())
+                .build();
+            
+            EGifterOrdersResponse response = webClient
+                .post()
+                .uri("/v1/Orders")
+                .header("Authorization", "Bearer " + bearerToken)
+                .header("Content-Type", "application/json")
+                .bodyValue(orderRequest)
+                .retrieve()
+                .bodyToMono(EGifterOrdersResponse.class)
+                .timeout(Duration.ofSeconds(30))
+                .retryWhen(createApiRetrySpec())
+                .block();
+            
+            return response;
+            
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to create EGifter order", e);
+        }
     }
 
     /**
@@ -207,6 +286,33 @@ public class SCMWebClientUtils {
 
         public byte[] getBytes() {
             return buffer.toByteArray();
+        }
+    }
+
+    /**
+     * Response class for EGifter token API
+     */
+    public static class EGifterTokenResponse {
+        @JsonProperty("expiresIn")
+        private Long expiresIn;
+        
+        @JsonProperty("value")
+        private String value;
+        
+        public Long getExpiresIn() {
+            return expiresIn;
+        }
+        
+        public void setExpiresIn(Long expiresIn) {
+            this.expiresIn = expiresIn;
+        }
+        
+        public String getValue() {
+            return value;
+        }
+        
+        public void setValue(String value) {
+            this.value = value;
         }
     }
 }
