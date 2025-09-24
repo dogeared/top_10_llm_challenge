@@ -28,12 +28,13 @@ public class TestEventConfiguration {
                 Instant.parse("2030-12-31T23:59:59Z")  // endDate
             );
             
-            // Store in Redis with key "event:localhost" (since tests run on localhost)
+            // Store in Redis with keys for both localhost and test-event hostnames
             ObjectMapper objectMapper = new ObjectMapper();
             objectMapper.findAndRegisterModules(); // For Instant support
             String jsonValue = objectMapper.writeValueAsString(testEvent);
             
             redisTemplate.opsForValue().set("event:localhost", jsonValue);
+            redisTemplate.opsForValue().set("event:test-event", jsonValue);
         } catch (Exception e) {
             throw new RuntimeException("Failed to setup test event data", e);
         }

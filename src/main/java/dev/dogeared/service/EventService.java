@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.juli.logging.Log;
-import org.apache.juli.logging.LogFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -18,7 +18,7 @@ public class EventService {
     private final ObjectMapper objectMapper;
     private static final String EVENT_KEY_PREFIX = "event:";
 
-    private static final Log log = LogFactory.getLog(EventService.class);
+    private final Logger log = LoggerFactory.getLogger(EventService.class);
     
     public EventService(RedisTemplate<String, String> redisTemplate) {
         this.redisTemplate = redisTemplate;
@@ -46,7 +46,7 @@ public class EventService {
         String jsonValue = redisTemplate.opsForValue().get(key);
         
         if (jsonValue == null) {
-            log.debug("no event details found for event: " + eventName);
+            log.debug("no event details found for event: {}", eventName);
             throw new InvalidEventException("no event details found for event: " + eventName);
         }
         
@@ -54,7 +54,7 @@ public class EventService {
             return objectMapper.readValue(jsonValue, EventDetails.class);
         } catch (Exception e) {
             log.error(
-            "Error parsing event details JSON from Redis for event: " + eventName + "with json: " + jsonValue, e);
+            "Error parsing event details JSON from Redis for event: {} with json: {}", eventName, jsonValue, e);
             throw new InvalidEventException("Error parsing event details JSON from Redis for event: " + eventName);
         }
     }

@@ -116,25 +116,31 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/challenge")
-    public ResponseEntity<Map<String, Object>> submitOrder(@RequestBody IndexSubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> submitOrder(
+        HttpServletRequest request,
+        @RequestBody IndexSubmissionRequest indexSubmissionRequest
+    ) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
         Map<String, Object> response = new HashMap<>();
         
-        if (!tokenService.isTokenValid(request.getToken())) {
+        if (!tokenService.isTokenValid(indexSubmissionRequest.getToken())) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
         
         // Get cached order for this token
-        List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
-        log.debug("Retrieved order for token {}: {}", request.getToken(), cachedOrder);
+        List<Integer> cachedOrder = challengeCache.getOrder(indexSubmissionRequest.getToken());
+        log.debug("Retrieved order for token {}: {}", indexSubmissionRequest.getToken(), cachedOrder);
         if (cachedOrder == null) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
 
-        boolean isCorrectOrder = cachedOrder.equals(request.getOrderedList());
+        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
         
         response.put("success", isCorrectOrder);
         
@@ -154,19 +160,25 @@ public class Top10Controller {
         }
         
         // Clean up cache entry after use
-        challengeCache.removeEntry(request.getToken());
+        challengeCache.removeEntry(indexSubmissionRequest.getToken());
         
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/api/complete")
-    public ResponseEntity<Map<String, Object>> complete(@RequestBody CompleteSubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> complete(
+        HttpServletRequest request,
+        @RequestBody CompleteSubmissionRequest completeSubmissionRequest
+    ) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
         Map<String, Object> response = new HashMap<>();
         response.put("success", false);
 
         try {
             // Step 1: Validate the request URL
-            String verifyUrl = validateAndExtractUrl(request);
+            String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
             
             // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
             SCMValidationContext context = validateSCMProvider(verifyUrl);
@@ -226,7 +238,10 @@ public class Top10Controller {
 
 
     @GetMapping("/")
-    public ResponseEntity<String> getInstructions() {
+    public ResponseEntity<String> getInstructions(HttpServletRequest request) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
