@@ -110,4 +110,29 @@ public class EventService {
         
         return eventDetails;
     }
+
+    public synchronized EventDetails claimPrize(HttpServletRequest request) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = getValidatedEventDetails(request);
+
+        String eventName = EventUtils.getEventName(request);
+
+        if (eventDetails.getClaimedPrizes() == null) {
+            eventDetails.setClaimedPrizes(0);
+        }
+        eventDetails.setClaimedPrizes(eventDetails.getClaimedPrizes() + 1);
+
+        // Update Redis with new claimed prizes count
+        try {
+            String key = EVENT_KEY_PREFIX + eventName;
+            String jsonValue = objectMapper.writeValueAsString(eventDetails);
+            redisTemplate.opsForValue().set(key, jsonValue);
+            return eventDetails;
+        } catch (Exception e) {
+            log.error("Error updating claimed prizes in Redis", e);
+            throw new InvalidEventException(
+                "Error updating claimed prizes in Redis", EventUtils.EventStatus.FAILED_UPDATE, eventDetails
+            );
+        }
+    }
 }

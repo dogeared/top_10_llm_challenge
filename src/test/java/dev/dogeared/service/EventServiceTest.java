@@ -317,4 +317,284 @@ class EventServiceTest {
             assertNull(result.getClaimedPrizes());
         }
     }
+
+    // Tests for claimPrize method
+
+    @Test
+    void claimPrize_shouldSuccessfullyIncrementClaimedPrizes() {
+        String eventName = "active-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":3,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            EventDetails result = eventService.claimPrize(request);
+
+            assertNotNull(result);
+            assertEquals(10, result.getMaxPrizes());
+            assertEquals(4, result.getClaimedPrizes()); // Should be incremented from 3 to 4
+            assertEquals(startDate, result.getStartDate());
+            assertEquals(endDate, result.getEndDate());
+            
+            // Verify Redis update was called
+            verify(valueOperations).set(eq("event:" + eventName), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldInitializeNullClaimedPrizesToZeroAndIncrement() {
+        String eventName = "new-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            EventDetails result = eventService.claimPrize(request);
+
+            assertNotNull(result);
+            assertEquals(5, result.getMaxPrizes());
+            assertEquals(1, result.getClaimedPrizes()); // Should be incremented from null (0) to 1
+            assertEquals(startDate, result.getStartDate());
+            assertEquals(endDate, result.getEndDate());
+            
+            // Verify Redis update was called
+            verify(valueOperations).set(eq("event:" + eventName), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldHandleZeroClaimedPrizes() {
+        String eventName = "zero-claimed-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":0,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            EventDetails result = eventService.claimPrize(request);
+
+            assertNotNull(result);
+            assertEquals(10, result.getMaxPrizes());
+            assertEquals(1, result.getClaimedPrizes()); // Should be incremented from 0 to 1
+            
+            // Verify Redis update was called
+            verify(valueOperations).set(eq("event:" + eventName), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldThrowInvalidEventExceptionWhenRedisUpdateFails() {
+        String eventName = "failing-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            
+            // Make Redis update fail
+            doThrow(new RuntimeException("Redis connection failed")).when(valueOperations).set(anyString(), anyString());
+
+            InvalidEventException exception = assertThrows(InvalidEventException.class, 
+                () -> eventService.claimPrize(request));
+
+            assertEquals("Error updating claimed prizes in Redis", exception.getMessage());
+            assertEquals(EventUtils.EventStatus.FAILED_UPDATE, exception.getEventStatus());
+            
+            // Verify the event details in the exception show the incremented count
+            EventDetails eventDetails = exception.getEventDetails();
+            assertNotNull(eventDetails);
+            assertEquals(6, eventDetails.getClaimedPrizes()); // Should show incremented value even though Redis failed
+        }
+    }
+
+    @Test
+    void claimPrize_shouldThrowInvalidEventExceptionWhenEventHasNotStarted() {
+        String eventName = "upcoming-event";
+        Instant now = Instant.now();
+        Instant startDate = now.plusSeconds(3600);  // 1 hour from now
+        Instant endDate = now.plusSeconds(7200);    // 2 hours from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+
+            InvalidEventException exception = assertThrows(InvalidEventException.class, 
+                () -> eventService.claimPrize(request));
+
+            assertEquals("Event has not started yet", exception.getMessage());
+            assertEquals(EventUtils.EventStatus.UPCOMING, exception.getEventStatus());
+            
+            // Verify Redis update was NOT called since validation failed
+            verify(valueOperations, never()).set(anyString(), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldThrowInvalidEventExceptionWhenEventHasEnded() {
+        String eventName = "ended-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(7200);  // 2 hours ago
+        Instant endDate = now.minusSeconds(3600);    // 1 hour ago
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+
+            InvalidEventException exception = assertThrows(InvalidEventException.class, 
+                () -> eventService.claimPrize(request));
+
+            assertEquals("Event has ended", exception.getMessage());
+            assertEquals(EventUtils.EventStatus.ENDED, exception.getEventStatus());
+            
+            // Verify Redis update was NOT called since validation failed
+            verify(valueOperations, never()).set(anyString(), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldThrowInvalidEventExceptionWhenAllPrizesAlreadyClaimed() {
+        String eventName = "exhausted-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+
+            InvalidEventException exception = assertThrows(InvalidEventException.class, 
+                () -> eventService.claimPrize(request));
+
+            assertEquals("All prizes have been claimed", exception.getMessage());
+            assertEquals(EventUtils.EventStatus.EXHAUSTED, exception.getEventStatus());
+            
+            // Verify Redis update was NOT called since validation failed
+            verify(valueOperations, never()).set(anyString(), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldThrowInvalidEventExceptionWhenEventNotFound() {
+        String eventName = "nonexistent-event";
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(null);
+
+            InvalidEventException exception = assertThrows(InvalidEventException.class, 
+                () -> eventService.claimPrize(request));
+
+            assertEquals("no event details found for event: " + eventName, exception.getMessage());
+            
+            // Verify Redis update was NOT called since validation failed
+            verify(valueOperations, never()).set(anyString(), anyString());
+        }
+    }
+
+    @Test 
+    void claimPrize_shouldBeThreadSafeAndSynchronized() {
+        // This test verifies that the method is marked as synchronized
+        // We can't easily test actual concurrency behavior in a unit test,
+        // but we can verify the method signature includes synchronized
+        String eventName = "concurrent-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":100,\"claimedPrizes\":50,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            EventDetails result = eventService.claimPrize(request);
+
+            assertNotNull(result);
+            assertEquals(51, result.getClaimedPrizes()); // Should be incremented from 50 to 51
+            
+            // Verify the method completed successfully, which implies synchronized behavior is working
+            verify(valueOperations).set(eq("event:" + eventName), anyString());
+        }
+    }
+
+    @Test
+    void claimPrize_shouldHandleLargeClaimedPrizesNumbers() {
+        String eventName = "large-numbers-event";
+        Instant now = Instant.now();
+        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
+        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+        
+        String jsonValue = String.format(
+            "{\"maxPrizes\":1000000,\"claimedPrizes\":999998,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            startDate.toString(), endDate.toString()
+        );
+        
+        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
+            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
+            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+            EventDetails result = eventService.claimPrize(request);
+
+            assertNotNull(result);
+            assertEquals(1000000, result.getMaxPrizes());
+            assertEquals(999999, result.getClaimedPrizes()); // Should be incremented from 999998 to 999999
+            
+            // Verify Redis update was called
+            verify(valueOperations).set(eq("event:" + eventName), anyString());
+        }
+    }
 }

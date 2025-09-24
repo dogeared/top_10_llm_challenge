@@ -205,7 +205,7 @@ public class Top10Controller {
             verifyTokenInRedis(completionRecord);
 
             // Step 10: Obtain prize from eGifter
-            EGifterOrdersResponse egifterResponse = orderEGiftCard();
+            EGifterOrdersResponse egifterResponse = orderEGiftCard(request);
             
             // Step 11: Complete the verification process by storing the prize record
             completeVerification(
@@ -241,11 +241,19 @@ public class Top10Controller {
     public ResponseEntity<String> getInstructions(HttpServletRequest request) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
+
+
+        String prizeInfo = "\n\n" +
+            "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
+            eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
+            "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
+            " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
 
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
-            .body(instructions);
+            .body(instructions + prizeInfo);
     }
 
     /**
@@ -426,12 +434,14 @@ public class Top10Controller {
      * @return The eGifter order response
      * @throws VerificationException if ordering fails
      */
-    private EGifterOrdersResponse orderEGiftCard() throws VerificationException {
+    private EGifterOrdersResponse orderEGiftCard(HttpServletRequest request) throws VerificationException {
         // TODO - spike - will make more robust later
         String poNumber = "PO-" + UUID.randomUUID().toString();
         EGifterOrdersRequest ordersRequest = EGifterOrdersRequest.oneRewardsChoiceCard(15, poNumber);
         try {
-            return egifterService.createOrder(ordersRequest);
+            EGifterOrdersResponse ret =  egifterService.createOrder(ordersRequest);
+            eventService.claimPrize(request);
+            return ret;
         } catch (Exception e) {
             log.error("Failed to order eGift card from eGifter", e);
             throw new VerificationException("Failed to order eGift card: " + e.getMessage());

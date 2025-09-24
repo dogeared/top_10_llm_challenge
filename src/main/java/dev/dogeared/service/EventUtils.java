@@ -9,7 +9,8 @@ public class EventUtils {
         ACTIVE,
         ENDED,
         EXHAUSTED,
-        INVALID
+        INVALID,
+        FAILED_UPDATE
     }
     
     /**
