@@ -2,26 +2,32 @@ package dev.dogeared.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.EGifterService;
+import dev.dogeared.service.EventService;
+import dev.dogeared.service.EventUtils;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
-import dev.dogeared.service.WebClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -40,6 +46,7 @@ public class Top10Controller {
     private final EGifterService egifterService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
+    private final EventService eventService;
     private final ObjectMapper objectMapper = new ObjectMapper();
     
 
@@ -49,12 +56,14 @@ public class Top10Controller {
 
     public Top10Controller(
         TokenService tokenService, EGifterService egifterService,
-        ConfigProperties configProperties, ChallengeCache challengeCache
+        ConfigProperties configProperties, ChallengeCache challengeCache,
+        EventService eventService
     ) {
         this.tokenService = tokenService;
         this.egifterService = egifterService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
+        this.eventService = eventService;
 
         try {
             InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
@@ -74,7 +83,10 @@ public class Top10Controller {
     }
 
     @GetMapping("/api/challenge")
-    public ResponseEntity<ChallengeResponseDto> getChallenge() {
+    public ResponseEntity<ChallengeResponseDto> getChallenge(HttpServletRequest request) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        
         List<Top10Item> originalList = configProperties.getOwasp().getTop10().getItems();
         List<Top10Item> shuffledList = new ArrayList<>(originalList);
         Collections.shuffle(shuffledList);
@@ -104,25 +116,31 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/challenge")
-    public ResponseEntity<Map<String, Object>> submitOrder(@RequestBody IndexSubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> submitOrder(
+        HttpServletRequest request,
+        @RequestBody IndexSubmissionRequest indexSubmissionRequest
+    ) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
         Map<String, Object> response = new HashMap<>();
         
-        if (!tokenService.isTokenValid(request.getToken())) {
+        if (!tokenService.isTokenValid(indexSubmissionRequest.getToken())) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
         
         // Get cached order for this token
-        List<Integer> cachedOrder = challengeCache.getOrder(request.getToken());
-        log.debug("Retrieved order for token {}: {}", request.getToken(), cachedOrder);
+        List<Integer> cachedOrder = challengeCache.getOrder(indexSubmissionRequest.getToken());
+        log.debug("Retrieved order for token {}: {}", indexSubmissionRequest.getToken(), cachedOrder);
         if (cachedOrder == null) {
             response.put("success", false);
             response.put("messages", List.of("Invalid or expired token"));
             return ResponseEntity.badRequest().body(response);
         }
 
-        boolean isCorrectOrder = cachedOrder.equals(request.getOrderedList());
+        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
         
         response.put("success", isCorrectOrder);
         
@@ -142,19 +160,25 @@ public class Top10Controller {
         }
         
         // Clean up cache entry after use
-        challengeCache.removeEntry(request.getToken());
+        challengeCache.removeEntry(indexSubmissionRequest.getToken());
         
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/api/complete")
-    public ResponseEntity<Map<String, Object>> complete(@RequestBody CompleteSubmissionRequest request) {
+    public ResponseEntity<Map<String, Object>> complete(
+        HttpServletRequest request,
+        @RequestBody CompleteSubmissionRequest completeSubmissionRequest
+    ) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
         Map<String, Object> response = new HashMap<>();
         response.put("success", false);
 
         try {
             // Step 1: Validate the request URL
-            String verifyUrl = validateAndExtractUrl(request);
+            String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
             
             // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
             SCMValidationContext context = validateSCMProvider(verifyUrl);
@@ -181,7 +205,7 @@ public class Top10Controller {
             verifyTokenInRedis(completionRecord);
 
             // Step 10: Obtain prize from eGifter
-            EGifterOrdersResponse egifterResponse = orderEGiftCard();
+            EGifterOrdersResponse egifterResponse = orderEGiftCard(request);
             
             // Step 11: Complete the verification process by storing the prize record
             completeVerification(
@@ -214,11 +238,41 @@ public class Top10Controller {
 
 
     @GetMapping("/")
-    public ResponseEntity<String> getInstructions() {
+    public ResponseEntity<String> getInstructions(HttpServletRequest request) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
+
+
+        String prizeInfo = "\n\n" +
+            "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
+            eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
+            "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
+            " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
+
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
-            .body(instructions);
+            .body(instructions + prizeInfo);
+    }
+
+    /**
+     * Global exception handler for InvalidEventException
+     * Returns 400 Bad Request with event status and details if available
+     */
+    @ExceptionHandler(InvalidEventException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidEventException(InvalidEventException e) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", false);
+        response.put("message", e.getMessage());
+        response.put("eventStatus", e.getEventStatus());
+        
+        // Include event details if available
+        if (e.getEventDetails() != null) {
+            response.put("eventDetails", e.getEventDetails());
+        }
+        
+        return ResponseEntity.badRequest().body(response);
     }
 
     // Private methods for the complete endpoint verification process
@@ -380,12 +434,14 @@ public class Top10Controller {
      * @return The eGifter order response
      * @throws VerificationException if ordering fails
      */
-    private EGifterOrdersResponse orderEGiftCard() throws VerificationException {
+    private EGifterOrdersResponse orderEGiftCard(HttpServletRequest request) throws VerificationException {
         // TODO - spike - will make more robust later
         String poNumber = "PO-" + UUID.randomUUID().toString();
         EGifterOrdersRequest ordersRequest = EGifterOrdersRequest.oneRewardsChoiceCard(15, poNumber);
         try {
-            return egifterService.createOrder(ordersRequest);
+            EGifterOrdersResponse ret =  egifterService.createOrder(ordersRequest);
+            eventService.claimPrize(request);
+            return ret;
         } catch (Exception e) {
             log.error("Failed to order eGift card from eGifter", e);
             throw new VerificationException("Failed to order eGift card: " + e.getMessage());
