@@ -48,7 +48,6 @@ public class Top10Controller {
     private final ChallengeCache challengeCache;
     private final EventService eventService;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    
 
     private static String instructions = "";
 
@@ -187,7 +186,8 @@ public class Top10Controller {
             String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
             
             // Step 4: Check if the user has already won a prize (prevent duplicates)
-            validateUserHasNotWonPrize(context.scm(), scmUsername);
+            String completionKey = EventUtils.getCompletionKey(request, context.scm().name(), scmUsername);
+            validateUserHasNotWonPrize(completionKey);
             
             // Step 5: Validate that the SCM account meets minimum age requirements
             validateAccountAge(context.scmUserValidationService(), scmUsername);
@@ -209,7 +209,7 @@ public class Top10Controller {
             
             // Step 11: Complete the verification process by storing the prize record
             completeVerification(
-                context.scm().name(), scmUsername, verifyUrl, completionRecord.completionId(), egifterResponse
+                completionKey, verifyUrl, completionRecord.completionId(), egifterResponse
             );
 
             // Step 12: Return success response with prize details
@@ -318,8 +318,8 @@ public class Top10Controller {
      * @param scmUsername The username
      * @throws VerificationException if user has already won a prize
      */
-    private void validateUserHasNotWonPrize(SCMUserValidation.SupportedSCM scm, String scmUsername) throws VerificationException {
-        if (tokenService.hasUserAlreadyWonPrize(scm.name(), scmUsername)) {
+    private void validateUserHasNotWonPrize(String key) throws VerificationException {
+        if (tokenService.hasUserAlreadyWonPrize(key)) {
             throw new VerificationException("You have already won your prize. Each user can only win once.");
         }
     }
@@ -458,12 +458,12 @@ public class Top10Controller {
      * @param response The response map to populate
      */
     private void completeVerification(
-        String scmName, String scmUsername, String verifyUrl,
+        String completionKey, String verifyUrl,
         String completionId, EGifterOrdersResponse eGifterOrdersResponse
     ) {
 
         // Store prize completion record in Redis
-        tokenService.storePrizeCompletion(scmName, scmUsername, verifyUrl, completionId, eGifterOrdersResponse);
+        tokenService.storePrizeCompletion(completionKey, verifyUrl, completionId, eGifterOrdersResponse);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);

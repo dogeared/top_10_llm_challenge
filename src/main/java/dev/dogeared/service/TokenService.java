@@ -114,16 +114,14 @@ public class TokenService {
         return redisTemplate.hasKey(completionId);
     }
 
-    public boolean hasUserAlreadyWonPrize(String scmProvider, String username) {
-        String key = scmProvider.toLowerCase() + ":" + username;
+    public boolean hasUserAlreadyWonPrize(String key) {
         return redisTemplate.hasKey(key);
     }
 
     public void storePrizeCompletion(
-        String scmProvider, String username, String verifyUrl, String completionId,
+        String key, String verifyUrl, String completionId,
         EGifterOrdersResponse egifterOrdersResponse
     ) {
-        String key = scmProvider.toLowerCase() + ":" + username;
         
         // Create JSON object with completion details
         Map<String, Object> completionValue = new HashMap<>();
