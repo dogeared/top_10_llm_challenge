@@ -1,6 +1,7 @@
 package dev.dogeared.integration;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.config.TestEventConfiguration;
 import dev.dogeared.controller.Top10Controller;
 import dev.dogeared.service.TokenService;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,10 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -57,7 +62,9 @@ class ApplicationConfigIntegrationTest {
 
     @Test
     void controller_ShouldUseConfiguredValues() {
-        var response = controller.getChallenge();
+        HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+        when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+        var response = controller.getChallenge(mockRequest);
         
         assertNotNull(response.getBody());
         assertEquals(5, response.getBody().getItems().size());

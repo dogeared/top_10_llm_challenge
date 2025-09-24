@@ -15,6 +15,7 @@ owasp:
 application:
   scm-account-min-days: 30
   tokens:
+    shared-secret: "test-shared-secret-that-is-long-enough-for-hs256-algorithm"
     challenge:
       expiration: 1500
     completion:

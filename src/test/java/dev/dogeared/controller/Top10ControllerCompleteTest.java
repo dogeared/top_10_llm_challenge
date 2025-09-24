@@ -7,6 +7,7 @@ import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.EGifterService;
+import dev.dogeared.service.EventService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -83,8 +85,9 @@ class Top10ControllerCompleteTest {
         lenient().when(applicationConfig.getScmAccountMinDays()).thenReturn(30);
         lenient().when(applicationConfig.getCompletionFileMaxSize()).thenReturn(1024);
         
-        // Create controller after mocks are set up
-        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache);
+        // Create controller after mocks are set up (adding mock EventService)
+        EventService mockEventService = mock(EventService.class);
+        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService);
         
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);

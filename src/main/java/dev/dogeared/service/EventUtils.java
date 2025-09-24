@@ -1,0 +1,39 @@
+package dev.dogeared.service;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+public class EventUtils {
+
+    public enum EventStatus {
+        UPCOMING,
+        ACTIVE,
+        ENDED,
+        EXHAUSTED,
+        INVALID
+    }
+    
+    /**
+     * Extracts the event (subdomain) from the HTTP request.
+     * If the host contains dots, returns the first part (subdomain).
+     * If there are no dots (like localhost), returns the entire host.
+     * 
+     * @param request the HTTP request
+     * @return the subdomain or host
+     */
+    public static String getEventName(HttpServletRequest request) {
+        String host = request.getServerName();
+        
+        if (host == null) {
+            return null;
+        }
+        
+        // If no dots in the host (like localhost), return the entire host
+        if (!host.contains(".")) {
+            return host;
+        }
+        
+        // Extract the subdomain (first part before the first dot)
+        String[] parts = host.split("\\.");
+        return parts[0];
+    }
+}
