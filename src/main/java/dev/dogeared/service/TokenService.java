@@ -6,9 +6,10 @@ import dev.dogeared.model.Completion;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -16,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -26,6 +26,7 @@ public class TokenService {
     private final SecretKey secretKey;
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
@@ -148,35 +149,38 @@ public class TokenService {
         }
     }
 
-    public Completion getPrizeCompletion(String key) {
-        String jsonValue = redisTemplate.opsForValue().get(key);
-        if (jsonValue == null) {
-            return null;
-        }
-
-        try {
-            return new ObjectMapper().readValue(jsonValue, Completion.class);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to deserialize prize completion record", e);
-        }
-    }
-
     public List<Completion> getCompletionsByPattern(String pattern) {
-        Set<String> keys = redisTemplate.keys(pattern);
-        if (keys == null || keys.isEmpty()) {
-            return new ArrayList<>();
+        List<Completion> completions = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        
+        // Use ScanOptions to match the pattern and iterate over the cursor
+        try (Cursor<String> cursor = redisTemplate.scan(ScanOptions.scanOptions().match(pattern).build())) {
+            while (cursor.hasNext()) {
+                keys.add(cursor.next());
+            }
+        }
+        
+        if (keys.isEmpty()) {
+            return completions;
         }
 
-        List<Completion> completions = new ArrayList<>();
-        for (String key : keys) {
-            try {
-                Completion completion = getPrizeCompletion(key);
-                if (completion != null) {
-                    completions.add(completion);
+        // Use multiGet to efficiently retrieve all values at once
+        List<String> jsonValues = redisTemplate.opsForValue().multiGet(keys);
+        if (jsonValues == null) {
+            return completions;
+        }
+        
+        for (String jsonValue : jsonValues) {
+            if (jsonValue != null) {
+                try {
+                    Completion completion = objectMapper.readValue(jsonValue, Completion.class);
+                    if (completion != null) {
+                        completions.add(completion);
+                    }
+                } catch (Exception e) {
+                    // Skip invalid entries but don't fail the entire operation
+                    continue;
                 }
-            } catch (Exception e) {
-                // Skip invalid entries but don't fail the entire operation
-                continue;
             }
         }
 
