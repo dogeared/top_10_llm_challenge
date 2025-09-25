@@ -14,6 +14,7 @@ public class ConfigProperties {
     private RateLimiting rateLimiting = new RateLimiting();
     private Application application = new Application();
     private EGifter eGifter = new EGifter();
+    private RoboHash roboHash = new RoboHash();
 
     public OwaspLlm getOwasp() {
         return owasp;
@@ -54,6 +55,14 @@ public class ConfigProperties {
 
     public void setEGifter(EGifter eGifter) {
         this.eGifter = eGifter;
+    }
+
+    public RoboHash getRoboHash() {
+        return roboHash;
+    }
+
+    public void setRoboHash(RoboHash roboHash) {
+        this.roboHash = roboHash;
     }
 
     public static class OwaspLlm {
@@ -302,6 +311,54 @@ public class ConfigProperties {
 
         public void setApiEmail(String apiEmail) {
             this.apiEmail = apiEmail;
+        }
+    }
+
+    public static class RoboHash {
+        private String baseUrl;
+        private String set;
+        private String size;
+        private String format;
+        private String bgset;
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getSet() {
+            return set;
+        }
+
+        public void setSet(String set) {
+            this.set = set;
+        }
+
+        public String getSize() {
+            return size;
+        }
+
+        public void setSize(String size) {
+            this.size = size;
+        }
+
+        public String getFormat() {
+            return format;
+        }
+
+        public void setFormat(String format) {
+            this.format = format;
+        }
+
+        public String getBgset() {
+            return bgset;
+        }
+
+        public void setBgset(String bgset) {
+            this.bgset = bgset;
         }
     }
 }

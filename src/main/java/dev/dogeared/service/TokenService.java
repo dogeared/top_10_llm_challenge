@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.Completion;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -12,11 +13,10 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -122,32 +122,65 @@ public class TokenService {
         String key, String verifyUrl, String completionId,
         EGifterOrdersResponse egifterOrdersResponse
     ) {
-        
-        // Create JSON object with completion details
-        Map<String, Object> completionValue = new HashMap<>();
-        completionValue.put("timestamp", Instant.now().toString());
-        completionValue.put("verifyUrl", verifyUrl);
-        completionValue.put("completionId", completionId);
 
-        // TODO - Null checks?
+        // Extract claim data from eGifter response
         EGifterOrdersResponse.ClaimData claimData =
             egifterOrdersResponse.getLineItems().getFirst().getClaimData().getFirst();
-        Map<String, String> prizeInfo = Map.of(
-            "orderId", egifterOrdersResponse.getId(),
-            "poNumber", egifterOrdersResponse.getPoNumber(),
-            "claimId", claimData.getId(),
-            "claimLink", claimData.getClaimLink(),
-            "claimLinkChallengeAnswer", claimData.getClaimLinkChallengeAnswer()
+
+        // Create prize info object
+        Completion.PrizeInfo prizeInfo = new Completion.PrizeInfo(
+            egifterOrdersResponse.getId(),
+            egifterOrdersResponse.getPoNumber(),
+            claimData.getId(),
+            claimData.getClaimLink(),
+            claimData.getClaimLinkChallengeAnswer()
         );
-        completionValue.put("prizeInfo", prizeInfo);
-        
+
+        // Create completion object
+        Completion completion = new Completion(verifyUrl, completionId, prizeInfo);
+
         try {
-            String jsonValue = new ObjectMapper().writeValueAsString(completionValue);
+            String jsonValue = new ObjectMapper().writeValueAsString(completion);
             // Store without expiration - prize completions are permanent records
             redisTemplate.opsForValue().set(key, jsonValue);
         } catch (Exception e) {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
+    }
+
+    public Completion getPrizeCompletion(String key) {
+        String jsonValue = redisTemplate.opsForValue().get(key);
+        if (jsonValue == null) {
+            return null;
+        }
+
+        try {
+            return new ObjectMapper().readValue(jsonValue, Completion.class);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to deserialize prize completion record", e);
+        }
+    }
+
+    public List<Completion> getCompletionsByPattern(String pattern) {
+        Set<String> keys = redisTemplate.keys(pattern);
+        if (keys == null || keys.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<Completion> completions = new ArrayList<>();
+        for (String key : keys) {
+            try {
+                Completion completion = getPrizeCompletion(key);
+                if (completion != null) {
+                    completions.add(completion);
+                }
+            } catch (Exception e) {
+                // Skip invalid entries but don't fail the entire operation
+                continue;
+            }
+        }
+
+        return completions;
     }
 
     public void removeCompletionToken(String completionId) {
