@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.ChallengeResponseDto;
+import dev.dogeared.model.Completion;
 import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
+import dev.dogeared.model.LeaderboardEntry;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
@@ -48,9 +50,11 @@ public class Top10Controller {
     private final ChallengeCache challengeCache;
     private final EventService eventService;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    
 
     private static String instructions = "";
+    private static String leaderboardHtmlTemplate = "";
+    private static String leaderboardCssTemplate = "";
+    private static String leaderboardEntryTemplate = "";
 
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
@@ -66,6 +70,7 @@ public class Top10Controller {
         this.eventService = eventService;
 
         try {
+            // Load instructions template
             InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
             instructions = new String(inputStream.readAllBytes());
             instructions = instructions
@@ -77,8 +82,19 @@ public class Top10Controller {
                         "\\{\\{tokens.challenge.expiration\\}\\}",
                         String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
                     );
+
+            // Load leaderboard templates
+            InputStream htmlTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard.html");
+            leaderboardHtmlTemplate = new String(htmlTemplateStream.readAllBytes());
+
+            InputStream cssTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard.css");
+            leaderboardCssTemplate = new String(cssTemplateStream.readAllBytes());
+
+            InputStream entryTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard-entry.html");
+            leaderboardEntryTemplate = new String(entryTemplateStream.readAllBytes());
+
         } catch (Exception e) {
-            log.error("Failed to load instructions template", e);
+            log.error("Failed to load templates", e);
         }
     }
 
@@ -187,7 +203,8 @@ public class Top10Controller {
             String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
             
             // Step 4: Check if the user has already won a prize (prevent duplicates)
-            validateUserHasNotWonPrize(context.scm(), scmUsername);
+            String completionKey = EventUtils.getCompletionKey(request, context.scm().name(), scmUsername);
+            validateUserHasNotWonPrize(completionKey);
             
             // Step 5: Validate that the SCM account meets minimum age requirements
             validateAccountAge(context.scmUserValidationService(), scmUsername);
@@ -209,7 +226,7 @@ public class Top10Controller {
             
             // Step 11: Complete the verification process by storing the prize record
             completeVerification(
-                context.scm().name(), scmUsername, verifyUrl, completionRecord.completionId(), egifterResponse
+                completionKey, verifyUrl, completionRecord.completionId(), egifterResponse
             );
 
             // Step 12: Return success response with prize details
@@ -256,6 +273,77 @@ public class Top10Controller {
             .body(instructions + prizeInfo);
     }
 
+    @GetMapping("/leaderboard")
+    public ResponseEntity<String> getLeaderboard(HttpServletRequest request) {
+        try {
+            // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+            EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
+            // Get event name from request
+            String eventName = EventUtils.getEventName(request);
+
+            // Build Redis key pattern: complete:<event name>:*
+            String keyPattern = "complete:" + eventName + ":*";
+
+            // Get all completions matching the pattern
+            List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern);
+
+            // Convert to leaderboard entries with only completionId and timestamp
+            List<LeaderboardEntry> leaderboardEntries = completions.stream()
+                .map(completion -> new LeaderboardEntry(
+                    completion.getCompletionId(),
+                    completion.getTimestamp()
+                ))
+                // Sort by timestamp (earliest first)
+                .sorted((a, b) -> a.getTimestampAsInstant().compareTo(b.getTimestampAsInstant()))
+                .toList();
+
+            // Build HTML response using templates
+            StringBuilder entriesHtml = new StringBuilder();
+            int rank = 1;
+
+            for (LeaderboardEntry entry : leaderboardEntries) {
+                ConfigProperties.RoboHash robohash = configProperties.getRoboHash();
+                String robohashUrl = robohash.getBaseUrl() +
+                    "/set_" + robohash.getSet() +
+                    "/bgset_" + robohash.getBgset() +
+                    "/size_" + robohash.getSize()  +
+                    "/" + entry.getCompletionId() + ".png";
+
+                // Process entry template
+                String entryHtml = leaderboardEntryTemplate
+                    .replace("{{RANK}}", String.valueOf(rank++))
+                    .replace("{{AVATAR_URL}}", robohashUrl)
+                    .replace("{{COMPLETION_ID}}", entry.getCompletionId())
+                    .replace("{{TIMESTAMP}}", entry.getTimestamp());
+
+                entriesHtml.append(entryHtml);
+            }
+
+            // Process main template
+            String html = leaderboardHtmlTemplate
+                .replace("{{CSS_CONTENT}}", leaderboardCssTemplate)
+                .replace("{{LEADERBOARD_ENTRIES}}", entriesHtml.toString());
+
+            return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_HTML)
+                .body(html);
+
+        } catch (InvalidEventException e) {
+            // This will be handled by @ExceptionHandler method above
+            throw e;
+        } catch (Exception e) {
+            log.error("Error retrieving leaderboard", e);
+            // Return empty HTML page on error rather than failing
+            String errorHtml = "<!DOCTYPE html>\n<html>\n<head>\n    <title>Leaderboard</title>\n</head>\n<body>\n    <h1>Leaderboard</h1>\n    <p>No completions found.</p>\n</body>\n</html>";
+            return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_HTML)
+                .body(errorHtml);
+        }
+    }
+
     /**
      * Global exception handler for InvalidEventException
      * Returns 400 Bad Request with event status and details if available
@@ -266,12 +354,12 @@ public class Top10Controller {
         response.put("success", false);
         response.put("message", e.getMessage());
         response.put("eventStatus", e.getEventStatus());
-        
+
         // Include event details if available
         if (e.getEventDetails() != null) {
             response.put("eventDetails", e.getEventDetails());
         }
-        
+
         return ResponseEntity.badRequest().body(response);
     }
 
@@ -318,8 +406,8 @@ public class Top10Controller {
      * @param scmUsername The username
      * @throws VerificationException if user has already won a prize
      */
-    private void validateUserHasNotWonPrize(SCMUserValidation.SupportedSCM scm, String scmUsername) throws VerificationException {
-        if (tokenService.hasUserAlreadyWonPrize(scm.name(), scmUsername)) {
+    private void validateUserHasNotWonPrize(String key) throws VerificationException {
+        if (tokenService.hasUserAlreadyWonPrize(key)) {
             throw new VerificationException("You have already won your prize. Each user can only win once.");
         }
     }
@@ -458,12 +546,12 @@ public class Top10Controller {
      * @param response The response map to populate
      */
     private void completeVerification(
-        String scmName, String scmUsername, String verifyUrl,
+        String completionKey, String verifyUrl,
         String completionId, EGifterOrdersResponse eGifterOrdersResponse
     ) {
 
         // Store prize completion record in Redis
-        tokenService.storePrizeCompletion(scmName, scmUsername, verifyUrl, completionId, eGifterOrdersResponse);
+        tokenService.storePrizeCompletion(completionKey, verifyUrl, completionId, eGifterOrdersResponse);
         
         // Remove the completion token from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionId);

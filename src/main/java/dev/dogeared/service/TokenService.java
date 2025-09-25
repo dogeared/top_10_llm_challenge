@@ -2,21 +2,21 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.Completion;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -26,6 +26,7 @@ public class TokenService {
     private final SecretKey secretKey;
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
@@ -114,42 +115,76 @@ public class TokenService {
         return redisTemplate.hasKey(completionId);
     }
 
-    public boolean hasUserAlreadyWonPrize(String scmProvider, String username) {
-        String key = scmProvider.toLowerCase() + ":" + username;
+    public boolean hasUserAlreadyWonPrize(String key) {
         return redisTemplate.hasKey(key);
     }
 
     public void storePrizeCompletion(
-        String scmProvider, String username, String verifyUrl, String completionId,
+        String key, String verifyUrl, String completionId,
         EGifterOrdersResponse egifterOrdersResponse
     ) {
-        String key = scmProvider.toLowerCase() + ":" + username;
-        
-        // Create JSON object with completion details
-        Map<String, Object> completionValue = new HashMap<>();
-        completionValue.put("timestamp", Instant.now().toString());
-        completionValue.put("verifyUrl", verifyUrl);
-        completionValue.put("completionId", completionId);
 
-        // TODO - Null checks?
+        // Extract claim data from eGifter response
         EGifterOrdersResponse.ClaimData claimData =
             egifterOrdersResponse.getLineItems().getFirst().getClaimData().getFirst();
-        Map<String, String> prizeInfo = Map.of(
-            "orderId", egifterOrdersResponse.getId(),
-            "poNumber", egifterOrdersResponse.getPoNumber(),
-            "claimId", claimData.getId(),
-            "claimLink", claimData.getClaimLink(),
-            "claimLinkChallengeAnswer", claimData.getClaimLinkChallengeAnswer()
+
+        // Create prize info object
+        Completion.PrizeInfo prizeInfo = new Completion.PrizeInfo(
+            egifterOrdersResponse.getId(),
+            egifterOrdersResponse.getPoNumber(),
+            claimData.getId(),
+            claimData.getClaimLink(),
+            claimData.getClaimLinkChallengeAnswer()
         );
-        completionValue.put("prizeInfo", prizeInfo);
-        
+
+        // Create completion object
+        Completion completion = new Completion(verifyUrl, completionId, prizeInfo);
+
         try {
-            String jsonValue = new ObjectMapper().writeValueAsString(completionValue);
+            String jsonValue = new ObjectMapper().writeValueAsString(completion);
             // Store without expiration - prize completions are permanent records
             redisTemplate.opsForValue().set(key, jsonValue);
         } catch (Exception e) {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
+    }
+
+    public List<Completion> getCompletionsByPattern(String pattern) {
+        List<Completion> completions = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        
+        // Use ScanOptions to match the pattern and iterate over the cursor
+        try (Cursor<String> cursor = redisTemplate.scan(ScanOptions.scanOptions().match(pattern).build())) {
+            while (cursor.hasNext()) {
+                keys.add(cursor.next());
+            }
+        }
+        
+        if (keys.isEmpty()) {
+            return completions;
+        }
+
+        // Use multiGet to efficiently retrieve all values at once
+        List<String> jsonValues = redisTemplate.opsForValue().multiGet(keys);
+        if (jsonValues == null) {
+            return completions;
+        }
+        
+        for (String jsonValue : jsonValues) {
+            if (jsonValue != null) {
+                try {
+                    Completion completion = objectMapper.readValue(jsonValue, Completion.class);
+                    if (completion != null) {
+                        completions.add(completion);
+                    }
+                } catch (Exception e) {
+                    // Skip invalid entries but don't fail the entire operation
+                    continue;
+                }
+            }
+        }
+
+        return completions;
     }
 
     public void removeCompletionToken(String completionId) {

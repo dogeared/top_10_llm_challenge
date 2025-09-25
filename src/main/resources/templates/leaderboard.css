@@ -1,0 +1,46 @@
+body {
+    font-family: Arial, sans-serif;
+    margin: 20px;
+}
+
+h1 {
+    text-align: center;
+    color: #333;
+}
+
+.leaderboard-container {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+.leaderboard-row {
+    display: flex;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.rank-number {
+    font-weight: bold;
+    font-size: 18px;
+    margin-right: 20px;
+    min-width: 30px;
+}
+
+.avatar {
+    margin-right: 20px;
+}
+
+.completion-info {
+    flex: 1;
+}
+
+.completion-id {
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.timestamp {
+    color: #666;
+    font-size: 14px;
+}
