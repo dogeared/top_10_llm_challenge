@@ -12,6 +12,7 @@ import dev.dogeared.model.LeaderboardEntry;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
+import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
@@ -235,6 +236,7 @@ public class Top10Controller {
                 egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
             response.put("success", true);
             response.put("completionId", completionRecord.completionId());
+            response.put("alias", AliasUtils.generateAlias(completionRecord.completionId()));
             response.put("messages", List.of(
                 "URL verification successful!",
                 "Use the following information to claim your prize:",
@@ -291,7 +293,7 @@ public class Top10Controller {
             // Convert to leaderboard entries with only completionId and timestamp
             List<LeaderboardEntry> leaderboardEntries = completions.stream()
                 .map(completion -> new LeaderboardEntry(
-                    completion.getCompletionId(),
+                    AliasUtils.generateAlias(completion.getCompletionId()),
                     completion.getTimestamp()
                 ))
                 // Sort by timestamp (earliest first)

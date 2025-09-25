@@ -70,7 +70,8 @@ class Top10ControllerCompleteTest {
     
     private static final String VALID_GITHUB_URL = "https://github.com/testuser/test-repo/blob/main/completion.json";
     private static final String VALID_COMPLETION_TOKEN = "valid.jwt.token";
-    private static final String VALID_COMPLETION_ID = "completion-123";
+    // needs to be a valid UUID
+    private static final String VALID_COMPLETION_ID = "420ac093-ee7a-479b-8f67-6643322e5a8e";
     private static final String TEST_USERNAME = "testuser";
     private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}";
 
