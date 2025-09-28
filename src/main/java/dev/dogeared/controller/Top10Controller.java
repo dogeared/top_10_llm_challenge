@@ -204,7 +204,11 @@ public class Top10Controller {
             String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
             
             // Step 4: Check if the user has already won a prize (prevent duplicates)
-            String completionKey = EventUtils.getCompletionKey(request, context.scm().name(), scmUsername);
+            String completionKey = EventUtils.getCompletionKey(
+                request,
+                configProperties.getApplication().getKeyStorePrefixes().getComplete(),
+                context.scm().name(), scmUsername
+            );
             validateUserHasNotWonPrize(completionKey);
             
             // Step 5: Validate that the SCM account meets minimum age requirements
@@ -285,7 +289,8 @@ public class Top10Controller {
             String eventName = EventUtils.getEventName(request);
 
             // Build Redis key pattern: complete:<event name>:*
-            String keyPattern = "complete:" + eventName + ":*";
+            String keyPattern = configProperties.getApplication().getKeyStorePrefixes().getComplete() +
+                    ":" + eventName + ":*";
 
             // Get all completions matching the pattern
             List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern);

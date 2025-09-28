@@ -16,7 +16,6 @@ public class ChallengeCache {
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
-    private static final String CACHE_KEY_PREFIX = "challenge:";
 
     public ChallengeCache(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
@@ -27,11 +26,11 @@ public class ChallengeCache {
     public void storeOrder(String token, List<Integer> order) {
         try {
             // Cache expires after double the token validity time
-            long cacheExpirationMs = configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
-            String key = CACHE_KEY_PREFIX + token;
+            long cacheExpirationMs =
+                configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
             String jsonValue = objectMapper.writeValueAsString(order);
             
-            redisTemplate.opsForValue().set(key, jsonValue, cacheExpirationMs, TimeUnit.MILLISECONDS);
+            redisTemplate.opsForValue().set(getKey(token), jsonValue, cacheExpirationMs, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             throw new RuntimeException("Failed to store challenge order in cache", e);
         }
@@ -39,8 +38,7 @@ public class ChallengeCache {
 
     public List<Integer> getOrder(String token) {
         try {
-            String key = CACHE_KEY_PREFIX + token;
-            String jsonValue = redisTemplate.opsForValue().get(key);
+            String jsonValue = redisTemplate.opsForValue().get(getKey(token));
             
             if (jsonValue == null) {
                 return null;
@@ -53,13 +51,25 @@ public class ChallengeCache {
     }
 
     public void removeEntry(String token) {
-        String key = CACHE_KEY_PREFIX + token;
-        redisTemplate.delete(key);
+        redisTemplate.delete(getKey(token));
     }
 
     // For testing purposes
     public int getCacheSize() {
-        Set<String> keys = redisTemplate.keys(CACHE_KEY_PREFIX + "*");
+        Set<String> keys = redisTemplate.keys(getKey()  + ":" + "*");
         return keys != null ? keys.size() : 0;
+    }
+
+    private String getKey() {
+        return getKey(null);
+    }
+
+    private String getKey(String token) {
+        String challengePrefix = configProperties.getApplication().getKeyStorePrefixes().getChallenge();
+        if (token == null) {
+            return challengePrefix;
+        } else {
+            return challengePrefix + ":" + token;
+        }
     }
 }

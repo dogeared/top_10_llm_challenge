@@ -68,4 +68,11 @@ class AliasUtilsTest {
             assertEquals(alias1, alias2, "Multiple calls with same UUID should produce same result");
         }
     }
+
+    @Test
+    void testAliasDictionaryStats() {
+        System.out.println("ColorDictionary size: " + dev.dogeared.model.alias.ColorDictionary.words.length);
+        System.out.println("AdjectiveDictionary size: " + dev.dogeared.model.alias.AdjectiveDictionary.words.length);
+        System.out.println("CyberDictionary size: " + dev.dogeared.model.alias.CyberDictionary.words.length);
+    }
 }

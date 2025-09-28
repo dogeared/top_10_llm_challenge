@@ -32,6 +32,9 @@ class TokenServiceCompletionTest {
     private ConfigProperties.Tokens.CompletionToken completion;
 
     @Mock
+    private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
+
+    @Mock
     private RedisTemplate<String, String> redisTemplate;
 
     @Mock
@@ -41,9 +44,12 @@ class TokenServiceCompletionTest {
 
     @BeforeEach
     void setUp() {
-        when(configProperties.getApplication()).thenReturn(application);
-        when(application.getTokens()).thenReturn(tokens);
-        when(tokens.getSharedSecret()).thenReturn("test-shared-secret-that-is-long-enough-for-hs256-algorithm");
+        lenient().when(configProperties.getApplication()).thenReturn(application);
+        lenient().when(application.getTokens()).thenReturn(tokens);
+        lenient().when(tokens.getSharedSecret()).thenReturn("test-shared-secret-that-is-long-enough-for-hs256-algorithm");
+        lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
+        lenient().when(keyStorePrefixes.getComplete()).thenReturn("test:complete");
+        lenient().when(keyStorePrefixes.getOrderSuccess()).thenReturn("test:order-success");
         tokenService = new TokenService(configProperties, redisTemplate);
     }
 
@@ -143,16 +149,19 @@ class TokenServiceCompletionTest {
     void shouldStoreCompletionToken() {
         String jwt = "test.jwt.token";
         String completionId = "test-completion-id";
-        
+
         when(configProperties.getApplication()).thenReturn(application);
         when(application.getTokens()).thenReturn(tokens);
         when(tokens.getCompletion()).thenReturn(completion);
         when(completion.getExpiration()).thenReturn(31536000000L);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        
+
         tokenService.storeCompletionToken(completionId, jwt);
-        
-        verify(valueOperations).set(completionId, jwt, 31536000000L, TimeUnit.MILLISECONDS);
+
+        verify(valueOperations).set(
+            "test:order-success:" + completionId,
+            jwt, 31536000000L, TimeUnit.MILLISECONDS
+        );
     }
 
     @Test
@@ -161,12 +170,12 @@ class TokenServiceCompletionTest {
         String completionId = "test-completion-id";
         
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(completionId)).thenReturn(jwt);
+        when(valueOperations.get("test:order-success:" + completionId)).thenReturn(jwt);
         
         String actualToken = tokenService.getCompletionToken(completionId);
         
         assertEquals(jwt, actualToken);
-        verify(valueOperations).get(completionId);
+        verify(valueOperations).get("test:order-success:" + completionId);
     }
 
     @Test
@@ -174,7 +183,7 @@ class TokenServiceCompletionTest {
         String completionId = "nonexistent-completion-id";
         
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(completionId)).thenReturn(null);
+        when(valueOperations.get("test:order-success:" + completionId)).thenReturn(null);
         
         String actualToken = tokenService.getCompletionToken(completionId);
         
@@ -185,19 +194,19 @@ class TokenServiceCompletionTest {
     void shouldValidateCompletionIdInRedis() {
         String completionId = "valid-completion-id";
         
-        when(redisTemplate.hasKey(completionId)).thenReturn(true);
+        when(redisTemplate.hasKey("test:order-success:" + completionId)).thenReturn(true);
         
         boolean isValid = tokenService.isValidCompletionId(completionId);
         
         assertTrue(isValid);
-        verify(redisTemplate).hasKey(completionId);
+        verify(redisTemplate).hasKey("test:order-success:" + completionId);
     }
 
     @Test
     void shouldReturnFalseForInvalidCompletionIdInRedis() {
         String completionId = "invalid-completion-id";
         
-        when(redisTemplate.hasKey(completionId)).thenReturn(false);
+        when(redisTemplate.hasKey("test:order-success:" + completionId)).thenReturn(false);
         
         boolean isValid = tokenService.isValidCompletionId(completionId);
         

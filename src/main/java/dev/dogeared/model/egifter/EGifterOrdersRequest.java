@@ -15,7 +15,6 @@ public class EGifterOrdersRequest {
     private String poNumber;
 
     public static EGifterOrdersRequest oneRewardsChoiceCard(Integer value, String poNumber) {
-        //{"type": "links", "lineItems": [{"productId":"MGWGCPB", "value":15, "quantity":1}], "poNumber": "TEST-456"}
         EGifterOrdersRequest eGifterOrdersRequest = new EGifterOrdersRequest();
         eGifterOrdersRequest.setType("links");
         eGifterOrdersRequest.setPoNumber(poNumber);

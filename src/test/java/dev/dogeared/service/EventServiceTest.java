@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,24 +31,37 @@ class EventServiceTest {
     @Mock
     private HttpServletRequest request;
 
+    @Mock
+    private ConfigProperties configProperties;
+
+    @Mock
+    private ConfigProperties.Application application;
+
+    @Mock
+    private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
+
     private EventService eventService;
 
     @BeforeEach
     void setUp() {
-        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        eventService = new EventService(redisTemplate);
+        lenient().when(configProperties.getApplication()).thenReturn(application);
+        lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
+        lenient().when(keyStorePrefixes.getEvent()).thenReturn("test:event");
+        eventService = new EventService(redisTemplate, configProperties);
     }
 
     // Tests for getEventDetails method
 
     @Test
     void getEventDetails_shouldReturnEventDetailsWhenValid() {
-        String eventName = "test-event";
+        String eventName = "test:event";
         String jsonValue = "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"2024-01-01T00:00:00Z\",\"endDate\":\"2024-12-31T23:59:59Z\"}";
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             EventDetails result = eventService.getEventDetails(request);
 
@@ -72,10 +86,12 @@ class EventServiceTest {
     @Test
     void getEventDetails_shouldThrowInvalidEventExceptionWhenEventNotFoundInRedis() {
         String eventName = "nonexistent-event";
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(null);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(null);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getEventDetails(request));
@@ -88,10 +104,12 @@ class EventServiceTest {
     void getEventDetails_shouldThrowInvalidEventExceptionWhenJsonParsingFails() {
         String eventName = "test-event";
         String invalidJson = "invalid-json";
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(invalidJson);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(invalidJson);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getEventDetails(request));
@@ -108,15 +126,17 @@ class EventServiceTest {
         Instant now = Instant.now();
         Instant startDate = now.minusSeconds(3600); // 1 hour ago
         Instant endDate = now.plusSeconds(3600);    // 1 hour from now
-        
+
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -130,15 +150,17 @@ class EventServiceTest {
     void getValidatedEventDetails_shouldThrowInvalidEventExceptionWhenStartDateIsNull() {
         String eventName = "invalid-event";
         Instant endDate = Instant.now().plusSeconds(3600);
-        
+
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"endDate\":\"%s\"}",
             endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -152,15 +174,17 @@ class EventServiceTest {
     void getValidatedEventDetails_shouldThrowInvalidEventExceptionWhenEndDateIsNull() {
         String eventName = "invalid-event";
         Instant startDate = Instant.now().minusSeconds(3600);
-        
+
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\"}",
             startDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -178,13 +202,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -203,13 +229,15 @@ class EventServiceTest {
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -228,13 +256,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -253,13 +283,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":15,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":15,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.getValidatedEventDetails(request));
@@ -278,13 +310,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":9,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":9,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -302,13 +336,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -334,7 +370,7 @@ class EventServiceTest {
         
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             EventDetails result = eventService.claimPrize(request);
@@ -346,7 +382,7 @@ class EventServiceTest {
             assertEquals(endDate, result.getEndDate());
             
             // Verify Redis update was called
-            verify(valueOperations).set(eq("event:" + eventName), anyString());
+            verify(valueOperations).set(eq("test:event:" + eventName), anyString());
         }
     }
 
@@ -364,7 +400,7 @@ class EventServiceTest {
         
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             EventDetails result = eventService.claimPrize(request);
@@ -376,7 +412,7 @@ class EventServiceTest {
             assertEquals(endDate, result.getEndDate());
             
             // Verify Redis update was called
-            verify(valueOperations).set(eq("event:" + eventName), anyString());
+            verify(valueOperations).set(eq("test:event:" + eventName), anyString());
         }
     }
 
@@ -394,7 +430,7 @@ class EventServiceTest {
         
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             EventDetails result = eventService.claimPrize(request);
@@ -404,7 +440,7 @@ class EventServiceTest {
             assertEquals(1, result.getClaimedPrizes()); // Should be incremented from 0 to 1
             
             // Verify Redis update was called
-            verify(valueOperations).set(eq("event:" + eventName), anyString());
+            verify(valueOperations).set(eq("test:event:" + eventName), anyString());
         }
     }
 
@@ -416,13 +452,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
             
             // Make Redis update fail
@@ -449,13 +487,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.claimPrize(request));
@@ -476,13 +516,15 @@ class EventServiceTest {
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.claimPrize(request));
@@ -503,13 +545,15 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.claimPrize(request));
@@ -525,10 +569,12 @@ class EventServiceTest {
     @Test
     void claimPrize_shouldThrowInvalidEventExceptionWhenEventNotFound() {
         String eventName = "nonexistent-event";
-        
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(null);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(null);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class, 
                 () -> eventService.claimPrize(request));
@@ -557,7 +603,7 @@ class EventServiceTest {
         
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             EventDetails result = eventService.claimPrize(request);
@@ -566,7 +612,7 @@ class EventServiceTest {
             assertEquals(51, result.getClaimedPrizes()); // Should be incremented from 50 to 51
             
             // Verify the method completed successfully, which implies synchronized behavior is working
-            verify(valueOperations).set(eq("event:" + eventName), anyString());
+            verify(valueOperations).set(eq("test:event:" + eventName), anyString());
         }
     }
 
@@ -584,7 +630,7 @@ class EventServiceTest {
         
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(valueOperations.get("event:" + eventName)).thenReturn(jsonValue);
+            when(valueOperations.get("test:event:" + eventName)).thenReturn(jsonValue);
             when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
             EventDetails result = eventService.claimPrize(request);
@@ -594,7 +640,7 @@ class EventServiceTest {
             assertEquals(999999, result.getClaimedPrizes()); // Should be incremented from 999998 to 999999
             
             // Verify Redis update was called
-            verify(valueOperations).set(eq("event:" + eventName), anyString());
+            verify(valueOperations).set(eq("test:event:" + eventName), anyString());
         }
     }
 }
