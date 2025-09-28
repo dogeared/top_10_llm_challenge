@@ -57,7 +57,11 @@ public class WebClientUtils {
      * Gets an EGifter bearer token, caching it in Redis
      */
     public static String getEGifterBearerToken(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
-        String cachedToken = redisTemplate.opsForValue().get("egifter-bearer-token");
+        String eGifterKey =
+            configProperties.getApplication().getKeyStorePrefixes().getEgifter() +
+            ":" +
+            "egifter-bearer-token";
+        String cachedToken = redisTemplate.opsForValue().get(eGifterKey);
         if (cachedToken != null) {
             return cachedToken;
         }
@@ -82,7 +86,7 @@ public class WebClientUtils {
             if (response != null && response.getValue() != null) {
                 // Store in Redis with expiration
                 redisTemplate.opsForValue().set(
-                    "egifter-bearer-token", 
+                    eGifterKey,
                     response.getValue(), 
                     response.getExpiresIn(), 
                     TimeUnit.MINUTES

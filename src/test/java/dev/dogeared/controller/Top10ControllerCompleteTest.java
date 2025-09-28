@@ -75,9 +75,15 @@ class Top10ControllerCompleteTest {
     private static final String TEST_USERNAME = "testuser";
     private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}";
 
+    @Mock
+    private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
+
     // Helper method to generate completion key for tests
     private String getCompletionKey(HttpServletRequest request) {
-        return EventUtils.getCompletionKey(request, "GITHUB", TEST_USERNAME);
+        String completePrefix = keyStorePrefixes != null && keyStorePrefixes.getComplete() != null
+            ? keyStorePrefixes.getComplete()
+            : "test-complete";
+        return EventUtils.getCompletionKey(request, completePrefix, "GITHUB", TEST_USERNAME);
     }
 
     @BeforeEach
@@ -88,15 +94,19 @@ class Top10ControllerCompleteTest {
         when(applicationConfig.getTokens()).thenReturn(tokens);
         when(tokens.getChallenge()).thenReturn(challenge);
         when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
-        
+
+        // Setup key store prefixes (only when needed by specific tests)
+        lenient().when(applicationConfig.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
+        lenient().when(keyStorePrefixes.getComplete()).thenReturn("complete");
+
         // Setup additional configuration for tests (using lenient to avoid unnecessary stubbing warnings)
         lenient().when(applicationConfig.getScmAccountMinDays()).thenReturn(30);
         lenient().when(applicationConfig.getCompletionFileMaxSize()).thenReturn(1024);
-        
+
         // Create controller after mocks are set up (adding mock EventService)
         EventService mockEventService = mock(EventService.class);
         controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService);
-        
+
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
     }
@@ -268,7 +278,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             setupSuccessfulMocksAfterDuplicateCheck();
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
@@ -288,7 +298,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -313,7 +323,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             setupSuccessfulMocksAfterAccountAgeCheck();
             
@@ -334,7 +344,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(false);
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
@@ -360,7 +370,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             setupSuccessfulMocksAfterContentFetch();
@@ -382,7 +392,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024))
                 .thenThrow(new RuntimeException("Network error"));
@@ -405,7 +415,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(null);
             
@@ -431,7 +441,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             setupSuccessfulMocksAfterTokenExtraction();
@@ -452,7 +462,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("invalid json");
             
@@ -474,7 +484,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"other\": \"value\"}");
             
@@ -495,7 +505,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": null}");
             
@@ -516,7 +526,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}");
             
@@ -537,7 +547,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\"}");
             
@@ -558,7 +568,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": null}");
             
@@ -579,7 +589,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"\"}");
             
@@ -604,7 +614,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
@@ -627,7 +637,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(false);
@@ -654,7 +664,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
@@ -678,7 +688,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
@@ -703,7 +713,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
@@ -775,7 +785,7 @@ class Top10ControllerCompleteTest {
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -800,7 +810,7 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
         HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
         when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
@@ -814,7 +824,7 @@ class Top10ControllerCompleteTest {
     private void setupSuccessfulMocksAfterUsernameExtraction() throws Exception {
         HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
-        when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
+        lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
         when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);

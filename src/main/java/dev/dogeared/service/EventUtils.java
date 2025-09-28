@@ -12,8 +12,6 @@ public class EventUtils {
         INVALID,
         FAILED_UPDATE
     }
-
-    private static final String COMPLETE_KEY_PREFIX = "complete";
     
     /**
      * Extracts the event (subdomain) from the HTTP request.
@@ -40,8 +38,11 @@ public class EventUtils {
         return parts[0];
     }
 
-    public static String getCompletionKey(HttpServletRequest request, String scmName, String scmUsername) {
-        return COMPLETE_KEY_PREFIX + ":" + getEventName(request).toLowerCase() + ":" +
-                scmName.toLowerCase() + ":" + scmUsername.toLowerCase();
+    public static String getCompletionKey(
+        HttpServletRequest request, String prefix, String scmName, String scmUsername
+    ) {
+        return
+            prefix + ":" + getEventName(request).toLowerCase() + ":" +
+            scmName.toLowerCase() + ":" + scmUsername.toLowerCase();
     }
 }

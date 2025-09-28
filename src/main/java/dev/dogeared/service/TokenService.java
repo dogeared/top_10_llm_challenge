@@ -104,15 +104,24 @@ public class TokenService {
     public void storeCompletionToken(String completionId, String jwt) {
         // Store with configurable expiration - completionId is key, jwt is value
         long expirationMs = configProperties.getApplication().getTokens().getCompletion().getExpiration();
-        redisTemplate.opsForValue().set(completionId, jwt, expirationMs, TimeUnit.MILLISECONDS);
+        String orderSuccessKey =
+            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
+            ":" + completionId;
+        redisTemplate.opsForValue().set(orderSuccessKey, jwt, expirationMs, TimeUnit.MILLISECONDS);
     }
 
     public String getCompletionToken(String completionId) {
-        return redisTemplate.opsForValue().get(completionId);
+        String orderSuccessKey =
+            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
+            ":" + completionId;
+        return redisTemplate.opsForValue().get(orderSuccessKey);
     }
 
     public boolean isValidCompletionId(String completionId) {
-        return redisTemplate.hasKey(completionId);
+        String orderSuccessKey =
+            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
+            ":" + completionId;
+        return redisTemplate.hasKey(orderSuccessKey);
     }
 
     public boolean hasUserAlreadyWonPrize(String key) {
@@ -188,6 +197,9 @@ public class TokenService {
     }
 
     public void removeCompletionToken(String completionId) {
-        redisTemplate.delete(completionId);
+        String orderSuccessKey =
+            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
+            ":" + completionId;
+        redisTemplate.delete(orderSuccessKey);
     }
 }

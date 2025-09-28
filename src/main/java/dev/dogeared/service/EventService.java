@@ -1,6 +1,7 @@
 package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,14 +17,15 @@ public class EventService {
     
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
-    private static final String EVENT_KEY_PREFIX = "event:";
 
     private final Logger log = LoggerFactory.getLogger(EventService.class);
-    
-    public EventService(RedisTemplate<String, String> redisTemplate) {
+    private final ConfigProperties configProperties;
+
+    public EventService(RedisTemplate<String, String> redisTemplate, ConfigProperties configProperties) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = new ObjectMapper();
         this.objectMapper.findAndRegisterModules(); // Register JavaTimeModule for Instant support
+        this.configProperties = configProperties;
     }
     
     /**
@@ -42,7 +44,8 @@ public class EventService {
             throw new InvalidEventException("No event name found in request");
         }
         
-        String key = EVENT_KEY_PREFIX + eventName;
+        String key =
+            configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
         String jsonValue = redisTemplate.opsForValue().get(key);
         
         if (jsonValue == null) {
@@ -124,7 +127,8 @@ public class EventService {
 
         // Update Redis with new claimed prizes count
         try {
-            String key = EVENT_KEY_PREFIX + eventName;
+            String key =
+                configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
             String jsonValue = objectMapper.writeValueAsString(eventDetails);
             redisTemplate.opsForValue().set(key, jsonValue);
             return eventDetails;
