@@ -4,11 +4,16 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.transport.ProxyProvider;
 import reactor.util.retry.Retry;
 
 import java.io.IOException;
@@ -24,6 +29,8 @@ public class WebClientUtils {
     private static final String API_USER_AGENT = "SCMUserValidationService/1.0";
     private static final int MAX_IN_MEMORY_SIZE = 10 * 1024 * 1024; // 10MB limit
 
+    private static final Logger log = LoggerFactory.getLogger(WebClientUtils.class);
+
     /**
      * Creates a WebClient with configurable base URL and headers
      * 
@@ -32,9 +39,11 @@ public class WebClientUtils {
      * @param enableLargeMemorySize Whether to enable large in-memory size for content fetching
      * @return Configured WebClient instance
      */
-    public static WebClient createWebClient(String baseUrl, Map<String, String> headers, boolean enableLargeMemorySize) {
+    public static WebClient createWebClient(
+        String baseUrl, Map<String, String> headers, boolean enableLargeMemorySize
+    ) {
         WebClient.Builder builder = WebClient.builder();
-        
+
         // Set base URL if provided
         if (baseUrl != null && !baseUrl.trim().isEmpty()) {
             builder.baseUrl(baseUrl);
@@ -56,7 +65,9 @@ public class WebClientUtils {
     /**
      * Gets an EGifter bearer token, caching it in Redis
      */
-    public static String getEGifterBearerToken(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
+    public static String getEGifterBearerToken(
+        ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate
+    ) {
         String eGifterKey =
             configProperties.getApplication().getKeyStorePrefixes().getEgifter() +
             ":" +
@@ -68,10 +79,13 @@ public class WebClientUtils {
         
         try {
             ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
-            WebClient webClient = WebClient.builder()
+            ConfigProperties.QuotaGuard quotaGuardConfig = configProperties.getQuotaGuard();
+            WebClient.Builder builder = WebClient.builder();
+            configureProxy(quotaGuardConfig, builder);
+            WebClient webClient = builder
                 .baseUrl(eGifterConfig.getApiBaseUrl())
                 .build();
-            
+
             EGifterTokenResponse response = webClient
                 .post()
                 .uri("/v1/Tokens")
@@ -104,10 +118,15 @@ public class WebClientUtils {
     /**
      * Creates an EGifter order using the provided bearer token and order request
      */
-    public static EGifterOrdersResponse createEGifterOrder(String bearerToken, EGifterOrdersRequest orderRequest, ConfigProperties configProperties) {
+    public static EGifterOrdersResponse createEGifterOrder(
+        String bearerToken, EGifterOrdersRequest orderRequest, ConfigProperties configProperties
+    ) {
         try {
             ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
-            WebClient webClient = WebClient.builder()
+            ConfigProperties.QuotaGuard quotaGuardConfig = configProperties.getQuotaGuard();
+            WebClient.Builder builder = WebClient.builder();
+            configureProxy(quotaGuardConfig, builder);
+            WebClient webClient = builder
                 .baseUrl(eGifterConfig.getApiBaseUrl())
                 .build();
             
@@ -134,7 +153,7 @@ public class WebClientUtils {
      * Creates a WebClient for general content fetching (GitHub raw files, etc.)
      */
     public static WebClient createContentFetchingWebClient() {
-        return createWebClient(null, 
+        return createWebClient(null,
             Map.of("User-Agent", BROWSER_USER_AGENT, "Accept", "*/*"), 
             true);
     }
@@ -143,7 +162,7 @@ public class WebClientUtils {
      * Creates a WebClient for GitHub API calls
      */
     public static WebClient createGitHubApiWebClient(String apiBaseUrl) {
-        return createWebClient(apiBaseUrl, 
+        return createWebClient(apiBaseUrl,
             Map.of("User-Agent", API_USER_AGENT, "Accept", "application/vnd.github.v3+json"), 
             false);
     }
@@ -152,7 +171,7 @@ public class WebClientUtils {
      * Creates a WebClient for GitLab GraphQL API calls
      */
     public static WebClient createGitLabGraphQLWebClient(String graphqlBaseUrl, String accessToken) {
-        return createWebClient(graphqlBaseUrl, 
+        return createWebClient(graphqlBaseUrl,
             Map.of("User-Agent", API_USER_AGENT, 
                    "Authorization", "Bearer " + accessToken,
                    "Content-Type", "application/json"), 
@@ -247,6 +266,25 @@ public class WebClientUtils {
             .onRetryExhaustedThrow((retryBackoffSpec, retrySignal) -> {
                 return retrySignal.failure();
             });
+    }
+
+    public static void configureProxy(ConfigProperties.QuotaGuard quotaGuardConfig, WebClient.Builder builder) {
+        if (quotaGuardConfig != null && quotaGuardConfig.getHost() != null) {
+            log.debug("Configuring QuotaGuard proxy for WebClient: {}:{}",
+                    quotaGuardConfig.getHost(), quotaGuardConfig.getPort()
+            );
+            HttpClient httpClient = HttpClient.create()
+                .proxy(proxy -> proxy
+                    .type(ProxyProvider.Proxy.HTTP)
+                    .host(quotaGuardConfig.getHost())
+                    .port(quotaGuardConfig.getPort())
+                    .username(quotaGuardConfig.getUsername())
+                    .password(s -> quotaGuardConfig.getPassword())
+                );
+
+            ReactorClientHttpConnector connector = new ReactorClientHttpConnector(httpClient);
+            builder.clientConnector(connector);
+        }
     }
 
     /**
