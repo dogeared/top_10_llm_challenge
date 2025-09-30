@@ -35,6 +35,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -283,7 +285,7 @@ public class Top10Controller {
     public ResponseEntity<String> getLeaderboard(HttpServletRequest request) {
         try {
             // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-            EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+            EventDetails eventDetails = eventService.getEventDetails(request);
 
             // Get event name from request
             String eventName = EventUtils.getEventName(request);
@@ -327,9 +329,33 @@ public class Top10Controller {
                 entriesHtml.append(entryHtml);
             }
 
+            // Format dates for human-readable display
+            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a z")
+                .withZone(ZoneId.systemDefault());
+
+            String formattedStartDate = dateFormatter.format(eventDetails.getStartDate());
+            String formattedEndDate = dateFormatter.format(eventDetails.getEndDate());
+
+            // Build event details HTML
+            String eventDetailsHtml = String.format(
+                "<div class=\"event-info-row\">" +
+                "<span class=\"event-info-item\"><strong>Start:</strong> %s</span>" +
+                "<span class=\"event-info-item\"><strong>Total Prizes:</strong> %d</span>" +
+                "</div>" +
+                "<div class=\"event-info-row\">" +
+                "<span class=\"event-info-item\"><strong>End:</strong> %s</span>" +
+                "<span class=\"event-info-item\"><strong>Claimed Prizes:</strong> %d</span>" +
+                "</div>",
+                formattedStartDate,
+                eventDetails.getMaxPrizes(),
+                formattedEndDate,
+                eventDetails.getClaimedPrizes()
+            );
+
             // Process main template
             String html = leaderboardHtmlTemplate
                 .replace("{{CSS_CONTENT}}", leaderboardCssTemplate)
+                .replace("{{EVENT_DETAILS}}", eventDetailsHtml)
                 .replace("{{LEADERBOARD_ENTRIES}}", entriesHtml.toString());
 
             return ResponseEntity
