@@ -229,7 +229,7 @@ public class Top10Controller {
             verifyTokenInRedis(completionRecord);
 
             // Step 10: Obtain prize from eGifter
-            EGifterOrdersResponse egifterResponse = orderEGiftCard(request);
+            EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails);
             
             // Step 11: Complete the verification process by storing the prize record
             completeVerification(
@@ -555,10 +555,12 @@ public class Top10Controller {
      * @return The eGifter order response
      * @throws VerificationException if ordering fails
      */
-    private EGifterOrdersResponse orderEGiftCard(HttpServletRequest request) throws VerificationException {
-        // TODO - spike - will make more robust later
+    private EGifterOrdersResponse orderEGiftCard(
+        HttpServletRequest request, EventDetails eventDetails
+    ) throws VerificationException {
         String poNumber = "PO-" + UUID.randomUUID().toString();
-        EGifterOrdersRequest ordersRequest = EGifterOrdersRequest.oneRewardsChoiceCard(15, poNumber);
+        EGifterOrdersRequest ordersRequest =
+            EGifterOrdersRequest.oneRewardsChoiceCard(eventDetails.getPrizeValue(), poNumber);
         try {
             EGifterOrdersResponse ret =  egifterService.createOrder(ordersRequest);
             eventService.claimPrize(request);

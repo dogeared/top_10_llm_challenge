@@ -5,7 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 
 public class EventDetails {
-    
+
+    @JsonProperty("prizeValue")
+    private Integer prizeValue;
+
     @JsonProperty("maxPrizes")
     private Integer maxPrizes;
     
@@ -20,13 +23,24 @@ public class EventDetails {
     
     public EventDetails() {}
     
-    public EventDetails(Integer maxPrizes, Integer claimedPrizes, Instant startDate, Instant endDate) {
+    public EventDetails(
+        Integer prizeValue, Integer maxPrizes, Integer claimedPrizes, Instant startDate, Instant endDate
+    ) {
+        this.prizeValue = prizeValue;
         this.maxPrizes = maxPrizes;
         this.claimedPrizes = claimedPrizes;
         this.startDate = startDate;
         this.endDate = endDate;
     }
-    
+
+    public Integer getPrizeValue() {
+        return prizeValue;
+    }
+
+    public Integer setPrizeValue(Integer prizeValue) {
+        return this.prizeValue = prizeValue;
+    }
+
     public Integer getMaxPrizes() {
         return maxPrizes;
     }
