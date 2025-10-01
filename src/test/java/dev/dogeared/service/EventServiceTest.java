@@ -55,7 +55,7 @@ class EventServiceTest {
     @Test
     void getEventDetails_shouldReturnEventDetailsWhenValid() {
         String eventName = "test:event";
-        String jsonValue = "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"2024-01-01T00:00:00Z\",\"endDate\":\"2024-12-31T23:59:59Z\"}";
+        String jsonValue = "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"2024-01-01T00:00:00Z\",\"endDate\":\"2024-12-31T23:59:59Z\"}";
 
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 
@@ -128,7 +128,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);    // 1 hour from now
 
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -152,7 +152,7 @@ class EventServiceTest {
         Instant endDate = Instant.now().plusSeconds(3600);
 
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"endDate\":\"%s\"}",
             endDate.toString()
         );
 
@@ -176,7 +176,7 @@ class EventServiceTest {
         Instant startDate = Instant.now().minusSeconds(3600);
 
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\"}",
             startDate.toString()
         );
 
@@ -202,7 +202,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -229,7 +229,7 @@ class EventServiceTest {
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -256,7 +256,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -283,7 +283,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":15,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":15,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -310,7 +310,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":9,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":9,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -336,7 +336,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -364,7 +364,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":3,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":3,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
             startDate.toString(), endDate.toString()
         );
         
@@ -394,7 +394,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"prizeValue\":15,\"maxPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
             startDate.toString(), endDate.toString()
         );
         
@@ -424,7 +424,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":0,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":0,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
             startDate.toString(), endDate.toString()
         );
         
@@ -452,7 +452,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -487,7 +487,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -516,7 +516,7 @@ class EventServiceTest {
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":5,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -545,7 +545,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
+            "{\"prizeValue\":15,\"maxPrizes\":10,\"claimedPrizes\":10,\"startDate\":\"%s\",\"endDate\":\"%s\"}",
             startDate.toString(), endDate.toString()
         );
 
@@ -597,7 +597,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":100,\"claimedPrizes\":50,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"prizeValue\":15,\"maxPrizes\":100,\"claimedPrizes\":50,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
             startDate.toString(), endDate.toString()
         );
         
@@ -624,7 +624,7 @@ class EventServiceTest {
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
         
         String jsonValue = String.format(
-            "{\"maxPrizes\":1000000,\"claimedPrizes\":999998,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
+            "{\"prizeValue\":15,\"maxPrizes\":1000000,\"claimedPrizes\":999998,\"startDate\":\"%s\",\"endDate\":\"%s\"}", 
             startDate.toString(), endDate.toString()
         );
         

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.EGifterService;
@@ -105,6 +106,12 @@ class Top10ControllerCompleteTest {
 
         // Create controller after mocks are set up (adding mock EventService)
         EventService mockEventService = mock(EventService.class);
+        // Setup EventDetails mock to return a valid EventDetails with prizeValue
+        EventDetails mockEventDetails = new EventDetails(15, 100, 50,
+            java.time.Instant.now().minusSeconds(3600),
+            java.time.Instant.now().plusSeconds(3600));
+        lenient().when(mockEventService.getValidatedEventDetails(any(HttpServletRequest.class)))
+            .thenReturn(mockEventDetails);
         controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService);
 
         // Setup SCM instances mock
