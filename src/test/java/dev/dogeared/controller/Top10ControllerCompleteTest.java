@@ -91,7 +91,6 @@ class Top10ControllerCompleteTest {
     void setUp() {
         // Setup mock configuration for constructor
         when(configProperties.getApplication()).thenReturn(applicationConfig);
-        when(applicationConfig.getBaseUrl()).thenReturn("http://localhost:8080");
         when(applicationConfig.getTokens()).thenReturn(tokens);
         when(tokens.getChallenge()).thenReturn(challenge);
         when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
