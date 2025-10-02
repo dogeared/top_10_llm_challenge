@@ -59,6 +59,9 @@ public class Top10Controller {
     private static String leaderboardCssTemplate = "";
     private static String leaderboardEntryTemplate = "";
 
+    private final static String qrCodeBaseUrl = "https://api.qrserver.com/v1/create-qr-code/?" +
+            "color=ffffff&bgcolor=000000&size=100x100&data=";
+
     private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
 
     public Top10Controller(
@@ -296,6 +299,7 @@ public class Top10Controller {
 
             // Get all completions matching the pattern
             List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern);
+            // TODO - only return top xx entries
 
             // Convert to leaderboard entries with only completionId and timestamp
             List<LeaderboardEntry> leaderboardEntries = completions.stream()
@@ -352,9 +356,15 @@ public class Top10Controller {
                 eventDetails.getClaimedPrizes()
             );
 
+            String qrCodeURL = qrCodeBaseUrl +
+                request.getRequestURL().substring(
+                    0,request.getRequestURL().indexOf(request.getRequestURI())
+                );
+
             // Process main template
             String html = leaderboardHtmlTemplate
                 .replace("{{CSS_CONTENT}}", leaderboardCssTemplate)
+                .replace("{{EVENT_QR_CODE_URL}}", qrCodeURL)
                 .replace("{{EVENT_DETAILS}}", eventDetailsHtml)
                 .replace("{{LEADERBOARD_ENTRIES}}", entriesHtml.toString());
 
