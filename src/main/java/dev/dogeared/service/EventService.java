@@ -14,18 +14,21 @@ import java.time.Instant;
 
 @Service
 public class EventService {
-    
+
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
-
-    private final Logger log = LoggerFactory.getLogger(EventService.class);
     private final ConfigProperties configProperties;
 
-    public EventService(RedisTemplate<String, String> redisTemplate, ConfigProperties configProperties) {
+    private final Logger log = LoggerFactory.getLogger(EventService.class);
+
+    public EventService(
+        RedisTemplate<String, String> redisTemplate,
+        ConfigProperties configProperties,
+        ObjectMapper objectMapper
+    ) {
         this.redisTemplate = redisTemplate;
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.findAndRegisterModules(); // Register JavaTimeModule for Instant support
         this.configProperties = configProperties;
+        this.objectMapper = objectMapper;
     }
     
     /**

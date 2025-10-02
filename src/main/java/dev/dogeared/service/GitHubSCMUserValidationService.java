@@ -29,14 +29,13 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
 
     Logger log = LoggerFactory.getLogger(GitHubSCMUserValidationService.class);
 
-    public GitHubSCMUserValidationService(ConfigProperties configProperties) {
+    public GitHubSCMUserValidationService(ConfigProperties configProperties, ObjectMapper objectMapper) {
         this.configProperties = configProperties;
+        this.objectMapper = objectMapper;
 
-        this.objectMapper = new ObjectMapper();
-        
         // WebClient for general content fetching (GitHub raw files, etc.)
         this.webClient = WebClientUtils.createContentFetchingWebClient();
-        
+
         // WebClient specifically for GitHub API calls
         this.apiWebClient = WebClientUtils.createGitHubApiWebClient(
             configProperties.getApplication().getScm().getGithub().getApiBaseUrl()

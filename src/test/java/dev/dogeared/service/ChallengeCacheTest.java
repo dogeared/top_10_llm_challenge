@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class})
+@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class, dev.dogeared.config.JacksonConfig.class})
 @ActiveProfiles("test")
 @EnableConfigurationProperties(ConfigProperties.class)
 class ChallengeCacheTest {

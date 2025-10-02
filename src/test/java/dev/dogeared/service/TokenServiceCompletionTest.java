@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,17 +41,23 @@ class TokenServiceCompletionTest {
     @Mock
     private ValueOperations<String, String> valueOperations;
 
+    private ObjectMapper objectMapper;
+
     private TokenService tokenService;
 
     @BeforeEach
     void setUp() {
+        // Initialize real ObjectMapper for JSON parsing
+        objectMapper = new ObjectMapper();
+        objectMapper.findAndRegisterModules();
+
         lenient().when(configProperties.getApplication()).thenReturn(application);
         lenient().when(application.getTokens()).thenReturn(tokens);
         lenient().when(tokens.getSharedSecret()).thenReturn("test-shared-secret-that-is-long-enough-for-hs256-algorithm");
         lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
         lenient().when(keyStorePrefixes.getComplete()).thenReturn("test:complete");
         lenient().when(keyStorePrefixes.getOrderSuccess()).thenReturn("test:order-success");
-        tokenService = new TokenService(configProperties, redisTemplate);
+        tokenService = new TokenService(configProperties, redisTemplate, objectMapper);
     }
 
     @Test

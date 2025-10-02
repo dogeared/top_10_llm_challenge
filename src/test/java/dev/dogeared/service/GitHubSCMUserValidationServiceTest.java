@@ -42,17 +42,23 @@ class GitHubSCMUserValidationServiceTest {
     @Mock
     private HttpURLConnection mockConnection;
 
+    private ObjectMapper objectMapper;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        
+
+        // Initialize real ObjectMapper
+        objectMapper = new ObjectMapper();
+        objectMapper.findAndRegisterModules();
+
         // Set up the mock configuration chain
         when(mockConfigProperties.getApplication()).thenReturn(mockApplication);
         when(mockApplication.getScm()).thenReturn(mockScm);
         when(mockScm.getGithub()).thenReturn(mockGithubProps);
         when(mockGithubProps.getApiBaseUrl()).thenReturn("https://api.github.com");
-        
-        service = new GitHubSCMUserValidationService(mockConfigProperties);
+
+        service = new GitHubSCMUserValidationService(mockConfigProperties, objectMapper);
     }
 
     @Test

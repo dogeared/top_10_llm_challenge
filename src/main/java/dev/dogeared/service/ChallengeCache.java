@@ -12,15 +12,19 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 public class ChallengeCache {
-    
+
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
 
-    public ChallengeCache(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
+    public ChallengeCache(
+        ConfigProperties configProperties,
+        RedisTemplate<String, String> redisTemplate,
+        ObjectMapper objectMapper
+    ) {
         this.configProperties = configProperties;
         this.redisTemplate = redisTemplate;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = objectMapper;
     }
 
     public void storeOrder(String token, List<Integer> order) {
