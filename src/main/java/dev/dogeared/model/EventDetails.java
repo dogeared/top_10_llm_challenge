@@ -20,17 +20,21 @@ public class EventDetails {
     
     @JsonProperty("endDate")
     private Instant endDate;
-    
+
+    @JsonProperty("timezone")
+    private String timezone;
+
     public EventDetails() {}
     
     public EventDetails(
-        Integer prizeValue, Integer maxPrizes, Integer claimedPrizes, Instant startDate, Instant endDate
+        Integer prizeValue, Integer maxPrizes, Integer claimedPrizes, Instant startDate, Instant endDate, String timezone
     ) {
         this.prizeValue = prizeValue;
         this.maxPrizes = maxPrizes;
         this.claimedPrizes = claimedPrizes;
         this.startDate = startDate;
         this.endDate = endDate;
+        this.timezone = timezone;
     }
 
     public Integer getPrizeValue() {
@@ -71,5 +75,13 @@ public class EventDetails {
     
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public void setTimezone(String timezone) {
+        this.timezone = timezone;
     }
 }
