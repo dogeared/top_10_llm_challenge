@@ -245,21 +245,12 @@ public class ConfigProperties {
     }
 
     public static class Application {
-        private String baseUrl = "http://localhost:8080";
         private int scmAccountMinDays = 90;
         private int completionFileMaxSize = 2048;
         private int numLeaderboard = 10;
         private Tokens tokens = new Tokens();
         private Scm scm = new Scm();
         private KeyStorePrefixes keyStorePrefixes = new KeyStorePrefixes();
-
-        public String getBaseUrl() {
-            return baseUrl;
-        }
-
-        public void setBaseUrl(String baseUrl) {
-            this.baseUrl = baseUrl;
-        }
 
         public int getScmAccountMinDays() {
             return scmAccountMinDays;
