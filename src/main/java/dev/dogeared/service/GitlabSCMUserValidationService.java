@@ -23,25 +23,26 @@ import java.util.regex.Pattern;
 @Service
 public class GitlabSCMUserValidationService implements SCMUserValidation {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
     private final WebClient webClient;
     private final WebClient graphqlWebClient;
     private final ConfigProperties configProperties;
 
     Logger log = LoggerFactory.getLogger(GitlabSCMUserValidationService.class);
 
-    public GitlabSCMUserValidationService(ConfigProperties configProperties) {
+    public GitlabSCMUserValidationService(ConfigProperties configProperties, ObjectMapper objectMapper) {
         this.configProperties = configProperties;
-        
+        this.objectMapper = objectMapper;
+
         // WebClient for general content fetching
         this.webClient = WebClientUtils.createContentFetchingWebClient();
-        
+
         // WebClient specifically for GitLab GraphQL API calls
         this.graphqlWebClient = WebClientUtils.createGitLabGraphQLWebClient(
             configProperties.getApplication().getScm().getGitlab().getGraphqlBaseUrl(),
             configProperties.getApplication().getScm().getGitlab().getAccessToken()
         );
-        
+
         instances.put(SupportedSCM.GITLAB, this);
     }
 

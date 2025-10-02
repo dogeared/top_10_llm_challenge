@@ -28,16 +28,18 @@ public class TokenService {
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
 
-    public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
+    public TokenService(
+        ConfigProperties configProperties,
+        RedisTemplate<String, String> redisTemplate,
+        ObjectMapper objectMapper
+    ) {
         this.configProperties = configProperties;
         this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
         // must be > 256 bits
         this.secretKey = Keys.hmacShaKeyFor(
             configProperties.getApplication().getTokens().getSharedSecret().getBytes(StandardCharsets.UTF_8)
         );
-        // Initialize ObjectMapper with JavaTimeModule for Instant support
-        this.objectMapper = new ObjectMapper();
-        this.objectMapper.findAndRegisterModules();
     }
 
     public String generateToken() {

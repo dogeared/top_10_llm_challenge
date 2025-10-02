@@ -51,7 +51,7 @@ public class Top10Controller {
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
     private final EventService eventService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     private static String instructions = "";
     private static String leaderboardHtmlTemplate = "";
@@ -66,13 +66,14 @@ public class Top10Controller {
     public Top10Controller(
         TokenService tokenService, EGifterService egifterService,
         ConfigProperties configProperties, ChallengeCache challengeCache,
-        EventService eventService
+        EventService eventService, ObjectMapper objectMapper
     ) {
         this.tokenService = tokenService;
         this.egifterService = egifterService;
         this.configProperties = configProperties;
         this.challengeCache = challengeCache;
         this.eventService = eventService;
+        this.objectMapper = objectMapper;
 
         try {
             // Load instructions template

@@ -67,6 +67,8 @@ class Top10ControllerCompleteTest {
     @Mock
     private SCMUserValidation mockSCMUserValidation;
 
+    private ObjectMapper objectMapper;
+
     private Top10Controller controller;
     
     private static final String VALID_GITHUB_URL = "https://github.com/testuser/test-repo/blob/main/completion.json";
@@ -89,6 +91,10 @@ class Top10ControllerCompleteTest {
 
     @BeforeEach
     void setUp() {
+        // Initialize real ObjectMapper for JSON parsing
+        objectMapper = new ObjectMapper();
+        objectMapper.findAndRegisterModules();
+
         // Setup mock configuration for constructor
         when(configProperties.getApplication()).thenReturn(applicationConfig);
         when(applicationConfig.getTokens()).thenReturn(tokens);
@@ -112,7 +118,7 @@ class Top10ControllerCompleteTest {
             "UTC");
         lenient().when(mockEventService.getValidatedEventDetails(any(HttpServletRequest.class)))
             .thenReturn(mockEventDetails);
-        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService);
+        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService, objectMapper);
 
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);

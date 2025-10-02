@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
@@ -40,14 +41,20 @@ class EventServiceTest {
     @Mock
     private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
 
+    private ObjectMapper objectMapper;
+
     private EventService eventService;
 
     @BeforeEach
     void setUp() {
+        // Initialize real ObjectMapper for JSON parsing
+        objectMapper = new ObjectMapper();
+        objectMapper.findAndRegisterModules();
+
         lenient().when(configProperties.getApplication()).thenReturn(application);
         lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
         lenient().when(keyStorePrefixes.getEvent()).thenReturn("test:event");
-        eventService = new EventService(redisTemplate, configProperties);
+        eventService = new EventService(redisTemplate, configProperties, objectMapper);
     }
 
     // Tests for getEventDetails method
