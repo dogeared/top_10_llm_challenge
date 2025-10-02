@@ -109,7 +109,8 @@ class Top10ControllerCompleteTest {
         // Setup EventDetails mock to return a valid EventDetails with prizeValue
         EventDetails mockEventDetails = new EventDetails(15, 100, 50,
             java.time.Instant.now().minusSeconds(3600),
-            java.time.Instant.now().plusSeconds(3600));
+            java.time.Instant.now().plusSeconds(3600),
+            "UTC");
         lenient().when(mockEventService.getValidatedEventDetails(any(HttpServletRequest.class)))
             .thenReturn(mockEventDetails);
         controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService);

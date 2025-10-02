@@ -29,7 +29,8 @@ public class TestEventConfiguration {
                 100, // maxPrizes
                 0,   // claimedPrizes
                 Instant.parse("2024-01-01T00:00:00Z"), // startDate
-                Instant.parse("2030-12-31T23:59:59Z")  // endDate
+                Instant.parse("2030-12-31T23:59:59Z"),  // endDate
+                "UTC" // timezone
             );
 
             // Store in Redis with keys for both localhost and test:event hostnames

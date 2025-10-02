@@ -84,10 +84,10 @@ public class Top10Controller {
                     "\\{\\{application.base-url\\}\\}",
                     String.valueOf(configProperties.getApplication().getBaseUrl())
                 )
-                    .replaceAll(
-                        "\\{\\{tokens.challenge.expiration\\}\\}",
-                        String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
-                    );
+                .replaceAll(
+                    "\\{\\{tokens.challenge.expiration\\}\\}",
+                    String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
+                );
 
             // Load leaderboard templates
             InputStream htmlTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard.html");
@@ -333,9 +333,12 @@ public class Top10Controller {
                 entriesHtml.append(entryHtml);
             }
 
-            // Format dates for human-readable display
+            // Format dates for human-readable display using event's configured timezone
+            ZoneId eventZone = (eventDetails.getTimezone() != null)
+                ? ZoneId.of(eventDetails.getTimezone())
+                : ZoneId.systemDefault();
             DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a z")
-                .withZone(ZoneId.systemDefault());
+                .withZone(eventZone);
 
             String formattedStartDate = dateFormatter.format(eventDetails.getStartDate());
             String formattedEndDate = dateFormatter.format(eventDetails.getEndDate());
