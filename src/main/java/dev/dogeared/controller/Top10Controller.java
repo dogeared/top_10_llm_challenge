@@ -1,11 +1,12 @@
 package dev.dogeared.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.ChallengeResponseDto;
-import dev.dogeared.model.Completion;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.Completion;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.LeaderboardEntry;
@@ -19,6 +20,8 @@ import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.WebClientUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -30,13 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.InputStream;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -82,10 +79,6 @@ public class Top10Controller {
             InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
             instructions = new String(inputStream.readAllBytes());
             instructions = instructions
-                .replaceAll(
-                    "\\{\\{application.base-url\\}\\}",
-                    String.valueOf(configProperties.getApplication().getBaseUrl())
-                )
                 .replaceAll(
                     "\\{\\{tokens.challenge.expiration\\}\\}",
                     String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
@@ -280,10 +273,15 @@ public class Top10Controller {
             "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
             " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
 
+        String finishedInstructions = instructions.replaceAll(
+            "\\{\\{application.base-url\\}\\}",
+            WebClientUtils.getBaseUrl(request, false)
+        );
+
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
-            .body(instructions + prizeInfo);
+            .body(finishedInstructions + prizeInfo);
     }
 
     @GetMapping("/leaderboard")
@@ -360,10 +358,7 @@ public class Top10Controller {
             );
 
             // Extract base URL from request and encode it for safe use in QR code URL
-            String baseUrl = request.getRequestURL().substring(
-                0, request.getRequestURL().indexOf(request.getRequestURI())
-            );
-            String encodedBaseUrl = URLEncoder.encode(baseUrl, StandardCharsets.UTF_8);
+            String encodedBaseUrl = WebClientUtils.getBaseUrl(request);
             String qrCodeURL = qrCodeBaseUrl + encodedBaseUrl;
 
             // Process main template

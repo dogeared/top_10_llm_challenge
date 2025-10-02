@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -17,6 +18,7 @@ import reactor.netty.transport.ProxyProvider;
 import reactor.util.retry.Retry;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -30,6 +32,22 @@ public class WebClientUtils {
     private static final int MAX_IN_MEMORY_SIZE = 10 * 1024 * 1024; // 10MB limit
 
     private static final Logger log = LoggerFactory.getLogger(WebClientUtils.class);
+
+    public static String getBaseUrl(HttpServletRequest request) {
+        return getBaseUrl(request, true);
+    }
+
+    public static String getBaseUrl(HttpServletRequest request, boolean encode) {
+        // Extract base URL from request and encode it for safe use
+        String baseUrl = request.getRequestURL().substring(
+            0, request.getRequestURL().lastIndexOf(request.getRequestURI())
+        );
+        if (encode) {
+            return URLEncoder.encode(baseUrl, StandardCharsets.UTF_8);
+        } else {
+            return baseUrl;
+        }
+    }
 
     /**
      * Creates a WebClient with configurable base URL and headers
