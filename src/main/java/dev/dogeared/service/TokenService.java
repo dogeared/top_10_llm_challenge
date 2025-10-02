@@ -158,17 +158,17 @@ public class TokenService {
         }
     }
 
-    public List<Completion> getCompletionsByPattern(String pattern) {
+    public List<Completion> getCompletionsByPattern(String pattern, int limit) {
         List<Completion> completions = new ArrayList<>();
         List<String> keys = new ArrayList<>();
-        
+
         // Use ScanOptions to match the pattern and iterate over the cursor
         try (Cursor<String> cursor = redisTemplate.scan(ScanOptions.scanOptions().match(pattern).build())) {
             while (cursor.hasNext()) {
                 keys.add(cursor.next());
             }
         }
-        
+
         if (keys.isEmpty()) {
             return completions;
         }
@@ -178,7 +178,7 @@ public class TokenService {
         if (jsonValues == null) {
             return completions;
         }
-        
+
         for (String jsonValue : jsonValues) {
             if (jsonValue != null) {
                 try {
@@ -193,7 +193,11 @@ public class TokenService {
             }
         }
 
-        return completions;
+        // Sort by timestamp (earliest first) and limit to the requested number
+        return completions.stream()
+            .sorted((a, b) -> a.getTimestampAsInstant().compareTo(b.getTimestampAsInstant()))
+            .limit(limit)
+            .toList();
     }
 
     public void removeCompletionToken(String completionId) {

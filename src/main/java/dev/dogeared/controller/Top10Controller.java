@@ -35,6 +35,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -297,9 +299,9 @@ public class Top10Controller {
             String keyPattern = configProperties.getApplication().getKeyStorePrefixes().getComplete() +
                     ":" + eventName + ":*";
 
-            // Get all completions matching the pattern
-            List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern);
-            // TODO - only return top xx entries
+            // Get top completions matching the pattern, limited by configured number
+            int numLeaderboard = configProperties.getApplication().getNumLeaderboard();
+            List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern, numLeaderboard);
 
             // Convert to leaderboard entries with only completionId and timestamp
             List<LeaderboardEntry> leaderboardEntries = completions.stream()
@@ -307,8 +309,6 @@ public class Top10Controller {
                     AliasUtils.generateAlias(completion.getCompletionId()),
                     completion.getTimestamp()
                 ))
-                // Sort by timestamp (earliest first)
-                .sorted((a, b) -> a.getTimestampAsInstant().compareTo(b.getTimestampAsInstant()))
                 .toList();
 
             // Build HTML response using templates
@@ -359,10 +359,12 @@ public class Top10Controller {
                 eventDetails.getClaimedPrizes()
             );
 
-            String qrCodeURL = qrCodeBaseUrl +
-                request.getRequestURL().substring(
-                    0,request.getRequestURL().indexOf(request.getRequestURI())
-                );
+            // Extract base URL from request and encode it for safe use in QR code URL
+            String baseUrl = request.getRequestURL().substring(
+                0, request.getRequestURL().indexOf(request.getRequestURI())
+            );
+            String encodedBaseUrl = URLEncoder.encode(baseUrl, StandardCharsets.UTF_8);
+            String qrCodeURL = qrCodeBaseUrl + encodedBaseUrl;
 
             // Process main template
             String html = leaderboardHtmlTemplate
