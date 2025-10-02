@@ -248,6 +248,7 @@ public class ConfigProperties {
         private String baseUrl = "http://localhost:8080";
         private int scmAccountMinDays = 90;
         private int completionFileMaxSize = 2048;
+        private int numLeaderboard = 10;
         private Tokens tokens = new Tokens();
         private Scm scm = new Scm();
         private KeyStorePrefixes keyStorePrefixes = new KeyStorePrefixes();
@@ -274,6 +275,14 @@ public class ConfigProperties {
 
         public void setCompletionFileMaxSize(int completionFileMaxSize) {
             this.completionFileMaxSize = completionFileMaxSize;
+        }
+
+        public int getNumLeaderboard() {
+            return numLeaderboard;
+        }
+
+        public void setNumLeaderboard(int numLeaderboard) {
+            this.numLeaderboard = numLeaderboard;
         }
 
         public Tokens getTokens() {

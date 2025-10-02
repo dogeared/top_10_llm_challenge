@@ -30,6 +30,10 @@ public class Completion {
         this.timestamp = timestamp;
     }
 
+    public Instant getTimestampAsInstant() {
+        return Instant.parse(timestamp);
+    }
+
     public String getVerifyUrl() {
         return verifyUrl;
     }

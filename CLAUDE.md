@@ -1,0 +1,2 @@
+- always run a snyk security scan when there are code changes
+- always run a dependency security scan when dependencies change
