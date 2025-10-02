@@ -22,11 +22,11 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 public class TokenService {
-    
+
     private final SecretKey secretKey;
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     public TokenService(ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate) {
         this.configProperties = configProperties;
@@ -35,6 +35,9 @@ public class TokenService {
         this.secretKey = Keys.hmacShaKeyFor(
             configProperties.getApplication().getTokens().getSharedSecret().getBytes(StandardCharsets.UTF_8)
         );
+        // Initialize ObjectMapper with JavaTimeModule for Instant support
+        this.objectMapper = new ObjectMapper();
+        this.objectMapper.findAndRegisterModules();
     }
 
     public String generateToken() {
@@ -150,7 +153,7 @@ public class TokenService {
         Completion completion = new Completion(verifyUrl, completionId, prizeInfo);
 
         try {
-            String jsonValue = new ObjectMapper().writeValueAsString(completion);
+            String jsonValue = objectMapper.writeValueAsString(completion);
             // Store without expiration - prize completions are permanent records
             redisTemplate.opsForValue().set(key, jsonValue);
         } catch (Exception e) {
