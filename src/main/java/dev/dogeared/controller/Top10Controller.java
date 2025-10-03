@@ -562,7 +562,8 @@ public class Top10Controller {
     }
 
     /**
-     * Step 10: Orders an eGift card from eGifter
+     * Step 10: Orders an eGift card from eGifter and claims the prize
+     * IMPORTANT: Prize is only claimed AFTER successful order to prevent prize count corruption
      * @return The eGifter order response
      * @throws VerificationException if ordering fails
      */
@@ -572,14 +573,29 @@ public class Top10Controller {
         String poNumber = "PO-" + UUID.randomUUID().toString();
         EGifterOrdersRequest ordersRequest =
             EGifterOrdersRequest.oneRewardsChoiceCard(eventDetails.getPrizeValue(), poNumber);
+
+        EGifterOrdersResponse response;
         try {
-            EGifterOrdersResponse ret =  egifterService.createOrder(ordersRequest);
-            eventService.claimPrize(request);
-            return ret;
+            // First, attempt to create the order
+            response = egifterService.createOrder(ordersRequest);
         } catch (Exception e) {
             log.error("Failed to order eGift card from eGifter", e);
             throw new VerificationException("Failed to order eGift card: " + e.getMessage());
         }
+
+        // Only claim prize AFTER successful order
+        // This ensures prize count is only incremented when order succeeds
+        try {
+            eventService.claimPrize(request);
+        } catch (Exception e) {
+            log.error("Order succeeded but failed to update prize count. Order ID: {}, PO: {}",
+                response.getId(), poNumber, e);
+            // Order succeeded but we couldn't update the counter
+            // Still return the response so user gets their prize
+            // This is better than losing both the order and the prize count
+        }
+
+        return response;
     }
 
     /**
