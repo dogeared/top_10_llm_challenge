@@ -7,6 +7,8 @@ import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.Cursor;
@@ -27,6 +29,8 @@ public class TokenService {
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
+
+    private final Logger log = LoggerFactory.getLogger(TokenService.class);
 
     public TokenService(
         ConfigProperties configProperties,
@@ -174,6 +178,8 @@ public class TokenService {
             }
         }
 
+        log.debug("Found {} keys matching pattern {}", keys.size(), pattern);
+
         if (keys.isEmpty()) {
             return completions;
         }
@@ -184,6 +190,8 @@ public class TokenService {
             return completions;
         }
 
+        log.debug("Found {} values for keys", jsonValues.size());
+
         for (String jsonValue : jsonValues) {
             if (jsonValue != null) {
                 try {
@@ -193,10 +201,13 @@ public class TokenService {
                     }
                 } catch (Exception e) {
                     // Skip invalid entries but don't fail the entire operation
+                    log.error("Error parsing completion JSON from Redis: {}", jsonValue, e);
                     continue;
                 }
             }
         }
+
+        log.debug("deserialized {} completion records. Will limit to {}", completions.size(), limit);
 
         // Sort by timestamp (earliest first) and limit to the requested number
         return completions.stream()
