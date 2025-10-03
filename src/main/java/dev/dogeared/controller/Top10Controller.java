@@ -373,6 +373,13 @@ public class Top10Controller {
                 ))
                 .toList();
 
+            // Get event timezone for formatting timestamps
+            ZoneId eventZone = (eventDetails.getTimezone() != null)
+                ? ZoneId.of(eventDetails.getTimezone())
+                : ZoneId.systemDefault();
+            DateTimeFormatter timestampFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a z")
+                .withZone(eventZone);
+
             // Build HTML response using templates
             StringBuilder entriesHtml = new StringBuilder();
             int rank = 1;
@@ -385,20 +392,20 @@ public class Top10Controller {
                     "/size_" + robohash.getSize()  +
                     "/" + entry.getCompletionId() + ".png";
 
+                // Format timestamp in event's timezone
+                String formattedTimestamp = timestampFormatter.format(entry.getTimestampAsInstant());
+
                 // Process entry template
                 String entryHtml = leaderboardEntryTemplate
                     .replace("{{RANK}}", String.valueOf(rank++))
                     .replace("{{AVATAR_URL}}", robohashUrl)
                     .replace("{{COMPLETION_ID}}", entry.getCompletionId())
-                    .replace("{{TIMESTAMP}}", entry.getTimestamp());
+                    .replace("{{TIMESTAMP}}", formattedTimestamp);
 
                 entriesHtml.append(entryHtml);
             }
 
             // Format dates for human-readable display using event's configured timezone
-            ZoneId eventZone = (eventDetails.getTimezone() != null)
-                ? ZoneId.of(eventDetails.getTimezone())
-                : ZoneId.systemDefault();
             DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a z")
                 .withZone(eventZone);
 
