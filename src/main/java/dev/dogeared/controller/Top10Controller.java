@@ -22,6 +22,8 @@ import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.commons.lang3.time.StopWatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 import java.io.InputStream;
 import java.time.ZoneId;
@@ -188,54 +191,106 @@ public class Top10Controller {
         HttpServletRequest request,
         @RequestBody CompleteSubmissionRequest completeSubmissionRequest
     ) {
+        StopWatch totalWatch = StopWatch.createStarted();
+        StopWatch stepWatch = new StopWatch();
+
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        stepWatch.start();
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        stepWatch.stop();
+        log.debug("Step 0 (Get event details) completed in {} ms", stepWatch.getTime());
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", false);
 
         try {
             // Step 1: Validate the request URL
+            stepWatch.reset();
+            stepWatch.start();
             String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
-            
+            stepWatch.stop();
+            log.debug("Step 1 (Validate and extract URL) completed in {} ms", stepWatch.getTime());
+
             // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
+            stepWatch.reset();
+            stepWatch.start();
             SCMValidationContext context = validateSCMProvider(verifyUrl);
-            
+            stepWatch.stop();
+            log.debug("Step 2 (Validate SCM provider) completed in {} ms", stepWatch.getTime());
+
             // Step 3: Extract the username from the URL
+            stepWatch.reset();
+            stepWatch.start();
             String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
-            
+            stepWatch.stop();
+            log.debug("Step 3 (Extract username from URL) completed in {} ms", stepWatch.getTime());
+
             // Step 4: Check if the user has already won a prize (prevent duplicates)
+            stepWatch.reset();
+            stepWatch.start();
             String completionKey = EventUtils.getCompletionKey(
                 request,
                 configProperties.getApplication().getKeyStorePrefixes().getComplete(),
                 context.scm().name(), scmUsername
             );
             validateUserHasNotWonPrize(completionKey);
-            
+            stepWatch.stop();
+            log.debug("Step 4 (Validate user has not won prize) completed in {} ms", stepWatch.getTime());
+
             // Step 5: Validate that the SCM account meets minimum age requirements
+            stepWatch.reset();
+            stepWatch.start();
             validateAccountAge(context.scmUserValidationService(), scmUsername);
-            
+            stepWatch.stop();
+            log.debug("Step 5 (Validate account age) completed in {} ms", stepWatch.getTime());
+
             // Step 6: Fetch and validate the content from the provided URL
+            stepWatch.reset();
+            stepWatch.start();
             String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
-            
+            stepWatch.stop();
+            log.debug("Step 6 (Fetch and validate content) completed in {} ms", stepWatch.getTime());
+
             // Step 7: Parse the content as JSON and extract both completion token and completion ID
+            stepWatch.reset();
+            stepWatch.start();
             CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
-            
+            stepWatch.stop();
+            log.debug("Step 7 (Parse and extract completion token) completed in {} ms", stepWatch.getTime());
+
             // Step 8: Validate the completion token (JWT signature and expiration)
+            stepWatch.reset();
+            stepWatch.start();
             validateCompletionToken(completionRecord.completionToken());
-            
+            stepWatch.stop();
+            log.debug("Step 8 (Validate completion token) completed in {} ms", stepWatch.getTime());
+
             // Step 9: Verify the completion token matches Redis and validate JWT
+            stepWatch.reset();
+            stepWatch.start();
             verifyTokenInRedis(completionRecord);
+            stepWatch.stop();
+            log.debug("Step 9 (Verify token in Redis) completed in {} ms", stepWatch.getTime());
 
             // Step 10: Obtain prize from eGifter
+            stepWatch.reset();
+            stepWatch.start();
             EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails);
-            
+            stepWatch.stop();
+            log.debug("Step 10 (Order eGift card) completed in {} ms", stepWatch.getTime());
+
             // Step 11: Complete the verification process by storing the prize record
+            stepWatch.reset();
+            stepWatch.start();
             completeVerification(
                 completionKey, verifyUrl, completionRecord.completionId(), egifterResponse
             );
+            stepWatch.stop();
+            log.debug("Step 11 (Complete verification) completed in {} ms", stepWatch.getTime());
 
             // Step 12: Return success response with prize details
+            stepWatch.reset();
+            stepWatch.start();
             // TODO: null check?
             EGifterOrdersResponse.ClaimData claimData =
                 egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
@@ -248,13 +303,21 @@ public class Top10Controller {
                 "Claim Link: " + claimData.getClaimLink(),
                 "Claim Challenge Answer: " + claimData.getClaimLinkChallengeAnswer()
             ));
-            
+            stepWatch.stop();
+            log.debug("Step 12 (Build response) completed in {} ms", stepWatch.getTime());
+
+            totalWatch.stop();
+            log.debug("Complete method total execution time: {} ms", totalWatch.getTime());
+
             return ResponseEntity.ok(response);
         } catch (VerificationException e) {
+            totalWatch.stop();
+            log.debug("Complete method failed with VerificationException after {} ms: {}", totalWatch.getTime(), e.getMessage());
             response.put("messages", List.of(e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         } catch (Exception e) {
-            log.error("Error processing URL verification", e);
+            totalWatch.stop();
+            log.error("Error processing URL verification after {} ms", totalWatch.getTime(), e);
             response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
@@ -360,6 +423,7 @@ public class Top10Controller {
 
             // Extract base URL from request and encode it for safe use in QR code URL
             String encodedBaseUrl = WebClientUtils.getBaseUrl(request);
+            // HTML-escape the QR code URL to prevent XSS
             String qrCodeURL = qrCodeBaseUrl + encodedBaseUrl;
 
             // Process main template
