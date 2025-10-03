@@ -12,6 +12,7 @@ import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.HtmlUtils;
 import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.transport.ProxyProvider;
@@ -42,10 +43,11 @@ public class WebClientUtils {
         String baseUrl = request.getRequestURL().substring(
             0, request.getRequestURL().lastIndexOf(request.getRequestURI())
         );
+        String escapeBaseUrl = HtmlUtils.htmlEscape(baseUrl);
         if (encode) {
-            return URLEncoder.encode(baseUrl, StandardCharsets.UTF_8);
+            return URLEncoder.encode(escapeBaseUrl, StandardCharsets.UTF_8);
         } else {
-            return baseUrl;
+            return escapeBaseUrl;
         }
     }
 
