@@ -393,7 +393,8 @@ public class Top10Controller {
                     "/" + entry.getCompletionId() + ".png";
 
                 // Format timestamp in event's timezone
-                String formattedTimestamp = timestampFormatter.format(entry.getTimestampAsInstant());
+                String formattedTimestamp = timestampFormatter.format(
+                    EventUtils.parseTimestamp(entry.getTimestamp()));
 
                 // Process entry template
                 String entryHtml = leaderboardEntryTemplate

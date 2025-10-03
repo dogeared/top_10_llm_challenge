@@ -2,6 +2,8 @@ package dev.dogeared.service;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.time.Instant;
+
 public class EventUtils {
 
     public enum EventStatus {
@@ -11,6 +13,24 @@ public class EventUtils {
         EXHAUSTED,
         INVALID,
         FAILED_UPDATE
+    }
+
+    /**
+     * Parses an ISO-8601 timestamp string to an Instant.
+     * Returns Instant.MIN if the timestamp is null or invalid.
+     *
+     * @param timestamp the ISO-8601 timestamp string
+     * @return the parsed Instant, or Instant.MIN on error
+     */
+    public static Instant parseTimestamp(String timestamp) {
+        if (timestamp == null) {
+            return Instant.MIN;
+        }
+        try {
+            return Instant.parse(timestamp);
+        } catch (Exception e) {
+            return Instant.MIN;
+        }
     }
     
     /**

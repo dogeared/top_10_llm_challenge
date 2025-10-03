@@ -211,7 +211,8 @@ public class TokenService {
 
         // Sort by timestamp (earliest first) and limit to the requested number
         return completions.stream()
-            .sorted((a, b) -> a.getTimestampAsInstant().compareTo(b.getTimestampAsInstant()))
+            .sorted((a, b) -> EventUtils.parseTimestamp(a.getTimestamp()).compareTo(
+                EventUtils.parseTimestamp(b.getTimestamp())))
             .limit(limit)
             .toList();
     }
