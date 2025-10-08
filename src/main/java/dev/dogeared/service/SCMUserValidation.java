@@ -12,8 +12,7 @@ public interface SCMUserValidation {
 
     enum SupportedSCM {
         GITHUB,
-        GITLAB,
-        BITBUCKET
+        GITLAB
     }
 
     Map<SupportedSCM, SCMUserValidation> instances = new HashMap<>();
@@ -49,8 +48,6 @@ public interface SCMUserValidation {
                 return SupportedSCM.GITHUB;
             } else if (host.contains("gitlab.com")) {
                 return SupportedSCM.GITLAB;
-            } else if (host.contains("bitbucket.org")) {
-                return SupportedSCM.BITBUCKET;
             }
         } catch (MalformedURLException e) {
             throw new IllegalArgumentException("Invalid URL format: " + url, e);

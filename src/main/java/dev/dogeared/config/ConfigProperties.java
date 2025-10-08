@@ -166,7 +166,6 @@ public class ConfigProperties {
     public static class Scm {
         private ScmProps github = new ScmProps();
         private ScmProps gitlab = new ScmProps();
-        private ScmProps bitBucket = new ScmProps();
 
         public ScmProps getGithub() {
             return github;
@@ -182,14 +181,6 @@ public class ConfigProperties {
 
         public void setGitlab(ScmProps gitlab) {
             this.gitlab = gitlab;
-        }
-
-        public ScmProps getBitBucket() {
-            return bitBucket;
-        }
-
-        public void setBitBucket(ScmProps bitBucket) {
-            this.bitBucket = bitBucket;
         }
 
         public static class ScmProps {
