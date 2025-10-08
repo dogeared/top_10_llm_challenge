@@ -1,13 +1,11 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -15,52 +13,52 @@ import java.time.Instant;
 @Service
 public class EventService {
 
-    private final RedisTemplate<String, String> redisTemplate;
-    private final ObjectMapper objectMapper;
+    private final RedisJsonService redisJsonService;
     private final ConfigProperties configProperties;
 
     private final Logger log = LoggerFactory.getLogger(EventService.class);
 
     public EventService(
-        RedisTemplate<String, String> redisTemplate,
-        ConfigProperties configProperties,
-        ObjectMapper objectMapper
+        RedisJsonService redisJsonService,
+        ConfigProperties configProperties
     ) {
-        this.redisTemplate = redisTemplate;
+        this.redisJsonService = redisJsonService;
         this.configProperties = configProperties;
-        this.objectMapper = objectMapper;
     }
     
     /**
      * Gets event details from Redis based on the event name extracted from the HTTP request.
      * Uses EventUtils to extract the event name (subdomain) and looks it up in Redis
-     * using the key format: event:<eventName>. Parses the JSON string into EventDetails.
-     * 
+     * using the key format: event:<eventName>. Automatically deserializes JSON to EventDetails.
+     *
      * @param request the HTTP request to extract event name from
-     * @return the event details from Redis parsed as EventDetails, or null if not found or parsing fails
+     * @return the event details from Redis parsed as EventDetails
+     * @throws InvalidEventException if event name is null, event not found, or parsing fails
      */
     public EventDetails getEventDetails(HttpServletRequest request) {
         String eventName = EventUtils.getEventName(request);
-        
+
         if (eventName == null) {
             log.debug("No event name found in request");
             throw new InvalidEventException("No event name found in request");
         }
-        
+
         String key =
             configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
-        String jsonValue = redisTemplate.opsForValue().get(key);
-        
-        if (jsonValue == null) {
-            log.debug("no event details found for event: {}", eventName);
-            throw new InvalidEventException("no event details found for event: " + eventName);
-        }
-        
+
         try {
-            return objectMapper.readValue(jsonValue, EventDetails.class);
-        } catch (Exception e) {
-            log.error(
-            "Error parsing event details JSON from Redis for event: {} with json: {}", eventName, jsonValue, e);
+            EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
+
+            if (eventDetails == null) {
+                log.debug("no event details found for event: {}", eventName);
+                throw new InvalidEventException("no event details found for event: " + eventName);
+            }
+
+            return eventDetails;
+        } catch (InvalidEventException e) {
+            throw e; // Re-throw InvalidEventException as-is
+        } catch (RuntimeException e) {
+            log.error("Error retrieving event details from Redis for event: {}", eventName, e);
             throw new InvalidEventException("Error parsing event details JSON from Redis for event: " + eventName);
         }
     }
@@ -128,12 +126,11 @@ public class EventService {
         }
         eventDetails.setClaimedPrizes(eventDetails.getClaimedPrizes() + 1);
 
-        // Update Redis with new claimed prizes count
+        // Update Redis with new claimed prizes count using automatic JSON serialization
         try {
             String key =
                 configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
-            String jsonValue = objectMapper.writeValueAsString(eventDetails);
-            redisTemplate.opsForValue().set(key, jsonValue);
+            redisJsonService.set(key, eventDetails);
             return eventDetails;
         } catch (Exception e) {
             log.error("Error updating claimed prizes in Redis", e);
