@@ -260,7 +260,6 @@ class GitHubSCMUserValidationServiceTest {
         
         // Test non-matching URLs
         assertFalse(githubPattern.matcher("https://gitlab.com/user").find());
-        assertFalse(githubPattern.matcher("https://bitbucket.org/user").find());
         assertFalse(rawPattern.matcher("https://github.com/user").find());
     }
 

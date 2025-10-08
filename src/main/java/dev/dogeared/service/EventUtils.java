@@ -16,24 +16,6 @@ public class EventUtils {
     }
 
     /**
-     * Parses an ISO-8601 timestamp string to an Instant.
-     * Returns Instant.MIN if the timestamp is null or invalid.
-     *
-     * @param timestamp the ISO-8601 timestamp string
-     * @return the parsed Instant, or Instant.MIN on error
-     */
-    public static Instant parseTimestamp(String timestamp) {
-        if (timestamp == null) {
-            return Instant.MIN;
-        }
-        try {
-            return Instant.parse(timestamp);
-        } catch (Exception e) {
-            return Instant.MIN;
-        }
-    }
-    
-    /**
      * Extracts the event (subdomain) from the HTTP request.
      * If the host contains dots, returns the first part (subdomain).
      * If there are no dots (like localhost), returns the entire host.

@@ -15,6 +15,7 @@ import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
@@ -330,8 +331,15 @@ public class Top10Controller {
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
         int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
 
+        // Format event dates
+        String formattedStartDate =
+            DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
+        String formattedEndDate =
+            DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
         String prizeInfo = "\n\n" +
+            "Event Start: " + formattedStartDate + "\n" +
+            "Event End: " + formattedEndDate + "\n\n" +
             "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
             eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
             "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
@@ -373,12 +381,6 @@ public class Top10Controller {
                 ))
                 .toList();
 
-            // Get event timezone for formatting timestamps
-            ZoneId eventZone = (eventDetails.getTimezone() != null)
-                ? ZoneId.of(eventDetails.getTimezone())
-                : ZoneId.systemDefault();
-            DateTimeFormatter timestampFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a z")
-                .withZone(eventZone);
 
             // Build HTML response using templates
             StringBuilder entriesHtml = new StringBuilder();
@@ -392,9 +394,9 @@ public class Top10Controller {
                     "/size_" + robohash.getSize()  +
                     "/" + entry.getCompletionId() + ".png";
 
-                // Format timestamp in event's timezone
-                String formattedTimestamp = timestampFormatter.format(
-                    EventUtils.parseTimestamp(entry.getTimestamp()));
+                String formattedTimestamp = DateFormatter.formatInstant(
+                    entry.getTimestamp(), eventDetails.getTimezone()
+                );
 
                 // Process entry template
                 String entryHtml = leaderboardEntryTemplate
@@ -406,12 +408,10 @@ public class Top10Controller {
                 entriesHtml.append(entryHtml);
             }
 
-            // Format dates for human-readable display using event's configured timezone
-            DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a z")
-                .withZone(eventZone);
-
-            String formattedStartDate = dateFormatter.format(eventDetails.getStartDate());
-            String formattedEndDate = dateFormatter.format(eventDetails.getEndDate());
+            String formattedStartDate =
+                DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
+            String formattedEndDate =
+                DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
             // Build event details HTML
             String eventDetailsHtml = String.format(
@@ -473,7 +473,18 @@ public class Top10Controller {
 
         // Include event details if available
         if (e.getEventDetails() != null) {
-            response.put("eventDetails", e.getEventDetails());
+            EventDetails details = e.getEventDetails();
+            Map<String, Object> eventDetailsMap = new HashMap<>();
+            eventDetailsMap.put("prizeValue", details.getPrizeValue());
+            eventDetailsMap.put("maxPrizes", details.getMaxPrizes());
+            eventDetailsMap.put("claimedPrizes", details.getClaimedPrizes());
+            eventDetailsMap.put("timezone", details.getTimezone());
+
+            // Add human-readable formatted dates
+            eventDetailsMap.put("startDate", DateFormatter.formatInstant(details.getStartDate(), details.getTimezone()));
+            eventDetailsMap.put("endDate", DateFormatter.formatInstant(details.getEndDate(), details.getTimezone()));
+
+            response.put("eventDetails", eventDetailsMap);
         }
 
         return ResponseEntity.badRequest().body(response);

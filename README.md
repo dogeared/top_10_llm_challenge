@@ -182,7 +182,7 @@ curl -X POST http://localhost:8080/api/challenge \
 
 #### Step 3: Create Repository File
 
-1. Create a new repository on GitHub, GitLab, or Bitbucket
+1. Create a new repository on GitHub or GitLab
 2. Create a JSON file in the repository root containing:
 
 ```json

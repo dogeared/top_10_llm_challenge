@@ -58,11 +58,7 @@ class GitHubSCMUserValidationServiceIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> {
             gitHubService.extractUsernameFromUrl("https://gitlab.com/user");
         });
-        
-        assertThrows(IllegalArgumentException.class, () -> {
-            gitHubService.extractUsernameFromUrl("https://bitbucket.org/user");
-        });
-        
+
         assertThrows(IllegalArgumentException.class, () -> {
             gitHubService.extractUsernameFromUrl("invalid-url");
         });
