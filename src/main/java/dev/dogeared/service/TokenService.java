@@ -1,6 +1,5 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
@@ -28,18 +27,18 @@ public class TokenService {
     private final SecretKey secretKey;
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
-    private final ObjectMapper objectMapper;
+    private final RedisJsonService redisJsonService;
 
     private final Logger log = LoggerFactory.getLogger(TokenService.class);
 
     public TokenService(
         ConfigProperties configProperties,
         RedisTemplate<String, String> redisTemplate,
-        ObjectMapper objectMapper
+        RedisJsonService redisJsonService
     ) {
         this.configProperties = configProperties;
         this.redisTemplate = redisTemplate;
-        this.objectMapper = objectMapper;
+        this.redisJsonService = redisJsonService;
         // must be > 256 bits
         this.secretKey = Keys.hmacShaKeyFor(
             configProperties.getApplication().getTokens().getSharedSecret().getBytes(StandardCharsets.UTF_8)
@@ -159,9 +158,8 @@ public class TokenService {
         Completion completion = new Completion(verifyUrl, completionId, prizeInfo);
 
         try {
-            String jsonValue = objectMapper.writeValueAsString(completion);
             // Store without expiration - prize completions are permanent records
-            redisTemplate.opsForValue().set(key, jsonValue);
+            redisJsonService.set(key, completion);
         } catch (Exception e) {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
@@ -184,26 +182,16 @@ public class TokenService {
             return completions;
         }
 
-        // Use multiGet to efficiently retrieve all values at once
-        List<String> jsonValues = redisTemplate.opsForValue().multiGet(keys);
-        if (jsonValues == null) {
-            return completions;
-        }
-
-        log.debug("Found {} values for keys", jsonValues.size());
-
-        for (String jsonValue : jsonValues) {
-            if (jsonValue != null) {
-                try {
-                    Completion completion = objectMapper.readValue(jsonValue, Completion.class);
-                    if (completion != null) {
-                        completions.add(completion);
-                    }
-                } catch (Exception e) {
-                    // Skip invalid entries but don't fail the entire operation
-                    log.error("Error parsing completion JSON from Redis: {}", jsonValue, e);
-                    continue;
+        // Retrieve and deserialize each completion
+        for (String key : keys) {
+            try {
+                Completion completion = redisJsonService.get(key, Completion.class);
+                if (completion != null) {
+                    completions.add(completion);
                 }
+            } catch (Exception e) {
+                // Skip invalid entries but don't fail the entire operation
+                log.error("Error parsing completion JSON from Redis for key: {}", key, e);
             }
         }
 

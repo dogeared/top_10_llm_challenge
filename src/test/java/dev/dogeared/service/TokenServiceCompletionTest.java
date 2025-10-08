@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.service.RedisJsonService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +58,9 @@ class TokenServiceCompletionTest {
         lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
         lenient().when(keyStorePrefixes.getComplete()).thenReturn("test:complete");
         lenient().when(keyStorePrefixes.getOrderSuccess()).thenReturn("test:order-success");
-        tokenService = new TokenService(configProperties, redisTemplate, objectMapper);
+        // Create RedisJsonService mock
+        RedisJsonService redisJsonService = mock(RedisJsonService.class);
+        tokenService = new TokenService(configProperties, redisTemplate, redisJsonService);
     }
 
     @Test

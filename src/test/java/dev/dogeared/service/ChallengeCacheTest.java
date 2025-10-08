@@ -1,5 +1,6 @@
 package dev.dogeared.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class, dev.dogeared.config.JacksonConfig.class})
+@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class, dev.dogeared.config.JacksonConfig.class, RedisJsonService.class})
 @ActiveProfiles("test")
 @EnableConfigurationProperties(ConfigProperties.class)
 class ChallengeCacheTest {
@@ -38,15 +39,15 @@ class ChallengeCacheTest {
     @MockBean
     private RedisTemplate<String, String> redisTemplate;
 
-    @Mock
-    private ValueOperations<String, String> valueOperations;
+    @MockBean
+    private RedisJsonService redisJsonService;
 
     @Autowired
     private ChallengeCache challengeCache;
 
     @BeforeEach
     void setUp() {
-        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        // No setup needed - RedisJsonService is mocked at bean level
     }
 
     @Test
@@ -54,27 +55,25 @@ class ChallengeCacheTest {
         String token = "test.token.123";
         List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
         String expectedKey = "test:challenge:" + token;
-        String expectedJson = "[0,1,2,3,4]";
 
         challengeCache.storeOrder(token, order);
 
         // 1500ms token expiration * 2 = 3000ms cache expiration
-        verify(valueOperations).set(expectedKey, expectedJson, 3000L, TimeUnit.MILLISECONDS);
+        verify(redisJsonService).set(expectedKey, order, 3000L, TimeUnit.MILLISECONDS);
     }
 
     @Test
     void getOrder_ShouldReturnOrderWhenExists() {
         String token = "test.token.123";
         String expectedKey = "test:challenge:" + token;
-        String jsonValue = "[0,1,2,3,4]";
         List<Integer> expectedOrder = Arrays.asList(0, 1, 2, 3, 4);
 
-        when(valueOperations.get(expectedKey)).thenReturn(jsonValue);
+        when(redisJsonService.get(eq(expectedKey), any(TypeReference.class))).thenReturn(expectedOrder);
 
         List<Integer> retrievedOrder = challengeCache.getOrder(token);
 
         assertEquals(expectedOrder, retrievedOrder);
-        verify(valueOperations).get(expectedKey);
+        verify(redisJsonService).get(eq(expectedKey), any(TypeReference.class));
     }
 
     @Test
@@ -82,12 +81,12 @@ class ChallengeCacheTest {
         String token = "non.existent.token";
         String expectedKey = "test:challenge:" + token;
 
-        when(valueOperations.get(expectedKey)).thenReturn(null);
+        when(redisJsonService.get(eq(expectedKey), any(TypeReference.class))).thenReturn(null);
 
         List<Integer> order = challengeCache.getOrder(token);
 
         assertNull(order);
-        verify(valueOperations).get(expectedKey);
+        verify(redisJsonService).get(eq(expectedKey), any(TypeReference.class));
     }
 
     @Test
@@ -97,7 +96,7 @@ class ChallengeCacheTest {
 
         challengeCache.removeEntry(token);
 
-        verify(redisTemplate).delete(expectedKey);
+        verify(redisJsonService).delete(expectedKey);
     }
 
     @Test
@@ -129,13 +128,12 @@ class ChallengeCacheTest {
         String token = "timing.test.token";
         List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
         String expectedKey = "test:challenge:" + token;
-        String expectedJson = "[0,1,2,3,4]";
         // 1500ms token expiration * 2 = 3000ms cache expiration
         long expectedExpiration = 3000L;
 
         challengeCache.storeOrder(token, order);
 
-        verify(valueOperations).set(expectedKey, expectedJson, expectedExpiration, TimeUnit.MILLISECONDS);
+        verify(redisJsonService).set(expectedKey, order, expectedExpiration, TimeUnit.MILLISECONDS);
     }
 
     @Test
@@ -148,9 +146,9 @@ class ChallengeCacheTest {
     void getOrder_ShouldThrowExceptionOnDeserializationError() {
         String token = "invalid.json.token";
         String expectedKey = "test:challenge:" + token;
-        String invalidJson = "invalid-json";
 
-        when(valueOperations.get(expectedKey)).thenReturn(invalidJson);
+        when(redisJsonService.get(eq(expectedKey), any(TypeReference.class)))
+            .thenThrow(new RuntimeException("Failed to deserialize JSON"));
 
         assertThrows(RuntimeException.class, () -> challengeCache.getOrder(token));
     }

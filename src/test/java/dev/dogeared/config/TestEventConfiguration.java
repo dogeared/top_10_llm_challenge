@@ -1,11 +1,9 @@
 package dev.dogeared.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.RedisJsonService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.data.redis.core.RedisTemplate;
 
 import java.time.Instant;
 
@@ -15,7 +13,7 @@ import jakarta.annotation.PostConstruct;
 public class TestEventConfiguration {
 
     @Autowired
-    private RedisTemplate<String, String> redisTemplate;
+    private RedisJsonService redisJsonService;
 
     @Autowired
     private ConfigProperties configProperties;
@@ -34,13 +32,9 @@ public class TestEventConfiguration {
             );
 
             // Store in Redis with keys for both localhost and test:event hostnames
-            ObjectMapper objectMapper = new ObjectMapper();
-            objectMapper.findAndRegisterModules(); // For Instant support
-            String jsonValue = objectMapper.writeValueAsString(testEvent);
-
             String eventPrefix = configProperties.getApplication().getKeyStorePrefixes().getEvent();
-            redisTemplate.opsForValue().set(eventPrefix + ":localhost", jsonValue);
-            redisTemplate.opsForValue().set(eventPrefix + ":test-event", jsonValue);
+            redisJsonService.set(eventPrefix + ":localhost", testEvent);
+            redisJsonService.set(eventPrefix + ":test-event", testEvent);
         } catch (Exception e) {
             throw new RuntimeException("Failed to setup test event data", e);
         }

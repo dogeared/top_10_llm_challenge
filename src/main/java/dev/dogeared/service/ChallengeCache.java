@@ -1,7 +1,6 @@
 package dev.dogeared.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -15,16 +14,16 @@ public class ChallengeCache {
 
     private final ConfigProperties configProperties;
     private final RedisTemplate<String, String> redisTemplate;
-    private final ObjectMapper objectMapper;
+    private final RedisJsonService redisJsonService;
 
     public ChallengeCache(
         ConfigProperties configProperties,
         RedisTemplate<String, String> redisTemplate,
-        ObjectMapper objectMapper
+        RedisJsonService redisJsonService
     ) {
         this.configProperties = configProperties;
         this.redisTemplate = redisTemplate;
-        this.objectMapper = objectMapper;
+        this.redisJsonService = redisJsonService;
     }
 
     public void storeOrder(String token, List<Integer> order) {
@@ -32,9 +31,8 @@ public class ChallengeCache {
             // Cache expires after double the token validity time
             long cacheExpirationMs =
                 configProperties.getApplication().getTokens().getChallenge().getExpiration() * 2;
-            String jsonValue = objectMapper.writeValueAsString(order);
-            
-            redisTemplate.opsForValue().set(getKey(token), jsonValue, cacheExpirationMs, TimeUnit.MILLISECONDS);
+
+            redisJsonService.set(getKey(token), order, cacheExpirationMs, TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             throw new RuntimeException("Failed to store challenge order in cache", e);
         }
@@ -42,20 +40,14 @@ public class ChallengeCache {
 
     public List<Integer> getOrder(String token) {
         try {
-            String jsonValue = redisTemplate.opsForValue().get(getKey(token));
-            
-            if (jsonValue == null) {
-                return null;
-            }
-            
-            return objectMapper.readValue(jsonValue, new TypeReference<List<Integer>>() {});
+            return redisJsonService.get(getKey(token), new TypeReference<List<Integer>>() {});
         } catch (Exception e) {
             throw new RuntimeException("Failed to retrieve challenge order from cache", e);
         }
     }
 
     public void removeEntry(String token) {
-        redisTemplate.delete(getKey(token));
+        redisJsonService.delete(getKey(token));
     }
 
     // For testing purposes
