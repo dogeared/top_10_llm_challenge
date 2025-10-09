@@ -139,22 +139,22 @@ public class EventUtil implements CommandLineRunner {
         String claimedPrizes = reader.readLine();
         eventDetails.setClaimedPrizes(claimedPrizes.isEmpty() ? 0 : Integer.parseInt(claimedPrizes));
 
-        System.out.print("Enter start date (ISO-8601 format, e.g., 2025-01-01T00:00:00Z): ");
-        eventDetails.setStartDate(Instant.parse(reader.readLine()));
+        System.out.print("Enter start date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        eventDetails.setStartDate(parseDateTime(reader.readLine()));
 
-        System.out.print("Enter end date (ISO-8601 format): ");
-        eventDetails.setEndDate(Instant.parse(reader.readLine()));
+        System.out.print("Enter end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        eventDetails.setEndDate(parseDateTime(reader.readLine()));
 
-        System.out.print("Enter prize claim start date (ISO-8601 format, optional): ");
+        System.out.print("Enter prize claim start date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
         String prizeClaimStart = reader.readLine();
         if (!prizeClaimStart.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(Instant.parse(prizeClaimStart));
+            eventDetails.setPrizeClaimStartDate(parseDateTime(prizeClaimStart));
         }
 
-        System.out.print("Enter prize claim end date (ISO-8601 format, optional): ");
+        System.out.print("Enter prize claim end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
         String prizeClaimEnd = reader.readLine();
         if (!prizeClaimEnd.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(Instant.parse(prizeClaimEnd));
+            eventDetails.setPrizeClaimEndDate(parseDateTime(prizeClaimEnd));
         }
 
         System.out.print("Enter timezone (e.g., America/New_York): ");
@@ -232,28 +232,28 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setClaimedPrizes(Integer.parseInt(input));
         }
 
-        System.out.print("Start date [" + eventDetails.getStartDate() + "]: ");
+        System.out.print("Start date [" + eventDetails.getStartDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
         input = reader.readLine();
         if (!input.isEmpty()) {
-            eventDetails.setStartDate(Instant.parse(input));
+            eventDetails.setStartDate(parseDateTime(input));
         }
 
-        System.out.print("End date [" + eventDetails.getEndDate() + "]: ");
+        System.out.print("End date [" + eventDetails.getEndDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
         input = reader.readLine();
         if (!input.isEmpty()) {
-            eventDetails.setEndDate(Instant.parse(input));
+            eventDetails.setEndDate(parseDateTime(input));
         }
 
-        System.out.print("Prize claim start date [" + eventDetails.getPrizeClaimStartDate() + "]: ");
+        System.out.print("Prize claim start date [" + eventDetails.getPrizeClaimStartDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
         input = reader.readLine();
         if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(Instant.parse(input));
+            eventDetails.setPrizeClaimStartDate(parseDateTime(input));
         }
 
-        System.out.print("Prize claim end date [" + eventDetails.getPrizeClaimEndDate() + "]: ");
+        System.out.print("Prize claim end date [" + eventDetails.getPrizeClaimEndDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
         input = reader.readLine();
         if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(Instant.parse(input));
+            eventDetails.setPrizeClaimEndDate(parseDateTime(input));
         }
 
         System.out.print("Timezone [" + eventDetails.getTimezone() + "]: ");
@@ -525,6 +525,38 @@ public class EventUtil implements CommandLineRunner {
         }
 
         System.out.println("Currency '" + currencyKey + "' updated.");
+    }
+
+    /**
+     * Parses a datetime string in flexible format and converts to Instant.
+     * Accepts: yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm
+     * Automatically appends .000Z or :00.000Z as needed.
+     */
+    private Instant parseDateTime(String datetime) {
+        if (datetime == null || datetime.isEmpty()) {
+            return null;
+        }
+
+        String normalized = datetime.trim();
+
+        // If it's already a full ISO-8601 format, parse it directly
+        if (normalized.endsWith("Z") || normalized.contains("+") || normalized.contains(".")) {
+            return Instant.parse(normalized);
+        }
+
+        // Check format and add appropriate suffix
+        // Format: yyyy-mm-ddThh:mm:ss -> add .000Z
+        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")) {
+            return Instant.parse(normalized + ".000Z");
+        }
+
+        // Format: yyyy-mm-ddThh:mm -> add :00.000Z
+        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}")) {
+            return Instant.parse(normalized + ":00.000Z");
+        }
+
+        // If format doesn't match, try parsing as-is (will throw exception if invalid)
+        return Instant.parse(normalized);
     }
 
     private void cleanup() {
