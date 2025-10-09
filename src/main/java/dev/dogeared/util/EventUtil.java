@@ -1,0 +1,542 @@
+package dev.dogeared.util;
+
+import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.RedisJsonService;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.data.redis.core.RedisTemplate;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Standalone Spring Boot command-line utility for managing EventDetails records in Redis.
+ *
+ * Usage:
+ *   mvn spring-boot:run -Dspring-boot.run.arguments="--spring.data.redis.host=localhost"
+ *
+ * Or build and run:
+ *   mvn package
+ *   java -jar target/owasp-top10-llm-1.0.0.jar --spring.profiles.active=util
+ *
+ * Spring Boot properties can be passed via command line:
+ *   --spring.data.redis.host=localhost
+ *   --spring.data.redis.port=6379
+ *   --spring.data.redis.username=user
+ *   --spring.data.redis.password=pass
+ */
+@SpringBootApplication
+@ComponentScan(basePackages = {"dev.dogeared.config", "dev.dogeared.service", "dev.dogeared.util"})
+public class EventUtil implements CommandLineRunner {
+
+    private static final String EVENT_KEY_PREFIX = "event:";
+
+    private final RedisJsonService redisJsonService;
+    private final RedisTemplate<String, String> redisTemplate;
+    private final ConfigurableApplicationContext context;
+    private BufferedReader reader;
+
+    public EventUtil(RedisJsonService redisJsonService,
+                     RedisTemplate<String, String> redisTemplate,
+                     ConfigurableApplicationContext context) {
+        this.redisJsonService = redisJsonService;
+        this.redisTemplate = redisTemplate;
+        this.context = context;
+    }
+
+    public static void main(String[] args) {
+        SpringApplication.run(EventUtil.class, args);
+    }
+
+    @Override
+    public void run(String... args) throws Exception {
+        reader = new BufferedReader(new InputStreamReader(System.in));
+
+        System.out.println("Connected to Redis");
+        System.out.println("Event Management Utility");
+
+        // Main menu loop
+        try {
+            boolean running = true;
+            while (running) {
+                printMenu();
+                String choice = reader.readLine();
+
+                switch (choice) {
+                    case "1":
+                        createEvent();
+                        break;
+                    case "2":
+                        readEvent();
+                        break;
+                    case "3":
+                        updateEvent();
+                        break;
+                    case "4":
+                        deleteEvent();
+                        break;
+                    case "5":
+                        listEvents();
+                        break;
+                    case "6":
+                        running = false;
+                        break;
+                    default:
+                        System.out.println("Invalid choice. Please try again.");
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("I/O error: " + e.getMessage());
+        } finally {
+            cleanup();
+        }
+    }
+
+    private void printMenu() {
+        System.out.println("\n=== EventUtil Menu ===");
+        System.out.println("1. Create Event");
+        System.out.println("2. Read Event");
+        System.out.println("3. Update Event");
+        System.out.println("4. Delete Event");
+        System.out.println("5. List All Events");
+        System.out.println("6. Exit");
+        System.out.print("Enter your choice: ");
+    }
+
+    private void createEvent() throws IOException {
+        System.out.println("\n--- Create Event ---");
+
+        System.out.print("Enter event name (key): ");
+        String eventName = reader.readLine();
+        String key = EVENT_KEY_PREFIX + eventName;
+
+        // Check if event already exists
+        if (redisTemplate.hasKey(key)) {
+            System.out.println("Event with name '" + eventName + "' already exists.");
+            return;
+        }
+
+        EventDetails eventDetails = new EventDetails();
+
+        System.out.print("Enter prize value: ");
+        eventDetails.setPrizeValue(Integer.parseInt(reader.readLine()));
+
+        System.out.print("Enter max prizes: ");
+        eventDetails.setMaxPrizes(Integer.parseInt(reader.readLine()));
+
+        System.out.print("Enter claimed prizes (default 0): ");
+        String claimedPrizes = reader.readLine();
+        eventDetails.setClaimedPrizes(claimedPrizes.isEmpty() ? 0 : Integer.parseInt(claimedPrizes));
+
+        System.out.print("Enter start date (ISO-8601 format, e.g., 2025-01-01T00:00:00Z): ");
+        eventDetails.setStartDate(Instant.parse(reader.readLine()));
+
+        System.out.print("Enter end date (ISO-8601 format): ");
+        eventDetails.setEndDate(Instant.parse(reader.readLine()));
+
+        System.out.print("Enter prize claim start date (ISO-8601 format, optional): ");
+        String prizeClaimStart = reader.readLine();
+        if (!prizeClaimStart.isEmpty()) {
+            eventDetails.setPrizeClaimStartDate(Instant.parse(prizeClaimStart));
+        }
+
+        System.out.print("Enter prize claim end date (ISO-8601 format, optional): ");
+        String prizeClaimEnd = reader.readLine();
+        if (!prizeClaimEnd.isEmpty()) {
+            eventDetails.setPrizeClaimEndDate(Instant.parse(prizeClaimEnd));
+        }
+
+        System.out.print("Enter timezone (e.g., America/New_York): ");
+        eventDetails.setTimezone(reader.readLine());
+
+        // Add currencies
+        Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
+        if (!currencies.isEmpty()) {
+            eventDetails.setCurrencies(currencies);
+        }
+
+        // Save to Redis using RedisJsonService
+        try {
+            redisJsonService.set(key, eventDetails);
+            System.out.println("Event created successfully!");
+        } catch (Exception e) {
+            System.err.println("Failed to create event: " + e.getMessage());
+        }
+    }
+
+    private void readEvent() throws IOException {
+        System.out.println("\n--- Read Event ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String key = EVENT_KEY_PREFIX + eventName;
+
+        try {
+            EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event not found.");
+                return;
+            }
+
+            displayEventDetails(eventDetails);
+        } catch (Exception e) {
+            System.err.println("Failed to read event: " + e.getMessage());
+        }
+    }
+
+    private void updateEvent() throws IOException {
+        System.out.println("\n--- Update Event ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String key = EVENT_KEY_PREFIX + eventName;
+
+        EventDetails eventDetails;
+        try {
+            eventDetails = redisJsonService.get(key, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event not found.");
+                return;
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to load event: " + e.getMessage());
+            return;
+        }
+
+        System.out.println("\nCurrent values shown in [brackets]. Press Enter to keep current value.");
+
+        System.out.print("Prize value [" + eventDetails.getPrizeValue() + "]: ");
+        String input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPrizeValue(Integer.parseInt(input));
+        }
+
+        System.out.print("Max prizes [" + eventDetails.getMaxPrizes() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setMaxPrizes(Integer.parseInt(input));
+        }
+
+        System.out.print("Claimed prizes [" + eventDetails.getClaimedPrizes() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setClaimedPrizes(Integer.parseInt(input));
+        }
+
+        System.out.print("Start date [" + eventDetails.getStartDate() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setStartDate(Instant.parse(input));
+        }
+
+        System.out.print("End date [" + eventDetails.getEndDate() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setEndDate(Instant.parse(input));
+        }
+
+        System.out.print("Prize claim start date [" + eventDetails.getPrizeClaimStartDate() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPrizeClaimStartDate(Instant.parse(input));
+        }
+
+        System.out.print("Prize claim end date [" + eventDetails.getPrizeClaimEndDate() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPrizeClaimEndDate(Instant.parse(input));
+        }
+
+        System.out.print("Timezone [" + eventDetails.getTimezone() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setTimezone(input);
+        }
+
+        // Manage currencies
+        System.out.print("\nManage currencies? (yes/no): ");
+        if ("yes".equalsIgnoreCase(reader.readLine())) {
+            Map<String, EventDetails.CurrencyDetails> currencies = manageCurrencies(eventDetails.getCurrencies());
+            eventDetails.setCurrencies(currencies);
+        }
+
+        // Save to Redis using RedisJsonService
+        try {
+            redisJsonService.set(key, eventDetails);
+            System.out.println("Event updated successfully!");
+        } catch (Exception e) {
+            System.err.println("Failed to update event: " + e.getMessage());
+        }
+    }
+
+    private void deleteEvent() throws IOException {
+        System.out.println("\n--- Delete Event ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String key = EVENT_KEY_PREFIX + eventName;
+
+        if (!redisTemplate.hasKey(key)) {
+            System.out.println("Event not found.");
+            return;
+        }
+
+        System.out.print("Are you sure you want to delete this event? (yes/no): ");
+        String confirm = reader.readLine();
+        if ("yes".equalsIgnoreCase(confirm)) {
+            redisTemplate.delete(key);
+            System.out.println("Event deleted successfully!");
+        } else {
+            System.out.println("Delete cancelled.");
+        }
+    }
+
+    private void listEvents() {
+        System.out.println("\n--- List All Events ---");
+
+        Set<String> keys = redisTemplate.keys(EVENT_KEY_PREFIX + "*");
+
+        if (keys == null || keys.isEmpty()) {
+            System.out.println("No events found.");
+            return;
+        }
+
+        System.out.println("Found " + keys.size() + " event(s):");
+        for (String key : keys) {
+            String eventName = key.substring(EVENT_KEY_PREFIX.length());
+            System.out.println("  - " + eventName);
+        }
+    }
+
+    private void displayEventDetails(EventDetails eventDetails) {
+        System.out.println("\n--- Event Details ---");
+        System.out.println("Prize Value: " + eventDetails.getPrizeValue());
+        System.out.println("Max Prizes: " + eventDetails.getMaxPrizes());
+        System.out.println("Claimed Prizes: " + eventDetails.getClaimedPrizes());
+        System.out.println("Start Date: " + eventDetails.getStartDate());
+        System.out.println("End Date: " + eventDetails.getEndDate());
+        System.out.println("Prize Claim Start Date: " + eventDetails.getPrizeClaimStartDate());
+        System.out.println("Prize Claim End Date: " + eventDetails.getPrizeClaimEndDate());
+        System.out.println("Timezone: " + eventDetails.getTimezone());
+
+        if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
+            System.out.println("\nCurrencies:");
+            eventDetails.getCurrencies().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> {
+                    System.out.println("  " + entry.getKey() + ":");
+                    System.out.println("    Product ID: " + entry.getValue().geteGifterProductId());
+                    System.out.println("    Prize Value: " + entry.getValue().getPrizeValue());
+                    List<String> sortedRegions = entry.getValue().getRegions() != null
+                        ? entry.getValue().getRegions().stream().sorted().toList()
+                        : List.of();
+                    System.out.println("    Regions: " + sortedRegions);
+                });
+        }
+    }
+
+    private Map<String, EventDetails.CurrencyDetails> addCurrencies() throws IOException {
+        Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
+
+        System.out.print("\nAdd currencies? (yes/no): ");
+        if (!"yes".equalsIgnoreCase(reader.readLine())) {
+            return currencies;
+        }
+
+        boolean addingCurrencies = true;
+        while (addingCurrencies) {
+            System.out.print("\nEnter currency key (e.g., USD, EUR, or empty to finish): ");
+            String currencyKey = reader.readLine().trim();
+
+            if (currencyKey.isEmpty()) {
+                break;
+            }
+
+            EventDetails.CurrencyDetails currencyDetails = new EventDetails.CurrencyDetails();
+
+            System.out.print("Enter eGifter Product ID: ");
+            currencyDetails.seteGifterProductId(reader.readLine());
+
+            System.out.print("Enter prize value: ");
+            currencyDetails.setPrizeValue(Integer.parseInt(reader.readLine()));
+
+            System.out.print("Enter regions (comma-separated, e.g., US,CA,UK): ");
+            String regionsInput = reader.readLine();
+            if (!regionsInput.isEmpty()) {
+                List<String> regions = Arrays.asList(regionsInput.split(","));
+                List<String> trimmedRegions = new ArrayList<>();
+                for (String region : regions) {
+                    trimmedRegions.add(region.trim());
+                }
+                currencyDetails.setRegions(trimmedRegions);
+            }
+
+            currencies.put(currencyKey, currencyDetails);
+            System.out.println("Currency '" + currencyKey + "' added.");
+        }
+
+        return currencies;
+    }
+
+    private Map<String, EventDetails.CurrencyDetails> manageCurrencies(
+            Map<String, EventDetails.CurrencyDetails> existingCurrencies) throws IOException {
+
+        Map<String, EventDetails.CurrencyDetails> currencies =
+            existingCurrencies != null ? new HashMap<>(existingCurrencies) : new HashMap<>();
+
+        if (!currencies.isEmpty()) {
+            System.out.println("\nExisting currencies:");
+            currencies.keySet().stream()
+                .sorted()
+                .forEach(key -> System.out.println("  - " + key));
+        }
+
+        boolean managing = true;
+        while (managing) {
+            System.out.println("\nCurrency Management:");
+            System.out.println("1. Add currency");
+            System.out.println("2. Remove currency");
+            System.out.println("3. Update currency");
+            System.out.println("4. Done");
+            System.out.print("Enter choice: ");
+
+            String choice = reader.readLine();
+
+            switch (choice) {
+                case "1":
+                    addCurrency(currencies);
+                    break;
+                case "2":
+                    removeCurrency(currencies);
+                    break;
+                case "3":
+                    updateCurrency(currencies);
+                    break;
+                case "4":
+                    managing = false;
+                    break;
+                default:
+                    System.out.println("Invalid choice.");
+            }
+        }
+
+        return currencies;
+    }
+
+    private void addCurrency(Map<String, EventDetails.CurrencyDetails> currencies) throws IOException {
+        System.out.print("\nEnter currency key (e.g., USD, EUR): ");
+        String currencyKey = reader.readLine().trim();
+
+        if (currencyKey.isEmpty()) {
+            System.out.println("Currency key cannot be empty.");
+            return;
+        }
+
+        if (currencies.containsKey(currencyKey)) {
+            System.out.println("Currency '" + currencyKey + "' already exists. Use update to modify it.");
+            return;
+        }
+
+        EventDetails.CurrencyDetails currencyDetails = new EventDetails.CurrencyDetails();
+
+        System.out.print("Enter eGifter Product ID: ");
+        currencyDetails.seteGifterProductId(reader.readLine());
+
+        System.out.print("Enter prize value: ");
+        currencyDetails.setPrizeValue(Integer.parseInt(reader.readLine()));
+
+        System.out.print("Enter regions (comma-separated, e.g., US,CA,UK): ");
+        String regionsInput = reader.readLine();
+        if (!regionsInput.isEmpty()) {
+            List<String> regions = Arrays.asList(regionsInput.split(","));
+            List<String> trimmedRegions = new ArrayList<>();
+            for (String region : regions) {
+                trimmedRegions.add(region.trim());
+            }
+            currencyDetails.setRegions(trimmedRegions);
+        }
+
+        currencies.put(currencyKey, currencyDetails);
+        System.out.println("Currency '" + currencyKey + "' added.");
+    }
+
+    private void removeCurrency(Map<String, EventDetails.CurrencyDetails> currencies) throws IOException {
+        if (currencies.isEmpty()) {
+            System.out.println("No currencies to remove.");
+            return;
+        }
+
+        System.out.print("\nEnter currency key to remove: ");
+        String currencyKey = reader.readLine().trim();
+
+        if (currencies.remove(currencyKey) != null) {
+            System.out.println("Currency '" + currencyKey + "' removed.");
+        } else {
+            System.out.println("Currency '" + currencyKey + "' not found.");
+        }
+    }
+
+    private void updateCurrency(Map<String, EventDetails.CurrencyDetails> currencies) throws IOException {
+        if (currencies.isEmpty()) {
+            System.out.println("No currencies to update.");
+            return;
+        }
+
+        System.out.print("\nEnter currency key to update: ");
+        String currencyKey = reader.readLine().trim();
+
+        EventDetails.CurrencyDetails currencyDetails = currencies.get(currencyKey);
+        if (currencyDetails == null) {
+            System.out.println("Currency '" + currencyKey + "' not found.");
+            return;
+        }
+
+        System.out.println("\nCurrent values shown in [brackets]. Press Enter to keep current value.");
+
+        System.out.print("eGifter Product ID [" + currencyDetails.geteGifterProductId() + "]: ");
+        String input = reader.readLine();
+        if (!input.isEmpty()) {
+            currencyDetails.seteGifterProductId(input);
+        }
+
+        System.out.print("Prize value [" + currencyDetails.getPrizeValue() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            currencyDetails.setPrizeValue(Integer.parseInt(input));
+        }
+
+        System.out.print("Regions [" + currencyDetails.getRegions() + "] (comma-separated): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            List<String> regions = Arrays.asList(input.split(","));
+            List<String> trimmedRegions = new ArrayList<>();
+            for (String region : regions) {
+                trimmedRegions.add(region.trim());
+            }
+            currencyDetails.setRegions(trimmedRegions);
+        }
+
+        System.out.println("Currency '" + currencyKey + "' updated.");
+    }
+
+    private void cleanup() {
+        System.out.println("\nExiting...");
+        try {
+            if (reader != null) {
+                reader.close();
+            }
+        } catch (IOException e) {
+            // Ignore
+        }
+        // Shut down Spring context
+        SpringApplication.exit(context, () -> 0);
+    }
+}

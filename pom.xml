@@ -94,4 +94,55 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Default profile: Top10App -->
+        <profile>
+            <id>Top10App</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <build>
+                <finalName>top10-app</finalName>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <mainClass>dev.dogeared.OwaspTop10LlmApplication</mainClass>
+                            <excludes>
+                                <exclude>
+                                    <groupId>dev.dogeared</groupId>
+                                    <artifactId>util.EventUtil</artifactId>
+                                </exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!-- EventUtilApp profile -->
+        <profile>
+            <id>EventUtilApp</id>
+            <build>
+                <finalName>event-util-app</finalName>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <mainClass>dev.dogeared.util.EventUtil</mainClass>
+                            <excludes>
+                                <exclude>
+                                    <groupId>dev.dogeared</groupId>
+                                    <artifactId>OwaspTop10LlmApplication</artifactId>
+                                </exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
