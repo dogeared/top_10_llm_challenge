@@ -43,6 +43,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,17 +165,26 @@ public class Top10Controller {
         }
 
         boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
-        
+
         response.put("success", isCorrectOrder);
-        
+
         // If the order is correct, generate a completion token
         if (isCorrectOrder) {
+            // Check if prizeClaimEndDate is set
+            if (eventDetails.getPrizeClaimEndDate() == null) {
+                log.error("Prize claim end date is not configured for event");
+                throw new IllegalStateException("Prize claim end date is not configured for this event");
+            }
+
             String completionId = tokenService.generateUniqueCompletionId();
-            String completionToken = tokenService.generateCompletionToken(completionId);
-            
+            String completionToken = tokenService.generateCompletionToken(
+                completionId,
+                Date.from(eventDetails.getPrizeClaimEndDate())
+            );
+
             // Store in Redis with completion ID as key and JWT as value
             tokenService.storeCompletionToken(completionId, completionToken);
-            
+
             response.put("completionToken", completionToken);
             response.put("completionId", completionId);
             response.put("messages", configProperties.getCompletion().getMessages());

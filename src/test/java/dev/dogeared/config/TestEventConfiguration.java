@@ -31,6 +31,10 @@ public class TestEventConfiguration {
                 "UTC" // timezone
             );
 
+            // Set prize claim dates
+            testEvent.setPrizeClaimStartDate(Instant.parse("2024-01-01T00:00:00Z"));
+            testEvent.setPrizeClaimEndDate(Instant.parse("2030-12-31T23:59:59Z"));
+
             // Store in Redis with keys for both localhost and test:event hostnames
             String eventPrefix = configProperties.getApplication().getKeyStorePrefixes().getEvent();
             redisJsonService.set(eventPrefix + ":localhost", testEvent);
