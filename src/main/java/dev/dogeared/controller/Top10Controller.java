@@ -41,6 +41,7 @@ import java.io.InputStream;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -337,23 +338,26 @@ public class Top10Controller {
         String formattedEndDate =
             DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
-        String prizeInfo = "\n\n" +
-            "Event Start: " + formattedStartDate + "\n" +
-            "Event End: " + formattedEndDate + "\n\n" +
+        String prizeInfo = "\n" +
             "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
             eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
             "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
             " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
 
-        String finishedInstructions = instructions.replaceAll(
-            "\\{\\{application.base-url\\}\\}",
-            WebClientUtils.getBaseUrl(request, false)
-        );
+        String finishedInstructions = instructions
+            .replaceAll(
+                "\\{\\{event.base-url\\}\\}",
+                WebClientUtils.getBaseUrl(request, false)
+            )
+            .replace("{{event.start-date}}", formattedStartDate)
+            .replace("{{event.end-date}}", formattedEndDate)
+            .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+            .replace("{{event.prize-info}}", prizeInfo);
 
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
-            .body(finishedInstructions + prizeInfo);
+            .body(finishedInstructions);
     }
 
     @GetMapping("/leaderboard")
@@ -458,6 +462,31 @@ public class Top10Controller {
                 .contentType(MediaType.TEXT_HTML)
                 .body(errorHtml);
         }
+    }
+
+    private String getSupportedRegions(EventDetails eventDetails) {
+        if (eventDetails == null || eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            return "N/A";
+        }
+
+        StringBuilder regions = new StringBuilder();
+
+        eventDetails.getCurrencies().entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                regions.append(entry.getKey()).append(": ");
+
+                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
+                    List<String> sortedRegions = entry.getValue().getRegions().stream()
+                        .sorted()
+                        .toList();
+                    regions.append(String.join(", ", sortedRegions));
+                }
+
+                regions.append("\n");
+            });
+
+        return regions.toString();
     }
 
     /**
