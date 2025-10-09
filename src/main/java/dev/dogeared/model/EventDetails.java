@@ -23,6 +23,10 @@ public class EventDetails {
     @JsonProperty("endDate")
     private Instant endDate;
 
+    private Instant prizeClaimStartDate;
+
+    private Instant prizeClaimEndDate;
+
     @JsonProperty("timezone")
     private String timezone;
 
@@ -74,13 +78,29 @@ public class EventDetails {
     public void setStartDate(Instant startDate) {
         this.startDate = startDate;
     }
-    
+
+    public Instant getPrizeClaimStartDate () {
+        return prizeClaimStartDate;
+    }
+
     public Instant getEndDate() {
         return endDate;
     }
-    
+
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
+    }
+
+    public void setPrizeClaimStartDate (Instant prizeClaimStartDate) {
+        this.prizeClaimStartDate = prizeClaimStartDate;
+    }
+
+    public Instant getPrizeClaimEndDate () {
+        return prizeClaimEndDate;
+    }
+
+    public void setPrizeClaimEndDate (Instant prizeClaimEndDate) {
+        this.prizeClaimEndDate = prizeClaimEndDate;
     }
 
     public String getTimezone() {
