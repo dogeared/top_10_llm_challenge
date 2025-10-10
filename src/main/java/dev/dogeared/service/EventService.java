@@ -31,13 +31,11 @@ public class EventService {
      * Uses EventUtils to extract the event name (subdomain) and looks it up in Redis
      * using the key format: event:<eventName>. Automatically deserializes JSON to EventDetails.
      *
-     * @param request the HTTP request to extract event name from
+     * @param eventName the event name
      * @return the event details from Redis parsed as EventDetails
      * @throws InvalidEventException if event name is null, event not found, or parsing fails
      */
-    public EventDetails getEventDetails(HttpServletRequest request) {
-        String eventName = EventUtils.getEventName(request);
-
+    public EventDetails getEventDetails(String eventName) {
         if (eventName == null) {
             log.debug("No event name found in request");
             throw new InvalidEventException("No event name found in request");
@@ -74,52 +72,57 @@ public class EventService {
      */
     public EventDetails getValidatedEventDetails(HttpServletRequest request) {
         // First get the basic event details (this may also throw InvalidEventException)
-        EventDetails eventDetails = getEventDetails(request);
-        
+        String eventName = EventUtils.getEventName(request);
+        return getValidatedEventDetails(eventName);
+    }
+
+    public EventDetails getValidatedEventDetails(String eventName) {
+        EventDetails eventDetails = getEventDetails(eventName);
+
         Instant now = Instant.now();
 
         if (eventDetails.getStartDate() == null || eventDetails.getEndDate() == null) {
             throw new InvalidEventException(
-                "Event start or end date is not set", EventUtils.EventStatus.INVALID, eventDetails
+                    "Event start or end date is not set", EventUtils.EventStatus.INVALID, eventDetails
             );
         }
-        
+
         // Check if event hasn't started yet
         if (eventDetails.getStartDate() != null && eventDetails.getStartDate().isAfter(now)) {
             throw new InvalidEventException(
-                "Event has not started yet", 
-                EventUtils.EventStatus.UPCOMING, 
-                eventDetails
+                    "Event has not started yet",
+                    EventUtils.EventStatus.UPCOMING,
+                    eventDetails
             );
         }
-        
+
         // Check if event has ended
         if (eventDetails.getEndDate() != null && eventDetails.getEndDate().isBefore(now)) {
             throw new InvalidEventException(
-                "Event has ended", 
-                EventUtils.EventStatus.ENDED, 
-                eventDetails
+                    "Event has ended",
+                    EventUtils.EventStatus.ENDED,
+                    eventDetails
             );
         }
-        
+
         // Check if all prizes have been claimed
-        if (eventDetails.getClaimedPrizes() != null && eventDetails.getMaxPrizes() != null 
-            && eventDetails.getClaimedPrizes() >= eventDetails.getMaxPrizes()) {
+        if (eventDetails.getClaimedPrizes() != null && eventDetails.getMaxPrizes() != null
+                && eventDetails.getClaimedPrizes() >= eventDetails.getMaxPrizes()) {
             throw new InvalidEventException(
-                "All prizes have been claimed", 
-                EventUtils.EventStatus.EXHAUSTED, 
-                eventDetails
+                    "All prizes have been claimed",
+                    EventUtils.EventStatus.EXHAUSTED,
+                    eventDetails
             );
         }
-        
+
         return eventDetails;
+
     }
 
-    public synchronized EventDetails claimPrize(HttpServletRequest request) {
-        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-        EventDetails eventDetails = getValidatedEventDetails(request);
-
-        String eventName = EventUtils.getEventName(request);
+    public synchronized EventDetails claimPrize(String eventName) {
+        // Get event details again in case anything has changed -
+        // may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = getValidatedEventDetails(eventName);
 
         if (eventDetails.getClaimedPrizes() == null) {
             eventDetails.setClaimedPrizes(0);
