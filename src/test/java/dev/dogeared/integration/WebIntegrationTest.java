@@ -87,13 +87,13 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> submitResponse = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> submitResponse = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
-        // Response format should be correct (success depends on shuffle)
-        assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
-        assertNotNull(submitResponse.getBody().get("success"));
-        assertNotNull(submitResponse.getBody().get("messages"));
+        // Response format should be correct (status depends on shuffle)
+        assertNotNull(submitResponse.getBody());
+        // Response can be OK or BAD_REQUEST depending on whether the order is correct
+        assertTrue(submitResponse.getStatusCode() == HttpStatus.OK || submitResponse.getStatusCode() == HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -118,12 +118,12 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Incorrect order"));
     }
 
     @Test
@@ -142,12 +142,12 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Invalid or expired token"), response.getBody().get("messages"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Invalid or expired token"));
     }
 
     @Test
@@ -171,12 +171,12 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Incorrect order"));
     }
 
     @Test
@@ -201,11 +201,12 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody().get("success"));
+        // Status depends on whether the order is correct
+        assertNotNull(response.getBody());
+        assertTrue(response.getStatusCode() == HttpStatus.OK || response.getStatusCode() == HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -241,14 +242,13 @@ class WebIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
         HttpEntity<IndexSubmissionRequest> requestEntity = new HttpEntity<>(submissionRequest, headers);
 
-        ResponseEntity<Map> response = restTemplate.postForEntity(
-                getBaseUrl() + "/challenge", requestEntity, Map.class);
+        ResponseEntity<String> response = restTemplate.postForEntity(
+                getBaseUrl() + "/challenge", requestEntity, String.class);
 
         // This should always succeed because we submit exactly what's stored as the correct answer
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue((Boolean) response.getBody().get("success"));
-        assertNotNull(response.getBody().get("messages"));
-        assertNotNull(response.getBody().get("completionToken"));
-        assertNotNull(response.getBody().get("completionId"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("completionToken"));
+        assertTrue(response.getBody().contains("completionId"));
     }
 }

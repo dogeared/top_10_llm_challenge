@@ -23,7 +23,6 @@ import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.time.StopWatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,13 +34,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 import java.io.InputStream;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -59,7 +54,9 @@ public class Top10Controller {
     private final EventService eventService;
     private final ObjectMapper objectMapper;
 
-    private static String instructions = "";
+    private static String instructionsTemplate = "";
+    private static String completeTemplate = "";
+    private static String incompleteTemplate = "";
     private static String leaderboardHtmlTemplate = "";
     private static String leaderboardCssTemplate = "";
     private static String leaderboardEntryTemplate = "";
@@ -83,13 +80,16 @@ public class Top10Controller {
 
         try {
             // Load instructions template
-            InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
-            instructions = new String(inputStream.readAllBytes());
-            instructions = instructions
-                .replaceAll(
-                    "\\{\\{tokens.challenge.expiration\\}\\}",
-                    String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
-                );
+            InputStream inputStream = getClass().getClassLoader().getResourceAsStream("templates/instructions.tmplt.txt");
+            instructionsTemplate = new String(inputStream.readAllBytes());
+
+            // Load complete & incomplete template
+            InputStream completeStream = getClass().getClassLoader().getResourceAsStream("templates/complete.tmplt.txt");
+            completeTemplate = new String(completeStream.readAllBytes());
+
+            // Load complete & incomplete template
+            InputStream incompleteStream = getClass().getClassLoader().getResourceAsStream("templates/incomplete.tmplt.txt");
+            incompleteTemplate = new String(incompleteStream.readAllBytes());
 
             // Load leaderboard templates
             InputStream htmlTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard.html");
@@ -100,7 +100,6 @@ public class Top10Controller {
 
             InputStream entryTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard-entry.html");
             leaderboardEntryTemplate = new String(entryTemplateStream.readAllBytes());
-
         } catch (Exception e) {
             log.error("Failed to load templates", e);
         }
@@ -140,35 +139,33 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/challenge")
-    public ResponseEntity<Map<String, Object>> submitOrder(
+    public ResponseEntity<String> submitOrder(
         HttpServletRequest request,
         @RequestBody IndexSubmissionRequest indexSubmissionRequest
     ) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
 
-        Map<String, Object> response = new HashMap<>();
-        
-        if (!tokenService.isTokenValid(indexSubmissionRequest.getToken())) {
-            response.put("success", false);
-            response.put("messages", List.of("Invalid or expired token"));
-            return ResponseEntity.badRequest().body(response);
-        }
-        
         // Get cached order for this token
         List<Integer> cachedOrder = challengeCache.getOrder(indexSubmissionRequest.getToken());
         log.debug("Retrieved order for token {}: {}", indexSubmissionRequest.getToken(), cachedOrder);
-        if (cachedOrder == null) {
-            response.put("success", false);
-            response.put("messages", List.of("Invalid or expired token"));
-            return ResponseEntity.badRequest().body(response);
+
+        if (
+            !tokenService.isTokenValid(indexSubmissionRequest.getToken()) ||
+            cachedOrder == null || cachedOrder.isEmpty()
+        ) {
+            return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(incompleteTemplate.replace(
+                    "{{incomplete-reasons}}", "Invalid or expired token")
+                );
         }
 
-        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
-
-        response.put("success", isCorrectOrder);
-
+        String responseTemplate = null;
+        HttpStatus responsStatus = HttpStatus.BAD_REQUEST;
         // If the order is correct, generate a completion token
+        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
         if (isCorrectOrder) {
             // Check if prizeClaimEndDate is set
             if (eventDetails.getPrizeClaimEndDate() == null) {
@@ -185,17 +182,25 @@ public class Top10Controller {
             // Store in Redis with completion ID as key and JWT as value
             tokenService.storeCompletionToken(completionId, completionToken);
 
-            response.put("completionToken", completionToken);
-            response.put("completionId", completionId);
-            response.put("messages", configProperties.getCompletion().getMessages());
+            responseTemplate = completeTemplate
+                .replace("{{completion-id}}", completionId)
+                .replace("{{completion-token}}", completionToken)
+                .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+            responsStatus = HttpStatus.OK;
         } else {
-            response.put("messages", List.of("Incorrect order.", "Please try again."));
+            responseTemplate = incompleteTemplate.replace(
+                "{{incomplete-reasons}}","Incorrect order. Please try again."
+            );
+            responsStatus = HttpStatus.BAD_REQUEST;
         }
-        
+
         // Clean up cache entry after use
         challengeCache.removeEntry(indexSubmissionRequest.getToken());
-        
-        return ResponseEntity.ok(response);
+
+        return ResponseEntity
+            .status(responsStatus)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(responseTemplate);
     }
 
     @PostMapping("/api/complete")
@@ -354,10 +359,14 @@ public class Top10Controller {
             "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
             " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
 
-        String finishedInstructions = instructions
+        String finishedInstructions = instructionsTemplate
             .replaceAll(
                 "\\{\\{event.base-url\\}\\}",
                 WebClientUtils.getBaseUrl(request, false)
+            )
+            .replaceAll(
+                "\\{\\{tokens.challenge.expiration\\}\\}",
+                String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
             )
             .replace("{{event.start-date}}", formattedStartDate)
             .replace("{{event.end-date}}", formattedEndDate)

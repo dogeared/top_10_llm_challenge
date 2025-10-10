@@ -96,10 +96,10 @@ class Top10ControllerCompleteTest {
         objectMapper.findAndRegisterModules();
 
         // Setup mock configuration for constructor
-        when(configProperties.getApplication()).thenReturn(applicationConfig);
-        when(applicationConfig.getTokens()).thenReturn(tokens);
-        when(tokens.getChallenge()).thenReturn(challenge);
-        when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
+        lenient().when(configProperties.getApplication()).thenReturn(applicationConfig);
+        lenient().when(applicationConfig.getTokens()).thenReturn(tokens);
+        lenient().when(tokens.getChallenge()).thenReturn(challenge);
+        lenient().when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
 
         // Setup key store prefixes (only when needed by specific tests)
         lenient().when(applicationConfig.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
