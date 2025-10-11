@@ -129,9 +129,6 @@ public class EventUtil implements CommandLineRunner {
 
         EventDetails eventDetails = new EventDetails();
 
-        System.out.print("Enter prize value: ");
-        eventDetails.setPrizeValue(Integer.parseInt(reader.readLine()));
-
         System.out.print("Enter max prizes: ");
         eventDetails.setMaxPrizes(Integer.parseInt(reader.readLine()));
 
@@ -214,13 +211,9 @@ public class EventUtil implements CommandLineRunner {
 
         System.out.println("\nCurrent values shown in [brackets]. Press Enter to keep current value.");
 
-        System.out.print("Prize value [" + eventDetails.getPrizeValue() + "]: ");
-        String input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setPrizeValue(Integer.parseInt(input));
-        }
-
         System.out.print("Max prizes [" + eventDetails.getMaxPrizes() + "]: ");
+        String input = reader.readLine();
+
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setMaxPrizes(Integer.parseInt(input));
@@ -318,7 +311,6 @@ public class EventUtil implements CommandLineRunner {
 
     private void displayEventDetails(EventDetails eventDetails) {
         System.out.println("\n--- Event Details ---");
-        System.out.println("Prize Value: " + eventDetails.getPrizeValue());
         System.out.println("Max Prizes: " + eventDetails.getMaxPrizes());
         System.out.println("Claimed Prizes: " + eventDetails.getClaimedPrizes());
         System.out.println("Start Date: " + eventDetails.getStartDate());
