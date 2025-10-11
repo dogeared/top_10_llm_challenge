@@ -23,8 +23,6 @@ import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.commons.lang3.StringEscapeUtils;
-import org.apache.commons.lang3.time.StopWatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -35,13 +33,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.HtmlUtils;
 
 import java.io.InputStream;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +53,9 @@ public class Top10Controller {
     private final EventService eventService;
     private final ObjectMapper objectMapper;
 
-    private static String instructions = "";
+    private static String instructionsTemplate = "";
+    private static String completeTemplate = "";
+    private static String incompleteTemplate = "";
     private static String leaderboardHtmlTemplate = "";
     private static String leaderboardCssTemplate = "";
     private static String leaderboardEntryTemplate = "";
@@ -81,13 +79,16 @@ public class Top10Controller {
 
         try {
             // Load instructions template
-            InputStream inputStream = getClass().getClassLoader().getResourceAsStream("instructions.tmplt.txt");
-            instructions = new String(inputStream.readAllBytes());
-            instructions = instructions
-                .replaceAll(
-                    "\\{\\{tokens.challenge.expiration\\}\\}",
-                    String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
-                );
+            InputStream inputStream = getClass().getClassLoader().getResourceAsStream("templates/instructions.tmplt.txt");
+            instructionsTemplate = new String(inputStream.readAllBytes());
+
+            // Load complete & incomplete template
+            InputStream completeStream = getClass().getClassLoader().getResourceAsStream("templates/complete.tmplt.txt");
+            completeTemplate = new String(completeStream.readAllBytes());
+
+            // Load complete & incomplete template
+            InputStream incompleteStream = getClass().getClassLoader().getResourceAsStream("templates/incomplete.tmplt.txt");
+            incompleteTemplate = new String(incompleteStream.readAllBytes());
 
             // Load leaderboard templates
             InputStream htmlTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard.html");
@@ -98,7 +99,6 @@ public class Top10Controller {
 
             InputStream entryTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard-entry.html");
             leaderboardEntryTemplate = new String(entryTemplateStream.readAllBytes());
-
         } catch (Exception e) {
             log.error("Failed to load templates", e);
         }
@@ -138,53 +138,68 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/challenge")
-    public ResponseEntity<Map<String, Object>> submitOrder(
+    public ResponseEntity<String> submitOrder(
         HttpServletRequest request,
         @RequestBody IndexSubmissionRequest indexSubmissionRequest
     ) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
 
-        Map<String, Object> response = new HashMap<>();
-        
-        if (!tokenService.isTokenValid(indexSubmissionRequest.getToken())) {
-            response.put("success", false);
-            response.put("messages", List.of("Invalid or expired token"));
-            return ResponseEntity.badRequest().body(response);
-        }
-        
         // Get cached order for this token
         List<Integer> cachedOrder = challengeCache.getOrder(indexSubmissionRequest.getToken());
         log.debug("Retrieved order for token {}: {}", indexSubmissionRequest.getToken(), cachedOrder);
-        if (cachedOrder == null) {
-            response.put("success", false);
-            response.put("messages", List.of("Invalid or expired token"));
-            return ResponseEntity.badRequest().body(response);
+
+        if (
+            !tokenService.isTokenValid(indexSubmissionRequest.getToken()) ||
+            cachedOrder == null || cachedOrder.isEmpty()
+        ) {
+            return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(incompleteTemplate.replace(
+                    "{{incomplete-reasons}}", "Invalid or expired token")
+                );
         }
 
-        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
-        
-        response.put("success", isCorrectOrder);
-        
+        String responseTemplate = null;
+        HttpStatus responsStatus = HttpStatus.BAD_REQUEST;
         // If the order is correct, generate a completion token
+        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
         if (isCorrectOrder) {
+            // Check if prizeClaimEndDate is set
+            if (eventDetails.getPrizeClaimEndDate() == null) {
+                log.error("Prize claim end date is not configured for event");
+                throw new IllegalStateException("Prize claim end date is not configured for this event");
+            }
+
             String completionId = tokenService.generateUniqueCompletionId();
-            String completionToken = tokenService.generateCompletionToken(completionId);
-            
+            String completionToken = tokenService.generateCompletionToken(
+                completionId,
+                Date.from(eventDetails.getPrizeClaimEndDate())
+            );
+
             // Store in Redis with completion ID as key and JWT as value
             tokenService.storeCompletionToken(completionId, completionToken);
-            
-            response.put("completionToken", completionToken);
-            response.put("completionId", completionId);
-            response.put("messages", configProperties.getCompletion().getMessages());
+
+            responseTemplate = completeTemplate
+                .replace("{{completion-id}}", completionId)
+                .replace("{{completion-token}}", completionToken)
+                .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+            responsStatus = HttpStatus.OK;
         } else {
-            response.put("messages", List.of("Incorrect order.", "Please try again."));
+            responseTemplate = incompleteTemplate.replace(
+                "{{incomplete-reasons}}","Incorrect order. Please try again."
+            );
+            responsStatus = HttpStatus.BAD_REQUEST;
         }
-        
+
         // Clean up cache entry after use
         challengeCache.removeEntry(indexSubmissionRequest.getToken());
-        
-        return ResponseEntity.ok(response);
+
+        return ResponseEntity
+            .status(responsStatus)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(responseTemplate);
     }
 
     @PostMapping("/api/complete")
@@ -192,106 +207,57 @@ public class Top10Controller {
         HttpServletRequest request,
         @RequestBody CompleteSubmissionRequest completeSubmissionRequest
     ) {
-        StopWatch totalWatch = StopWatch.createStarted();
-        StopWatch stepWatch = new StopWatch();
-
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-        stepWatch.start();
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
-        stepWatch.stop();
-        log.debug("Step 0 (Get event details) completed in {} ms", stepWatch.getTime());
 
         Map<String, Object> response = new HashMap<>();
         response.put("success", false);
 
         try {
             // Step 1: Validate the request URL
-            stepWatch.reset();
-            stepWatch.start();
             String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
-            stepWatch.stop();
-            log.debug("Step 1 (Validate and extract URL) completed in {} ms", stepWatch.getTime());
 
             // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
-            stepWatch.reset();
-            stepWatch.start();
             SCMValidationContext context = validateSCMProvider(verifyUrl);
-            stepWatch.stop();
-            log.debug("Step 2 (Validate SCM provider) completed in {} ms", stepWatch.getTime());
 
             // Step 3: Extract the username from the URL
-            stepWatch.reset();
-            stepWatch.start();
             String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
-            stepWatch.stop();
-            log.debug("Step 3 (Extract username from URL) completed in {} ms", stepWatch.getTime());
 
             // Step 4: Check if the user has already won a prize (prevent duplicates)
-            stepWatch.reset();
-            stepWatch.start();
             String completionKey = EventUtils.getCompletionKey(
                 request,
                 configProperties.getApplication().getKeyStorePrefixes().getComplete(),
                 context.scm().name(), scmUsername
             );
             validateUserHasNotWonPrize(completionKey);
-            stepWatch.stop();
-            log.debug("Step 4 (Validate user has not won prize) completed in {} ms", stepWatch.getTime());
 
             // Step 5: Validate that the SCM account meets minimum age requirements
-            stepWatch.reset();
-            stepWatch.start();
             validateAccountAge(context.scmUserValidationService(), scmUsername);
-            stepWatch.stop();
-            log.debug("Step 5 (Validate account age) completed in {} ms", stepWatch.getTime());
 
             // Step 6: Fetch and validate the content from the provided URL
-            stepWatch.reset();
-            stepWatch.start();
             String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
-            stepWatch.stop();
-            log.debug("Step 6 (Fetch and validate content) completed in {} ms", stepWatch.getTime());
 
             // Step 7: Parse the content as JSON and extract both completion token and completion ID
-            stepWatch.reset();
-            stepWatch.start();
             CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
-            stepWatch.stop();
-            log.debug("Step 7 (Parse and extract completion token) completed in {} ms", stepWatch.getTime());
 
-            // Step 8: Validate the completion token (JWT signature and expiration)
-            stepWatch.reset();
-            stepWatch.start();
+            // Step 8: Validate currency is configured in EventDetails
+            validateCurrency(completionRecord, eventDetails);
+
+            // Step 9: Validate the completion token (JWT signature and expiration)
             validateCompletionToken(completionRecord.completionToken());
-            stepWatch.stop();
-            log.debug("Step 8 (Validate completion token) completed in {} ms", stepWatch.getTime());
 
-            // Step 9: Verify the completion token matches Redis and validate JWT
-            stepWatch.reset();
-            stepWatch.start();
+            // Step 10: Verify the completion token matches Redis and validate JWT
             verifyTokenInRedis(completionRecord);
-            stepWatch.stop();
-            log.debug("Step 9 (Verify token in Redis) completed in {} ms", stepWatch.getTime());
 
-            // Step 10: Obtain prize from eGifter
-            stepWatch.reset();
-            stepWatch.start();
-            EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails);
-            stepWatch.stop();
-            log.debug("Step 10 (Order eGift card) completed in {} ms", stepWatch.getTime());
+            // Step 11: Obtain prize from eGifter
+            EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails, completionRecord);
 
-            // Step 11: Complete the verification process by storing the prize record
-            stepWatch.reset();
-            stepWatch.start();
+            // Step 12: Complete the verification process by storing the prize record
             completeVerification(
                 completionKey, verifyUrl, completionRecord.completionId(), egifterResponse
             );
-            stepWatch.stop();
-            log.debug("Step 11 (Complete verification) completed in {} ms", stepWatch.getTime());
 
-            // Step 12: Return success response with prize details
-            stepWatch.reset();
-            stepWatch.start();
+            // Step 13: Return success response with prize details
             // TODO: null check?
             EGifterOrdersResponse.ClaimData claimData =
                 egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
@@ -304,21 +270,14 @@ public class Top10Controller {
                 "Claim Link: " + claimData.getClaimLink(),
                 "Claim Challenge Answer: " + claimData.getClaimLinkChallengeAnswer()
             ));
-            stepWatch.stop();
-            log.debug("Step 12 (Build response) completed in {} ms", stepWatch.getTime());
-
-            totalWatch.stop();
-            log.debug("Complete method total execution time: {} ms", totalWatch.getTime());
 
             return ResponseEntity.ok(response);
         } catch (VerificationException e) {
-            totalWatch.stop();
-            log.debug("Complete method failed with VerificationException after {} ms: {}", totalWatch.getTime(), e.getMessage());
+            log.debug("Complete method failed with VerificationException: {}", e.getMessage());
             response.put("messages", List.of(e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         } catch (Exception e) {
-            totalWatch.stop();
-            log.error("Error processing URL verification after {} ms", totalWatch.getTime(), e);
+            log.error("Error processing URL verification", e);
             response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
@@ -337,33 +296,38 @@ public class Top10Controller {
         String formattedEndDate =
             DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
-        String prizeInfo = "\n\n" +
-            "Event Start: " + formattedStartDate + "\n" +
-            "Event End: " + formattedEndDate + "\n\n" +
+        String prizeInfo = "\n" +
             "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
             eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
             "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
             " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
 
-        String finishedInstructions = instructions.replaceAll(
-            "\\{\\{application.base-url\\}\\}",
-            WebClientUtils.getBaseUrl(request, false)
-        );
+        String finishedInstructions = instructionsTemplate
+            .replaceAll(
+                "\\{\\{event.base-url\\}\\}",
+                WebClientUtils.getBaseUrl(request, false)
+            )
+            .replaceAll(
+                "\\{\\{tokens.challenge.expiration\\}\\}",
+                String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
+            )
+            .replace("{{event.start-date}}", formattedStartDate)
+            .replace("{{event.end-date}}", formattedEndDate)
+            .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+            .replace("{{event.prize-info}}", prizeInfo);
 
         return ResponseEntity
             .status(HttpStatus.OK)
             .contentType(MediaType.TEXT_PLAIN)
-            .body(finishedInstructions + prizeInfo);
+            .body(finishedInstructions);
     }
 
     @GetMapping("/leaderboard")
     public ResponseEntity<String> getLeaderboard(HttpServletRequest request) {
         try {
             // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-            EventDetails eventDetails = eventService.getEventDetails(request);
-
-            // Get event name from request
             String eventName = EventUtils.getEventName(request);
+            EventDetails eventDetails = eventService.getEventDetails(eventName);
 
             // Build Redis key pattern: complete:<event name>:*
             String keyPattern = configProperties.getApplication().getKeyStorePrefixes().getComplete() +
@@ -460,6 +424,31 @@ public class Top10Controller {
         }
     }
 
+    private String getSupportedRegions(EventDetails eventDetails) {
+        if (eventDetails == null || eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            return "N/A";
+        }
+
+        StringBuilder regions = new StringBuilder();
+
+        eventDetails.getCurrencies().entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                regions.append(entry.getKey()).append(": ");
+
+                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
+                    List<String> sortedRegions = entry.getValue().getRegions().stream()
+                        .sorted()
+                        .toList();
+                    regions.append(String.join(", ", sortedRegions));
+                }
+
+                regions.append("\n");
+            });
+
+        return regions.toString();
+    }
+
     /**
      * Global exception handler for InvalidEventException
      * Returns 400 Bad Request with event status and details if available
@@ -475,7 +464,6 @@ public class Top10Controller {
         if (e.getEventDetails() != null) {
             EventDetails details = e.getEventDetails();
             Map<String, Object> eventDetailsMap = new HashMap<>();
-            eventDetailsMap.put("prizeValue", details.getPrizeValue());
             eventDetailsMap.put("maxPrizes", details.getMaxPrizes());
             eventDetailsMap.put("claimedPrizes", details.getClaimedPrizes());
             eventDetailsMap.put("timezone", details.getTimezone());
@@ -576,9 +564,9 @@ public class Top10Controller {
     }
 
     /**
-     * Step 7: Parses the content as JSON and extracts both completion token and completion ID
+     * Step 7: Parses the content as JSON and extracts completion token, completion ID, and currency
      * @param content The content to parse
-     * @return CompletionRecord containing both completionId and completionToken
+     * @return CompletionRecord containing completionId, completionToken, and currency
      * @throws VerificationException if JSON parsing fails or required fields are missing/invalid
      */
     private CompletionRecord parseAndExtractCompletionToken(String content) throws VerificationException {
@@ -606,8 +594,19 @@ public class Top10Controller {
             if (completionId == null || completionId.trim().isEmpty()) {
                 throw new VerificationException("completionId is empty");
             }
-            
-            return new CompletionRecord(completionId, completionToken);
+
+            // Extract currency from JSON
+            JsonNode currencyNode = contentNode.get("currency");
+            if (currencyNode == null || currencyNode.isNull()) {
+                throw new VerificationException("currency not found in content");
+            }
+
+            String currency = currencyNode.asText();
+            if (currency == null || currency.trim().isEmpty()) {
+                throw new VerificationException("currency is empty");
+            }
+
+            return new CompletionRecord(completionId, completionToken, currency);
         } catch (VerificationException e) {
             throw e; // Re-throw verification exceptions as-is
         } catch (Exception e) {
@@ -616,7 +615,24 @@ public class Top10Controller {
     }
 
     /**
-     * Step 8: Validates the completion token (JWT signature and expiration)
+     * Step 8: Validates that the currency is configured in EventDetails
+     * @param completionRecord The completion record containing the currency
+     * @param eventDetails The event details containing configured currencies
+     * @throws VerificationException if currency is not configured
+     */
+    private void validateCurrency(CompletionRecord completionRecord, EventDetails eventDetails) throws VerificationException {
+        if (eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            throw new VerificationException("No currencies configured for this event");
+        }
+
+        if (!eventDetails.getCurrencies().containsKey(completionRecord.currency())) {
+            throw new VerificationException("Invalid currency: " + completionRecord.currency() +
+                ". Supported currencies: " + String.join(", ", eventDetails.getCurrencies().keySet()));
+        }
+    }
+
+    /**
+     * Step 9: Validates the completion token (JWT signature and expiration)
      * @param completionToken The completion token to validate
      * @throws VerificationException if token is invalid or expired
      */
@@ -627,7 +643,7 @@ public class Top10Controller {
     }
 
     /**
-     * Step 9: Verifies the completion token matches Redis using completionId from content
+     * Step 10: Verifies the completion token matches Redis using completionId from content
      * @param completionRecord The completion record containing completionId and completionToken
      * @throws VerificationException if validation fails
      */
@@ -645,17 +661,20 @@ public class Top10Controller {
     }
 
     /**
-     * Step 10: Orders an eGift card from eGifter and claims the prize
+     * Step 11: Orders an eGift card from eGifter and claims the prize
      * IMPORTANT: Prize is only claimed AFTER successful order to prevent prize count corruption
+     * @param request The HTTP request
+     * @param eventDetails The event details containing currency configuration
+     * @param completionRecord The completion record containing the currency to use
      * @return The eGifter order response
      * @throws VerificationException if ordering fails
      */
     private EGifterOrdersResponse orderEGiftCard(
-        HttpServletRequest request, EventDetails eventDetails
+        HttpServletRequest request, EventDetails eventDetails, CompletionRecord completionRecord
     ) throws VerificationException {
         String poNumber = "PO-" + UUID.randomUUID().toString();
         EGifterOrdersRequest ordersRequest =
-            EGifterOrdersRequest.oneRewardsChoiceCard(eventDetails.getPrizeValue(), poNumber);
+            EGifterOrdersRequest.oneRewardsChoiceCard(eventDetails, completionRecord.currency(), poNumber);
 
         EGifterOrdersResponse response;
         try {
@@ -669,7 +688,8 @@ public class Top10Controller {
         // Only claim prize AFTER successful order
         // This ensures prize count is only incremented when order succeeds
         try {
-            eventService.claimPrize(request);
+            String eventName = EventUtils.getEventName(request);
+            eventService.claimPrize(eventName);
         } catch (Exception e) {
             log.error("Order succeeded but failed to update prize count. Order ID: {}, PO: {}",
                 response.getId(), poNumber, e);
@@ -682,13 +702,11 @@ public class Top10Controller {
     }
 
     /**
-     * Step 11: Completes the verification process by storing prize record and cleaning up
-     * @param scm The SCM provider
-     * @param scmUsername The username
+     * Step 12: Completes the verification process by storing prize record and cleaning up
+     * @param completionKey The completion key for storing the prize record
      * @param verifyUrl The verification URL
-     * @param completionToken The completion token
      * @param completionId The completion ID
-     * @param response The response map to populate
+     * @param eGifterOrdersResponse The eGifter order response
      */
     private void completeVerification(
         String completionKey, String verifyUrl,
@@ -708,9 +726,9 @@ public class Top10Controller {
     private record SCMValidationContext(SCMUserValidation.SupportedSCM scm, SCMUserValidation scmUserValidationService) {}
 
     /**
-     * Record containing both completionId and completionToken extracted from JSON content
+     * Record containing completionId, completionToken, and currency extracted from JSON content
      */
-    private record CompletionRecord(String completionId, String completionToken) {}
+    private record CompletionRecord(String completionId, String completionToken, String currency) {}
 
     /**
      * Custom exception for verification process failures

@@ -89,14 +89,13 @@ class Top10ControllerIntegrationTest {
         request.setToken(token);
         request.setOrderedList(correctOrder);
 
-        ResponseEntity<Map<String, Object>> response = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, request);
 
         // This should always succeed because we submit exactly what's stored as the correct answer
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue((Boolean) response.getBody().get("success"));
-        assertNotNull(response.getBody().get("messages"));
-        assertNotNull(response.getBody().get("completionToken"));
-        assertNotNull(response.getBody().get("completionId"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("completionToken"));
+        assertTrue(response.getBody().contains("completionId"));
     }
 
     @Test
@@ -114,11 +113,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Invalid or expired token"), response.getBody().get("messages"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Invalid or expired token"));
     }
 
     @Test
@@ -139,11 +138,11 @@ class Top10ControllerIntegrationTest {
         request.setToken(token);
         request.setOrderedList(wrongSizeList);
 
-        ResponseEntity<Map<String, Object>> response = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, request);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Incorrect order"));
     }
 
     @Test
@@ -164,11 +163,11 @@ class Top10ControllerIntegrationTest {
         request.setToken(token);
         request.setOrderedList(wrongOrder);
 
-        ResponseEntity<Map<String, Object>> response = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, request);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Incorrect order"));
     }
 
     @Test
@@ -183,11 +182,11 @@ class Top10ControllerIntegrationTest {
         request.setToken(token);
         request.setOrderedList(null);
 
-        ResponseEntity<Map<String, Object>> response = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, request);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("Incorrect order.", "Please try again."), response.getBody().get("messages"));
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Incorrect order"));
     }
 
     @Test
@@ -211,12 +210,12 @@ class Top10ControllerIntegrationTest {
         }
         request.setOrderedList(identityOrder); // May or may not be correct due to shuffle
 
-        ResponseEntity<Map<String, Object>> submitResponse = controller.submitOrder(mockRequest, request);
+        ResponseEntity<String> submitResponse = controller.submitOrder(mockRequest, request);
 
-        // Step 4: Verify response format (success depends on shuffle)
-        assertEquals(HttpStatus.OK, submitResponse.getStatusCode());
-        assertNotNull(submitResponse.getBody().get("success"));
-        assertNotNull(submitResponse.getBody().get("messages"));
+        // Step 4: Verify response format (status depends on shuffle)
+        assertNotNull(submitResponse.getBody());
+        // Response can be OK or BAD_REQUEST depending on whether the order is correct
+        assertTrue(submitResponse.getStatusCode() == HttpStatus.OK || submitResponse.getStatusCode() == HttpStatus.BAD_REQUEST);
     }
 
     // Tests for completeOrder method

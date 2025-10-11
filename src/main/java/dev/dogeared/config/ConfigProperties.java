@@ -10,7 +10,6 @@ import java.util.List;
 @ConfigurationProperties
 public class ConfigProperties {
     private OwaspLlm owasp = new OwaspLlm();
-    private Completion completion = new Completion();
     private RateLimiting rateLimiting = new RateLimiting();
     private Application application = new Application();
     private EGifter eGifter = new EGifter();
@@ -23,14 +22,6 @@ public class ConfigProperties {
 
     public void setOwasp(OwaspLlm owasp) {
         this.owasp = owasp;
-    }
-
-    public Completion getCompletion() {
-        return completion;
-    }
-
-    public void setCompletion(Completion completion) {
-        this.completion = completion;
     }
 
     public RateLimiting getRateLimiting() {
@@ -94,18 +85,6 @@ public class ConfigProperties {
             public void setItems(List<Top10Item> items) {
                 this.items = items;
             }
-        }
-    }
-
-    public static class Completion {
-        private List<String> messages;
-
-        public List<String> getMessages() {
-            return messages;
-        }
-
-        public void setMessages(List<String> messages) {
-            this.messages = messages;
         }
     }
 

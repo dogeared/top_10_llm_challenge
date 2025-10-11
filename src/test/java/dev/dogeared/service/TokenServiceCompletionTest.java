@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import java.util.Date;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -66,14 +67,10 @@ class TokenServiceCompletionTest {
     @Test
     void shouldGenerateCompletionToken() {
         String completionId = "test-completion-id-123";
-        
-        when(configProperties.getApplication()).thenReturn(application);
-        when(application.getTokens()).thenReturn(tokens);
-        when(tokens.getCompletion()).thenReturn(completion);
-        when(completion.getExpiration()).thenReturn(31536000000L);
-        
-        String completionToken = tokenService.generateCompletionToken(completionId);
-        
+        Date expirationDate = new Date(System.currentTimeMillis() + 31536000000L);
+
+        String completionToken = tokenService.generateCompletionToken(completionId, expirationDate);
+
         assertNotNull(completionToken);
         assertTrue(completionToken.length() > 50); // JWT should be reasonably long
         assertTrue(completionToken.contains(".")); // JWT should have parts separated by dots
@@ -82,15 +79,11 @@ class TokenServiceCompletionTest {
     @Test
     void shouldExtractCompletionIdFromToken() {
         String completionId = "test-completion-id-456";
-        
-        when(configProperties.getApplication()).thenReturn(application);
-        when(application.getTokens()).thenReturn(tokens);
-        when(tokens.getCompletion()).thenReturn(completion);
-        when(completion.getExpiration()).thenReturn(31536000000L);
-        
-        String completionToken = tokenService.generateCompletionToken(completionId);
+        Date expirationDate = new Date(System.currentTimeMillis() + 31536000000L);
+
+        String completionToken = tokenService.generateCompletionToken(completionId, expirationDate);
         String extractedId = tokenService.getCompletionIdFromToken(completionToken);
-        
+
         assertEquals(completionId, extractedId);
     }
 
@@ -113,33 +106,34 @@ class TokenServiceCompletionTest {
     @Test
     void shouldValidateCompletionToken() {
         String completionId = "test-completion-id-789";
-        
-        when(configProperties.getApplication()).thenReturn(application);
-        when(application.getTokens()).thenReturn(tokens);
-        when(tokens.getCompletion()).thenReturn(completion);
-        when(completion.getExpiration()).thenReturn(31536000000L);
-        
-        String completionToken = tokenService.generateCompletionToken(completionId);
-        
+        Date expirationDate = new Date(System.currentTimeMillis() + 31536000000L);
+
+        String completionToken = tokenService.generateCompletionToken(completionId, expirationDate);
+
         assertTrue(tokenService.isTokenValid(completionToken));
     }
 
     @Test
     void shouldHandleCompletionTokenWithLongExpiration() throws InterruptedException {
         String completionId = "test-long-expiration";
-        
-        when(configProperties.getApplication()).thenReturn(application);
-        when(application.getTokens()).thenReturn(tokens);
-        when(tokens.getCompletion()).thenReturn(completion);
-        when(completion.getExpiration()).thenReturn(31536000000L);
-        
-        String completionToken = tokenService.generateCompletionToken(completionId);
-        
+        Date expirationDate = new Date(System.currentTimeMillis() + 31536000000L);
+
+        String completionToken = tokenService.generateCompletionToken(completionId, expirationDate);
+
         // Wait a short time to ensure the token doesn't expire immediately
         Thread.sleep(100);
-        
+
         assertTrue(tokenService.isTokenValid(completionToken));
         assertEquals(completionId, tokenService.getCompletionIdFromToken(completionToken));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenExpirationDateIsNull() {
+        String completionId = "test-completion-id";
+
+        assertThrows(IllegalArgumentException.class, () -> {
+            tokenService.generateCompletionToken(completionId, null);
+        });
     }
 
     // Tests for methods moved from CompletionTokenService

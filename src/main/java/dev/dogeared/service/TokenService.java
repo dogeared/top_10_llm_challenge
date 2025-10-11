@@ -56,14 +56,17 @@ public class TokenService {
                 .compact();
     }
 
-    public String generateCompletionToken(String completionId) {
+    public String generateCompletionToken(String completionId, Date expirationDate) {
+        if (expirationDate == null) {
+            throw new IllegalArgumentException("Expiration date cannot be null");
+        }
+
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + configProperties.getApplication().getTokens().getCompletion().getExpiration());
-        
+
         return Jwts.builder()
                 .claim("completionId", completionId)
                 .issuedAt(now)
-                .expiration(expiration)
+                .expiration(expirationDate)
                 .signWith(secretKey)
                 .compact();
     }

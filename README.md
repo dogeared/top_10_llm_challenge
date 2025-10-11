@@ -302,14 +302,43 @@ Create or update events by storing event details in Redis:
 **Value (JSON):**
 ```json
 {
-  "eventName": "my-event",
+  "maxPrizes": 100,
+  "claimedPrizes": 0,
   "startDate": "2025-01-01T00:00:00Z",
   "endDate": "2025-12-31T23:59:59Z",
-  "maxPrizes": 100,
-  "prizeValue": 10.00,
-  "timezone": "America/New_York"
+  "prizeClaimStartDate": "2025-01-01T00:00:00Z",
+  "prizeClaimEndDate": "2025-12-31T23:59:59Z",
+  "timezone": "America/New_York",
+  "currencies": {
+    "USD": {
+      "eGifterProductId": "product-id-123",
+      "prizeValue": 15,
+      "culture": "en-US",
+      "regions": ["United States of America"]
+    },
+    "EUR": {
+      "eGifterProductId": "product-id-456",
+      "prizeValue": 15,
+      "culture": "en-GB",
+      "regions": ["Austria", "Belgium", "France", "Germany", "Ireland", "Italy", "Netherlands", "Portugal", "Spain"]
+    }
+  }
 }
 ```
+
+**Field Descriptions:**
+- `maxPrizes`: Maximum number of prizes available for this event
+- `claimedPrizes`: Current number of prizes that have been claimed (auto-incremented)
+- `startDate`: Event start date/time (ISO 8601 format)
+- `endDate`: Event end date/time (ISO 8601 format)
+- `prizeClaimStartDate`: Date/time when prize claims can begin
+- `prizeClaimEndDate`: Date/time when prize claims end
+- `timezone`: Timezone for displaying event dates
+- `currencies`: Map of supported currencies with their details
+  - `eGifterProductId`: Product identifier for eGifter API
+  - `prizeValue`: Prize amount in the currency's denomination
+  - `culture`: Culture code for eGifter API (e.g., "en-US", "en-GB")
+  - `regions`: List of countries where this event is supported
 
 ### API Endpoints
 

@@ -76,7 +76,8 @@ class Top10ControllerCompleteTest {
     // needs to be a valid UUID
     private static final String VALID_COMPLETION_ID = "420ac093-ee7a-479b-8f67-6643322e5a8e";
     private static final String TEST_USERNAME = "testuser";
-    private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}";
+    private static final String VALID_CURRENCY = "USD";
+    private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\", \"currency\": \"" + VALID_CURRENCY + "\"}";
 
     @Mock
     private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
@@ -96,10 +97,10 @@ class Top10ControllerCompleteTest {
         objectMapper.findAndRegisterModules();
 
         // Setup mock configuration for constructor
-        when(configProperties.getApplication()).thenReturn(applicationConfig);
-        when(applicationConfig.getTokens()).thenReturn(tokens);
-        when(tokens.getChallenge()).thenReturn(challenge);
-        when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
+        lenient().when(configProperties.getApplication()).thenReturn(applicationConfig);
+        lenient().when(applicationConfig.getTokens()).thenReturn(tokens);
+        lenient().when(tokens.getChallenge()).thenReturn(challenge);
+        lenient().when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
 
         // Setup key store prefixes (only when needed by specific tests)
         lenient().when(applicationConfig.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
@@ -112,10 +113,21 @@ class Top10ControllerCompleteTest {
         // Create controller after mocks are set up (adding mock EventService)
         EventService mockEventService = mock(EventService.class);
         // Setup EventDetails mock to return a valid EventDetails with prizeValue
-        EventDetails mockEventDetails = new EventDetails(15, 100, 50,
+        EventDetails mockEventDetails = new EventDetails(100, 50,
             java.time.Instant.now().minusSeconds(3600),
             java.time.Instant.now().plusSeconds(3600),
             "UTC");
+
+        // Add currencies to EventDetails
+        Map<String, EventDetails.CurrencyDetails> currencies = new java.util.HashMap<>();
+        EventDetails.CurrencyDetails usdCurrency = new EventDetails.CurrencyDetails();
+        usdCurrency.setPrizeValue(15);
+        usdCurrency.seteGifterProductId("test-product-id");
+        usdCurrency.setCulture("en-US");
+        usdCurrency.setRegions(List.of("US", "CA"));
+        currencies.put("USD", usdCurrency);
+        mockEventDetails.setCurrencies(currencies);
+
         lenient().when(mockEventService.getValidatedEventDetails(any(HttpServletRequest.class)))
             .thenReturn(mockEventDetails);
         controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService, objectMapper);
@@ -541,7 +553,7 @@ class Top10ControllerCompleteTest {
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
-            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\", \"completionId\": \"" + VALID_COMPLETION_ID + "\"}");
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\", \"completionId\": \"" + VALID_COMPLETION_ID + "\", \"currency\": \"" + VALID_CURRENCY + "\"}");
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -583,7 +595,7 @@ class Top10ControllerCompleteTest {
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
-            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": null}");
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": null, \"currency\": \"" + VALID_CURRENCY + "\"}");
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -604,7 +616,7 @@ class Top10ControllerCompleteTest {
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
-            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"\"}");
+            when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"\", \"currency\": \"" + VALID_CURRENCY + "\"}");
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
