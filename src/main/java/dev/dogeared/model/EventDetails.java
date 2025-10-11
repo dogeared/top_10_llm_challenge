@@ -7,10 +7,6 @@ import java.util.List;
 import java.util.Map;
 
 public class EventDetails {
-
-    @JsonProperty("prizeValue")
-    private Integer prizeValue;
-
     @JsonProperty("maxPrizes")
     private Integer maxPrizes;
     
@@ -36,23 +32,14 @@ public class EventDetails {
     public EventDetails() {}
     
     public EventDetails(
-        Integer prizeValue, Integer maxPrizes, Integer claimedPrizes,
+        Integer maxPrizes, Integer claimedPrizes,
         Instant startDate, Instant endDate, String timezone
     ) {
-        this.prizeValue = prizeValue;
         this.maxPrizes = maxPrizes;
         this.claimedPrizes = claimedPrizes;
         this.startDate = startDate;
         this.endDate = endDate;
         this.timezone = timezone;
-    }
-
-    public Integer getPrizeValue() {
-        return prizeValue;
-    }
-
-    public Integer setPrizeValue(Integer prizeValue) {
-        return this.prizeValue = prizeValue;
     }
 
     public Integer getMaxPrizes() {

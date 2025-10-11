@@ -113,7 +113,7 @@ class Top10ControllerCompleteTest {
         // Create controller after mocks are set up (adding mock EventService)
         EventService mockEventService = mock(EventService.class);
         // Setup EventDetails mock to return a valid EventDetails with prizeValue
-        EventDetails mockEventDetails = new EventDetails(15, 100, 50,
+        EventDetails mockEventDetails = new EventDetails(100, 50,
             java.time.Instant.now().minusSeconds(3600),
             java.time.Instant.now().plusSeconds(3600),
             "UTC");

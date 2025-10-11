@@ -464,7 +464,6 @@ public class Top10Controller {
         if (e.getEventDetails() != null) {
             EventDetails details = e.getEventDetails();
             Map<String, Object> eventDetailsMap = new HashMap<>();
-            eventDetailsMap.put("prizeValue", details.getPrizeValue());
             eventDetailsMap.put("maxPrizes", details.getMaxPrizes());
             eventDetailsMap.put("claimedPrizes", details.getClaimedPrizes());
             eventDetailsMap.put("timezone", details.getTimezone());

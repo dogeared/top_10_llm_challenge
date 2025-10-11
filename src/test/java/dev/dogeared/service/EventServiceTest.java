@@ -51,7 +51,7 @@ class EventServiceTest {
     void getEventDetails_shouldReturnEventDetailsWhenValid() {
         String eventName = "test:event";
         EventDetails eventDetails = new EventDetails(
-            15, 10, 5,
+            10, 5,
             Instant.parse("2024-01-01T00:00:00Z"),
             Instant.parse("2024-12-31T23:59:59Z"),
             "UTC"
@@ -108,7 +108,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600); // 1 hour ago
         Instant endDate = now.plusSeconds(3600);    // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -127,7 +127,7 @@ class EventServiceTest {
         String eventName = "invalid-event";
         Instant endDate = Instant.now().plusSeconds(3600);
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, null, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, null, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -146,7 +146,7 @@ class EventServiceTest {
         String eventName = "invalid-event";
         Instant startDate = Instant.now().minusSeconds(3600);
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, null, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, null, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -167,7 +167,7 @@ class EventServiceTest {
         Instant startDate = now.plusSeconds(3600);  // 1 hour from now
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -189,7 +189,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(7200);  // 2 hours ago
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -211,7 +211,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 10, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 10, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -233,7 +233,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 15, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 15, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -255,7 +255,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 9, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 9, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -276,7 +276,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, null, null, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(null, null, startDate, endDate, "UTC");
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
@@ -299,7 +299,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 3, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 3, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -322,7 +322,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 5, null, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(5, null, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -345,7 +345,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 0, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 0, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -366,7 +366,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails( 10, 5, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -393,7 +393,7 @@ class EventServiceTest {
         Instant startDate = now.plusSeconds(3600);  // 1 hour from now
         Instant endDate = now.plusSeconds(7200);    // 2 hours from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -414,7 +414,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(7200);  // 2 hours ago
         Instant endDate = now.minusSeconds(3600);    // 1 hour ago
 
-        EventDetails eventDetails = new EventDetails(15, 10, 5, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -435,7 +435,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 10, 10, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(10, 10, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -474,7 +474,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 100, 50, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(100, 50, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
@@ -494,7 +494,7 @@ class EventServiceTest {
         Instant startDate = now.minusSeconds(3600);  // 1 hour ago
         Instant endDate = now.plusSeconds(3600);     // 1 hour from now
 
-        EventDetails eventDetails = new EventDetails(15, 1000000, 999998, startDate, endDate, "UTC");
+        EventDetails eventDetails = new EventDetails(1000000, 999998, startDate, endDate, "UTC");
 
         when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 

@@ -23,7 +23,6 @@ public class TestEventConfiguration {
         try {
             // Create test event data
             EventDetails testEvent = new EventDetails(
-                15,  // prizeValue
                 100, // maxPrizes
                 0,   // claimedPrizes
                 Instant.parse("2024-01-01T00:00:00Z"), // startDate
