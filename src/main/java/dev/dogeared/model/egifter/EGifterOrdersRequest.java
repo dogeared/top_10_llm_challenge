@@ -30,6 +30,7 @@ public class EGifterOrdersRequest {
 
         String productId = currencyDetails.geteGifterProductId();
         Integer prizeValue = currencyDetails.getPrizeValue();
+        String culture = currencyDetails.getCulture();
 
         if (productId == null || productId.trim().isEmpty()) {
             throw new IllegalArgumentException("Product ID not configured for currency: " + currency);
@@ -46,6 +47,7 @@ public class EGifterOrdersRequest {
         eGifterOrdersRequest.setLineItems(List.of(lineItem));
         lineItem.setProductId(productId);
         lineItem.setValue(prizeValue);
+        lineItem.setCulture(culture);
         lineItem.setQuantity(1);
 
         return eGifterOrdersRequest;
@@ -85,6 +87,9 @@ public class EGifterOrdersRequest {
         @JsonProperty("quantity")
         private Integer quantity;
 
+        @JsonProperty("culture")
+        private  String culture = "en-US";
+
         public String getProductId() {
             return productId;
         }
@@ -107,6 +112,14 @@ public class EGifterOrdersRequest {
 
         public void setQuantity(Integer quantity) {
             this.quantity = quantity;
+        }
+
+        public String getCulture() {
+            return culture;
+        }
+
+        public void setCulture(String culture) {
+            this.culture = culture;
         }
     }
 }

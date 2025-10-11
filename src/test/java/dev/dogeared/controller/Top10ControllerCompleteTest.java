@@ -123,6 +123,7 @@ class Top10ControllerCompleteTest {
         EventDetails.CurrencyDetails usdCurrency = new EventDetails.CurrencyDetails();
         usdCurrency.setPrizeValue(15);
         usdCurrency.seteGifterProductId("test-product-id");
+        usdCurrency.setCulture("en-US");
         usdCurrency.setRegions(List.of("US", "CA"));
         currencies.put("USD", usdCurrency);
         mockEventDetails.setCurrencies(currencies);

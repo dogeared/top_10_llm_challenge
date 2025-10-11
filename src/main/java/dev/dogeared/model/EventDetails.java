@@ -111,6 +111,8 @@ public class EventDetails {
 
         private Integer prizeValue;
 
+        private String culture;
+
         private List<String> regions;
 
         public String geteGifterProductId() {
@@ -127,6 +129,14 @@ public class EventDetails {
 
         public void setPrizeValue(Integer prizeValue) {
             this.prizeValue = prizeValue;
+        }
+
+        public String getCulture() {
+            return culture;
+        }
+
+        public void setCulture(String culture) {
+            this.culture = culture;
         }
 
         public List<String> getRegions() {
