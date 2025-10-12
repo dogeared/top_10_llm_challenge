@@ -213,8 +213,6 @@ public class EventUtil implements CommandLineRunner {
 
         System.out.print("Max prizes [" + eventDetails.getMaxPrizes() + "]: ");
         String input = reader.readLine();
-
-        input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setMaxPrizes(Integer.parseInt(input));
         }
