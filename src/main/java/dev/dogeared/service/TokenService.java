@@ -207,4 +207,24 @@ public class TokenService {
         String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         redisTemplate.delete(orderSuccessKey);
     }
+
+    // Claim token methods
+    public String generateClaimToken(String claimId, Date expirationDate) {
+        if (expirationDate == null) {
+            throw new IllegalArgumentException("Expiration date cannot be null");
+        }
+
+        Date now = new Date();
+
+        return Jwts.builder()
+                .claim("claimId", claimId)
+                .issuedAt(now)
+                .expiration(expirationDate)
+                .signWith(secretKey)
+                .compact();
+    }
+
+    public String generateUniqueClaimId() {
+        return UUID.randomUUID().toString();
+    }
 }

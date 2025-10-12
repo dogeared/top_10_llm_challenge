@@ -9,7 +9,8 @@ public enum KeyStorePrefix {
     EGIFTER,
     CHALLENGE,
     ORDERED,
-    COMPLETE;
+    COMPLETE,
+    CLAIM;
 
     /**
      * Returns the lowercase string representation of this prefix.
