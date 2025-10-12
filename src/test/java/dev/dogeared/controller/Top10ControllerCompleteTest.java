@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.EGifterService;
@@ -79,15 +80,9 @@ class Top10ControllerCompleteTest {
     private static final String VALID_CURRENCY = "USD";
     private static final String VALID_JSON_CONTENT = "{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"" + VALID_COMPLETION_ID + "\", \"currency\": \"" + VALID_CURRENCY + "\"}";
 
-    @Mock
-    private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
-
     // Helper method to generate completion key for tests
     private String getCompletionKey(HttpServletRequest request) {
-        String completePrefix = keyStorePrefixes != null && keyStorePrefixes.getComplete() != null
-            ? keyStorePrefixes.getComplete()
-            : "test-complete";
-        return EventUtils.getCompletionKey(request, completePrefix, "GITHUB", TEST_USERNAME);
+        return EventUtils.getCompletionKey(request, KeyStorePrefix.COMPLETE.toString(), "GITHUB", TEST_USERNAME);
     }
 
     @BeforeEach
@@ -101,10 +96,6 @@ class Top10ControllerCompleteTest {
         lenient().when(applicationConfig.getTokens()).thenReturn(tokens);
         lenient().when(tokens.getChallenge()).thenReturn(challenge);
         lenient().when(challenge.getExpiration()).thenReturn(300000L); // 5 minutes
-
-        // Setup key store prefixes (only when needed by specific tests)
-        lenient().when(applicationConfig.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
-        lenient().when(keyStorePrefixes.getComplete()).thenReturn("complete");
 
         // Setup additional configuration for tests (using lenient to avoid unnecessary stubbing warnings)
         lenient().when(applicationConfig.getScmAccountMinDays()).thenReturn(30);

@@ -9,6 +9,7 @@ import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
+import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.LeaderboardEntry;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
@@ -264,7 +265,7 @@ public class Top10Controller {
             // Step 4: Check if the user has already won a prize (prevent duplicates)
             String completionKey = EventUtils.getCompletionKey(
                 request,
-                configProperties.getApplication().getKeyStorePrefixes().getComplete(),
+                KeyStorePrefix.COMPLETE.toString(),
                 context.scm().name(), scmUsername
             );
             validateUserHasNotWonPrize(completionKey);
@@ -329,8 +330,7 @@ public class Top10Controller {
             EventDetails eventDetails = eventService.getEventDetails(eventName);
 
             // Build Redis key pattern: complete:<event name>:*
-            String keyPattern = configProperties.getApplication().getKeyStorePrefixes().getComplete() +
-                    ":" + eventName + ":*";
+            String keyPattern = KeyStorePrefix.COMPLETE + ":" + eventName + ":*";
 
             // Get top completions matching the pattern, limited by configured number
             int numLeaderboard = configProperties.getApplication().getNumLeaderboard();

@@ -1,6 +1,7 @@
 package dev.dogeared.config;
 
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.service.RedisJsonService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -14,9 +15,6 @@ public class TestEventConfiguration {
 
     @Autowired
     private RedisJsonService redisJsonService;
-
-    @Autowired
-    private ConfigProperties configProperties;
 
     @PostConstruct
     public void setupTestEventData() {
@@ -35,7 +33,7 @@ public class TestEventConfiguration {
             testEvent.setPrizeClaimEndDate(Instant.parse("2030-12-31T23:59:59Z"));
 
             // Store in Redis with keys for both localhost and test:event hostnames
-            String eventPrefix = configProperties.getApplication().getKeyStorePrefixes().getEvent();
+            String eventPrefix = KeyStorePrefix.EVENT.toString();
             redisJsonService.set(eventPrefix + ":localhost", testEvent);
             redisJsonService.set(eventPrefix + ":test-event", testEvent);
         } catch (Exception e) {

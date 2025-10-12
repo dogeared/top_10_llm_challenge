@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.Completion;
+import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -115,23 +116,17 @@ public class TokenService {
     public void storeCompletionToken(String completionId, String jwt) {
         // Store with configurable expiration - completionId is key, jwt is value
         long expirationMs = configProperties.getApplication().getTokens().getCompletion().getExpiration();
-        String orderSuccessKey =
-            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
-            ":" + completionId;
+        String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         redisTemplate.opsForValue().set(orderSuccessKey, jwt, expirationMs, TimeUnit.MILLISECONDS);
     }
 
     public String getCompletionToken(String completionId) {
-        String orderSuccessKey =
-            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
-            ":" + completionId;
+        String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         return redisTemplate.opsForValue().get(orderSuccessKey);
     }
 
     public boolean isValidCompletionId(String completionId) {
-        String orderSuccessKey =
-            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
-            ":" + completionId;
+        String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         return redisTemplate.hasKey(orderSuccessKey);
     }
 
@@ -209,9 +204,7 @@ public class TokenService {
     }
 
     public void removeCompletionToken(String completionId) {
-        String orderSuccessKey =
-            configProperties.getApplication().getKeyStorePrefixes().getOrderSuccess() +
-            ":" + completionId;
+        String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         redisTemplate.delete(orderSuccessKey);
     }
 }

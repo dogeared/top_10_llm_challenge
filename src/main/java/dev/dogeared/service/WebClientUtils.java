@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -88,10 +89,7 @@ public class WebClientUtils {
     public static String getEGifterBearerToken(
         ConfigProperties configProperties, RedisTemplate<String, String> redisTemplate
     ) {
-        String eGifterKey =
-            configProperties.getApplication().getKeyStorePrefixes().getEgifter() +
-            ":" +
-            "egifter-bearer-token";
+        String eGifterKey = KeyStorePrefix.EGIFTER + ":" + "egifter-bearer-token";
         String cachedToken = redisTemplate.opsForValue().get(eGifterKey);
         if (cachedToken != null) {
             return cachedToken;

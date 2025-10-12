@@ -220,7 +220,6 @@ public class ConfigProperties {
         private int numLeaderboard = 10;
         private Tokens tokens = new Tokens();
         private Scm scm = new Scm();
-        private KeyStorePrefixes keyStorePrefixes = new KeyStorePrefixes();
 
         public int getScmAccountMinDays() {
             return scmAccountMinDays;
@@ -260,62 +259,6 @@ public class ConfigProperties {
 
         public void setScm(Scm scm) {
             this.scm = scm;
-        }
-
-        public KeyStorePrefixes getKeyStorePrefixes() {
-            return keyStorePrefixes;
-        }
-
-        public void setKeyStorePrefixes(KeyStorePrefixes keyStorePrefixes) {
-            this.keyStorePrefixes = keyStorePrefixes;
-        }
-
-        public static class KeyStorePrefixes {
-            private String event = "event";
-            private String complete = "complete";
-            private String orderSuccess = "order-success";
-            private String egifter = "egifter";
-            private String challenge = "challenge";
-
-            public String getEvent() {
-                return event;
-            }
-
-            public void setEvent(String event) {
-                this.event = event;
-            }
-
-            public String getComplete() {
-                return complete;
-            }
-
-            public void setComplete(String complete) {
-                this.complete = complete;
-            }
-
-            public String getOrderSuccess() {
-                return orderSuccess;
-            }
-
-            public void setOrderSuccess(String orderSuccess) {
-                this.orderSuccess = orderSuccess;
-            }
-
-            public String getEgifter() {
-                return egifter;
-            }
-
-            public void setEgifter(String egifter) {
-                this.egifter = egifter;
-            }
-
-            public String getChallenge() {
-                return challenge;
-            }
-
-            public void setChallenge(String challenge) {
-                this.challenge = challenge;
-            }
         }
     }
 

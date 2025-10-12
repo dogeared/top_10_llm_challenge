@@ -54,7 +54,7 @@ class ChallengeCacheTest {
     void storeOrder_ShouldStoreOrderWithToken() {
         String token = "test.token.123";
         List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
 
         challengeCache.storeOrder(token, order);
 
@@ -65,7 +65,7 @@ class ChallengeCacheTest {
     @Test
     void getOrder_ShouldReturnOrderWhenExists() {
         String token = "test.token.123";
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
         List<Integer> expectedOrder = Arrays.asList(0, 1, 2, 3, 4);
 
         when(redisJsonService.get(eq(expectedKey), any(TypeReference.class))).thenReturn(expectedOrder);
@@ -79,7 +79,7 @@ class ChallengeCacheTest {
     @Test
     void getOrder_ShouldReturnNullForNonExistentToken() {
         String token = "non.existent.token";
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
 
         when(redisJsonService.get(eq(expectedKey), any(TypeReference.class))).thenReturn(null);
 
@@ -92,7 +92,7 @@ class ChallengeCacheTest {
     @Test
     void removeEntry_ShouldRemoveTokenFromCache() {
         String token = "removable.token";
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
 
         challengeCache.removeEntry(token);
 
@@ -102,32 +102,32 @@ class ChallengeCacheTest {
     @Test
     void cacheSize_ShouldReturnNumberOfKeys() {
         Set<String> keys = new HashSet<>();
-        keys.add("test:challenge:token1");
-        keys.add("test:challenge:token2");
+        keys.add("challenge:token1");
+        keys.add("challenge:token2");
 
-        when(redisTemplate.keys("test:challenge:*")).thenReturn(keys);
+        when(redisTemplate.keys("challenge:*")).thenReturn(keys);
 
         int size = challengeCache.getCacheSize();
 
         assertEquals(2, size);
-        verify(redisTemplate).keys("test:challenge:*");
+        verify(redisTemplate).keys("challenge:*");
     }
 
     @Test
     void cacheSize_ShouldReturnZeroWhenNoKeys() {
-        when(redisTemplate.keys("test:challenge:*")).thenReturn(null);
+        when(redisTemplate.keys("challenge:*")).thenReturn(null);
 
         int size = challengeCache.getCacheSize();
 
         assertEquals(0, size);
-        verify(redisTemplate).keys("test:challenge:*");
+        verify(redisTemplate).keys("challenge:*");
     }
 
     @Test
     void storeOrder_ShouldUseCorrectExpiration() {
         String token = "timing.test.token";
         List<Integer> order = Arrays.asList(0, 1, 2, 3, 4);
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
         // 1500ms token expiration * 2 = 3000ms cache expiration
         long expectedExpiration = 3000L;
 
@@ -145,7 +145,7 @@ class ChallengeCacheTest {
     @Test
     void getOrder_ShouldThrowExceptionOnDeserializationError() {
         String token = "invalid.json.token";
-        String expectedKey = "test:challenge:" + token;
+        String expectedKey = "challenge:" + token;
 
         when(redisJsonService.get(eq(expectedKey), any(TypeReference.class)))
             .thenThrow(new RuntimeException("Failed to deserialize JSON"));
