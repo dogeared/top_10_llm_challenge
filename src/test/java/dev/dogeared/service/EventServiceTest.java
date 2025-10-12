@@ -29,19 +29,10 @@ class EventServiceTest {
     @Mock
     private ConfigProperties configProperties;
 
-    @Mock
-    private ConfigProperties.Application application;
-
-    @Mock
-    private ConfigProperties.Application.KeyStorePrefixes keyStorePrefixes;
-
     private EventService eventService;
 
     @BeforeEach
     void setUp() {
-        lenient().when(configProperties.getApplication()).thenReturn(application);
-        lenient().when(application.getKeyStorePrefixes()).thenReturn(keyStorePrefixes);
-        lenient().when(keyStorePrefixes.getEvent()).thenReturn("test:event");
         eventService = new EventService(redisJsonService, configProperties);
     }
 
@@ -57,7 +48,7 @@ class EventServiceTest {
             "UTC"
         );
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.getEventDetails(eventName);
 
@@ -78,7 +69,7 @@ class EventServiceTest {
     void getEventDetails_shouldThrowInvalidEventExceptionWhenEventNotFoundInRedis() {
         String eventName = "nonexistent-event";
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(null);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(null);
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
             () -> eventService.getEventDetails(eventName));
@@ -90,7 +81,7 @@ class EventServiceTest {
     void getEventDetails_shouldThrowInvalidEventExceptionWhenJsonParsingFails() {
         String eventName = "test-event";
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class))
+        when(redisJsonService.get("event:" + eventName, EventDetails.class))
             .thenThrow(new RuntimeException("Failed to deserialize JSON"));
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
@@ -112,7 +103,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -131,7 +122,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -150,7 +141,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -171,7 +162,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -193,7 +184,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -215,7 +206,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -237,7 +228,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             InvalidEventException exception = assertThrows(InvalidEventException.class,
                 () -> eventService.getValidatedEventDetails(request));
@@ -259,7 +250,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -280,7 +271,7 @@ class EventServiceTest {
 
         try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
             mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
             EventDetails result = eventService.getValidatedEventDetails(request);
 
@@ -301,7 +292,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(10, 3, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.claimPrize(eventName);
 
@@ -312,7 +303,7 @@ class EventServiceTest {
         assertEquals(endDate, result.getEndDate());
 
         // Verify Redis update was called
-        verify(redisJsonService).set(eq("test:event:" + eventName), any(EventDetails.class));
+        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
     }
 
     @Test
@@ -324,7 +315,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(5, null, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.claimPrize(eventName);
 
@@ -335,7 +326,7 @@ class EventServiceTest {
         assertEquals(endDate, result.getEndDate());
 
         // Verify Redis update was called
-        verify(redisJsonService).set(eq("test:event:" + eventName), any(EventDetails.class));
+        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
     }
 
     @Test
@@ -347,7 +338,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(10, 0, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.claimPrize(eventName);
 
@@ -356,7 +347,7 @@ class EventServiceTest {
         assertEquals(1, result.getClaimedPrizes()); // Should be incremented from 0 to 1
 
         // Verify Redis update was called
-        verify(redisJsonService).set(eq("test:event:" + eventName), any(EventDetails.class));
+        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
     }
 
     @Test
@@ -368,7 +359,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails( 10, 5, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         // Make Redis update fail
         doThrow(new RuntimeException("Redis connection failed"))
@@ -395,7 +386,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
             () -> eventService.claimPrize(eventName));
@@ -416,7 +407,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
             () -> eventService.claimPrize(eventName));
@@ -437,7 +428,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(10, 10, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
             () -> eventService.claimPrize(eventName));
@@ -453,7 +444,7 @@ class EventServiceTest {
     void claimPrize_shouldThrowInvalidEventExceptionWhenEventNotFound() {
         String eventName = "nonexistent-event";
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(null);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(null);
 
         InvalidEventException exception = assertThrows(InvalidEventException.class,
             () -> eventService.claimPrize(eventName));
@@ -476,7 +467,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(100, 50, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.claimPrize(eventName);
 
@@ -484,7 +475,7 @@ class EventServiceTest {
         assertEquals(51, result.getClaimedPrizes()); // Should be incremented from 50 to 51
 
         // Verify the method completed successfully, which implies synchronized behavior is working
-        verify(redisJsonService).set(eq("test:event:" + eventName), any(EventDetails.class));
+        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
     }
 
     @Test
@@ -496,7 +487,7 @@ class EventServiceTest {
 
         EventDetails eventDetails = new EventDetails(1000000, 999998, startDate, endDate, "UTC");
 
-        when(redisJsonService.get("test:event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
 
         EventDetails result = eventService.claimPrize(eventName);
 
@@ -505,6 +496,6 @@ class EventServiceTest {
         assertEquals(999999, result.getClaimedPrizes()); // Should be incremented from 999998 to 999999
 
         // Verify Redis update was called
-        verify(redisJsonService).set(eq("test:event:" + eventName), any(EventDetails.class));
+        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
     }
 }

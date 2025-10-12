@@ -20,12 +20,6 @@ application:
       expiration: 1500
     completion:
       expiration: 31536000000  # 1 year in milliseconds
-  key-store-prefixes:
-    event: test:event
-    complete: test:complete
-    order-success: test:order-success
-    egifter: test:egifter
-    challenge: test:challenge
 
 bucket4j:
   enabled: false

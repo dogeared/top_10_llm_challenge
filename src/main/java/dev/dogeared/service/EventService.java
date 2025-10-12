@@ -3,6 +3,7 @@ package dev.dogeared.service;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.KeyStorePrefix;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,8 +42,7 @@ public class EventService {
             throw new InvalidEventException("No event name found in request");
         }
 
-        String key =
-            configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
+        String key = KeyStorePrefix.EVENT + ":" + eventName;
 
         try {
             EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
@@ -131,8 +131,7 @@ public class EventService {
 
         // Update Redis with new claimed prizes count using automatic JSON serialization
         try {
-            String key =
-                configProperties.getApplication().getKeyStorePrefixes().getEvent() + ":" + eventName;
+            String key = KeyStorePrefix.EVENT + ":" + eventName;
             redisJsonService.set(key, eventDetails);
             return eventDetails;
         } catch (Exception e) {

@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.KeyStorePrefix;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -61,7 +62,7 @@ public class ChallengeCache {
     }
 
     private String getKey(String token) {
-        String challengePrefix = configProperties.getApplication().getKeyStorePrefixes().getChallenge();
+        String challengePrefix = KeyStorePrefix.CHALLENGE.toString();
         if (token == null) {
             return challengePrefix;
         } else {
