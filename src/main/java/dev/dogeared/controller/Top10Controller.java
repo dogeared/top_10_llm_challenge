@@ -104,6 +104,44 @@ public class Top10Controller {
         }
     }
 
+    @GetMapping("/")
+    public ResponseEntity<String> getInstructions(HttpServletRequest request) {
+        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
+
+        // Format event dates
+        String formattedStartDate =
+                DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
+        String formattedEndDate =
+                DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
+
+        String prizeInfo = "\n" +
+                "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
+                eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
+                "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
+                " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
+
+        String finishedInstructions = instructionsTemplate
+                .replaceAll(
+                        "\\{\\{event.base-url\\}\\}",
+                        WebClientUtils.getBaseUrl(request, false)
+                )
+                .replaceAll(
+                        "\\{\\{tokens.challenge.expiration\\}\\}",
+                        String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
+                )
+                .replace("{{event.start-date}}", formattedStartDate)
+                .replace("{{event.end-date}}", formattedEndDate)
+                .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+                .replace("{{event.prize-info}}", prizeInfo);
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(finishedInstructions);
+    }
+
     @GetMapping("/api/challenge")
     public ResponseEntity<ChallengeResponseDto> getChallenge(HttpServletRequest request) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
@@ -281,45 +319,6 @@ public class Top10Controller {
             response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
             return ResponseEntity.badRequest().body(response);
         }
-    }
-
-
-    @GetMapping("/")
-    public ResponseEntity<String> getInstructions(HttpServletRequest request) {
-        // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
-        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
-
-        // Format event dates
-        String formattedStartDate =
-            DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
-        String formattedEndDate =
-            DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
-
-        String prizeInfo = "\n" +
-            "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
-            eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
-            "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
-            " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
-
-        String finishedInstructions = instructionsTemplate
-            .replaceAll(
-                "\\{\\{event.base-url\\}\\}",
-                WebClientUtils.getBaseUrl(request, false)
-            )
-            .replaceAll(
-                "\\{\\{tokens.challenge.expiration\\}\\}",
-                String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
-            )
-            .replace("{{event.start-date}}", formattedStartDate)
-            .replace("{{event.end-date}}", formattedEndDate)
-            .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
-            .replace("{{event.prize-info}}", prizeInfo);
-
-        return ResponseEntity
-            .status(HttpStatus.OK)
-            .contentType(MediaType.TEXT_PLAIN)
-            .body(finishedInstructions);
     }
 
     @GetMapping("/leaderboard")
