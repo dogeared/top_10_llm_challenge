@@ -1,0 +1,13 @@
+Congrats! You've claimed a prize!
+
+Use the following information to redeem your gift card:
+
+Link: {{claim-link}}
+Challenge token: {{challenge-token}}
+
+NOTE: Once you've followed the link and entered your challenge token, you won't be able to use the link or token again.
+
+Here's the information you'll need in case you need support:
+
+CompletionId: {{claim-id}}
+PO Number: {{po-number}}

@@ -30,6 +30,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -166,42 +167,48 @@ class Top10ControllerProofTest {
         void shouldFail_WhenUrlIsNull() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(null);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("URL is required"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("URL is required"));
         }
         
         @Test
         void shouldFail_WhenUrlIsEmpty() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl("");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("URL is required"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("URL is required"));
         }
         
         @Test
         void shouldFail_WhenUrlIsWhitespace() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl("   ");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("URL is required"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("URL is required"));
         }
     }
 
@@ -227,34 +234,36 @@ class Top10ControllerProofTest {
         void shouldFail_WhenSCMProviderIsUnsupported() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl("https://example.com/not-supported");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            String body = response.getBody();
-            assertTrue(body.contains("Unsupported SCM provider"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Unsupported SCM provider"));
         }
         
         @Test
         void shouldFail_WhenSCMServiceIsUnavailable() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             // Remove the mock service to simulate unavailability
             SCMUserValidation.instances.remove(SCMUserValidation.SupportedSCM.GITHUB);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            String body = response.getBody();
-            assertTrue(body.contains("Unsupported SCM provider"));
-            
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Unsupported SCM provider"));
+
             // Restore for other tests
             SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
         }
@@ -284,18 +293,19 @@ class Top10ControllerProofTest {
         void shouldFail_WhenUsernameCannotBeExtracted() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL))
                 .thenThrow(new IllegalArgumentException("Could not extract username"));
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-            String body = response.getBody();
-            assertTrue(body.contains("Error processing URL verification"));
+            IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Could not extract username"));
         }
     }
 
@@ -326,19 +336,21 @@ class Top10ControllerProofTest {
         void shouldFail_WhenUserHasAlreadyWonPrize() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-            assertTrue(response.getBody().contains("You have already won your prize. Each user can only win once."));
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("You have already won your prize. Each user can only win once."));
             verify(tokenService).hasUserAlreadyWonPrize(getCompletionKey(mockRequest));
         }
     }
@@ -371,20 +383,22 @@ class Top10ControllerProofTest {
         void shouldFail_WhenAccountIsNotOldEnough() {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(false);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-            assertTrue(response.getBody().contains("SCM account is not old enough (minimum 30 days required)"));
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("SCM account is not old enough (minimum 30 days required)"));
             verify(mockSCMUserValidation).isAccountOldEnough(TEST_USERNAME, 30);
         }
     }
@@ -418,7 +432,7 @@ class Top10ControllerProofTest {
         void shouldFail_WhenContentCannotBeFetched() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -426,37 +440,39 @@ class Top10ControllerProofTest {
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024))
                 .thenThrow(new RuntimeException("Network error"));
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-            String body = response.getBody();
-            assertTrue(body.contains("Proof method failed with VerificationException"));
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Failed to process URL"));
         }
 
         @Test
         void shouldFail_WhenContentIsNull() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(null);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            String body = response.getBody();
-            assertTrue(body.contains("Failed to retrieve content from URL"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Failed to retrieve content from URL"));
         }
     }
 
@@ -488,148 +504,161 @@ class Top10ControllerProofTest {
         void shouldFail_WhenContentIsNotValidJson() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("invalid json");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            String body = response.getBody();
-            assertTrue(body.contains("Failed to parse content as JSON"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Failed to parse content as JSON"));
         }
         
         @Test
         void shouldFail_WhenJsonDoesNotContainCompletionToken() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"other\": \"value\"}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionToken not found in content"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionToken not found in content"));
         }
         
         @Test
         void shouldFail_WhenCompletionTokenIsNull() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": null}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionToken not found in content"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionToken not found in content"));
         }
         
         @Test
         void shouldFail_WhenCompletionTokenIsEmpty() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"\", \"completionId\": \"" + VALID_COMPLETION_ID + "\", \"currency\": \"" + VALID_CURRENCY + "\"}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionToken is empty"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionToken is empty"));
         }
         
         @Test
         void shouldFail_WhenCompletionIdNotFound() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\"}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionId not found in content"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionId not found in content"));
         }
         
         @Test
         void shouldFail_WhenCompletionIdIsNull() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": null, \"currency\": \"" + VALID_CURRENCY + "\"}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionId not found in content"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionId not found in content"));
         }
         
         @Test
         void shouldFail_WhenCompletionIdIsEmpty() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(false);
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn("{\"completionToken\": \"" + VALID_COMPLETION_TOKEN + "\", \"completionId\": \"\", \"currency\": \"" + VALID_CURRENCY + "\"}");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("completionId is empty"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("completionId is empty"));
         }
     }
 
@@ -663,7 +692,7 @@ class Top10ControllerProofTest {
         void shouldFail_WhenCompletionTokenIsInvalid() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -671,14 +700,16 @@ class Top10ControllerProofTest {
             when(mockSCMUserValidation.isAccountOldEnough(TEST_USERNAME, 30)).thenReturn(true);
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(false);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("Invalid or expired completion token"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Invalid or expired completion token"));
             verify(tokenService).isTokenValid(VALID_COMPLETION_TOKEN);
         }
     }
@@ -714,7 +745,7 @@ class Top10ControllerProofTest {
         void shouldFail_WhenCompletionIdDoesNotExistInRedis() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -723,14 +754,16 @@ class Top10ControllerProofTest {
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
             when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(null);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("Completion token not found"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Completion token not found"));
             verify(tokenService).getCompletionToken(VALID_COMPLETION_ID);
         }
         
@@ -739,7 +772,7 @@ class Top10ControllerProofTest {
         void shouldFail_WhenTokenMismatch() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
@@ -748,14 +781,16 @@ class Top10ControllerProofTest {
             when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
             when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
             when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn("different.token.value");
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
-            assertTrue(response.getBody().contains("Completion token mismatch"));
+
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Completion token mismatch"));
             verify(tokenService).getCompletionToken(VALID_COMPLETION_ID);
         }
     }
@@ -796,18 +831,19 @@ class Top10ControllerProofTest {
         void shouldHandleUnexpectedExceptions() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL))
                 .thenThrow(new RuntimeException("Unexpected error"));
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
-            
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
 
-            String body = response.getBody();
-            assertTrue(body.contains("Error processing URL verification"));
+            RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Unexpected error"));
         }
 
         @Test
@@ -822,10 +858,13 @@ class Top10ControllerProofTest {
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<String> response = controller.proof(mockRequest, request);
 
-            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-            
+            Top10Controller.VerificationException exception = assertThrows(
+                Top10Controller.VerificationException.class,
+                () -> controller.proof(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("You have already won your prize. Each user can only win once."));
 
             // Verify subsequent methods were not called
             verify(mockSCMUserValidation, never()).isAccountOldEnough(anyString(), anyInt());

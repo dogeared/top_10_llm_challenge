@@ -22,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -227,11 +228,13 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().contains("URL is required"));
+        Top10Controller.VerificationException exception = assertThrows(
+            Top10Controller.VerificationException.class,
+            () -> controller.proof(mockRequest, request)
+        );
+
+        assertTrue(exception.getMessage().contains("URL is required"));
     }
 
     @Test
@@ -241,11 +244,13 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().contains("URL is required"));
+        Top10Controller.VerificationException exception = assertThrows(
+            Top10Controller.VerificationException.class,
+            () -> controller.proof(mockRequest, request)
+        );
+
+        assertTrue(exception.getMessage().contains("URL is required"));
     }
 
     @Test
@@ -255,11 +260,13 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().contains("URL is required"));
+        Top10Controller.VerificationException exception = assertThrows(
+            Top10Controller.VerificationException.class,
+            () -> controller.proof(mockRequest, request)
+        );
+
+        assertTrue(exception.getMessage().contains("URL is required"));
     }
 
     @Test
@@ -269,11 +276,13 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().contains("Unsupported SCM provider"));
+        Top10Controller.VerificationException exception = assertThrows(
+            Top10Controller.VerificationException.class,
+            () -> controller.proof(mockRequest, request)
+        );
+
+        assertTrue(exception.getMessage().contains("Unsupported SCM provider"));
     }
 
     @Test

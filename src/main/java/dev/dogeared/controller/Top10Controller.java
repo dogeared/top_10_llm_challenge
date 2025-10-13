@@ -66,6 +66,7 @@ public class Top10Controller {
     private static String leaderboardCssTemplate = "";
     private static String leaderboardEntryTemplate = "";
     private static String proofTemplate = "";
+    private static String claimTemplate = "";
 
     private final static String qrCodeBaseUrl = "https://api.qrserver.com/v1/create-qr-code/?" +
             "color=ffffff&bgcolor=000000&size=100x100&data=";
@@ -111,6 +112,9 @@ public class Top10Controller {
 
             InputStream proofTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/proof.tmplt.txt");
             proofTemplate = new String(proofTemplateStream.readAllBytes());
+
+            InputStream claimTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/claim.tmplt.txt");
+            claimTemplate = new String(claimTemplateStream.readAllBytes());
         } catch (Exception e) {
             log.error("Failed to load templates", e);
         }
@@ -260,194 +264,196 @@ public class Top10Controller {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
 
-        try {
-            // Step 1: Validate the request URL
-            String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
+        // Step 1: Validate the request URL
+        String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
 
-            // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
-            SCMValidationContext context = validateSCMProvider(verifyUrl);
+        // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
+        SCMValidationContext context = validateSCMProvider(verifyUrl);
 
-            // Step 3: Extract the username from the URL
-            String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
+        // Step 3: Extract the username from the URL
+        String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
 
-            // Step 4: Check if the user has already won a prize (prevent duplicates)
-            String completionKey = EventUtils.getCompletionKey(
-                request,
-                KeyStorePrefix.COMPLETE.toString(),
-                context.scm().name(), scmUsername
-            );
-            validateUserHasNotWonPrize(completionKey);
+        // Step 4: Check if the user has already won a prize (prevent duplicates)
+        String completionKey = EventUtils.getCompletionKey(
+            request,
+            KeyStorePrefix.COMPLETE.toString(),
+            context.scm().name(), scmUsername
+        );
+        validateUserHasNotWonPrize(completionKey);
 
-            // Step 5: Validate that the SCM account meets minimum age requirements
-            validateAccountAge(context.scmUserValidationService(), scmUsername);
-
-            // Step 6: Fetch and validate the content from the provided URL
-            String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
-
-            // Step 7: Parse the content as JSON and extract both completion token and completion ID
-            CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
-
-            // Step 8: Validate currency is configured in EventDetails
-            validateCurrency(completionRecord, eventDetails);
-
-            // Step 9: Validate the completion token (JWT signature and expiration)
-            validateCompletionToken(completionRecord.completionToken());
-
-            // Step 10: Verify the completion token matches Redis and validate JWT
-            verifyTokenInRedis(completionRecord);
-
-            // Generate new claimId and claimToken
-            String claimId = tokenService.generateUniqueClaimId();
-
-            // Check if prizeClaimEndDate is set
-            if (eventDetails.getPrizeClaimEndDate() == null) {
-                log.error("Prize claim end date is not configured for event");
-                throw new IllegalStateException("Prize claim end date is not configured for this event");
+        // Step 4b: Check if the user has already submitted proof (check for CLAIM records)
+        String eventName = EventUtils.getEventName(request);
+        String claimKeyPattern = KeyStorePrefix.CLAIM + ":" + eventName + ":*";
+        // Check if any claim records exist for this user
+        List<ClaimRecord> existingClaims = tokenService.getClaimsByPattern(claimKeyPattern, 1000);
+        for (ClaimRecord claim : existingClaims) {
+            if (claim.getVerifyUrl().equals(verifyUrl)) {
+                throw new VerificationException("You have already submitted proof. Each user can only submit proof once.");
             }
-
-            String claimToken = tokenService.generateClaimToken(
-                claimId,
-                Date.from(eventDetails.getPrizeClaimEndDate())
-            );
-
-            String eventName = EventUtils.getEventName(request);
-
-            // Store claim record in Redis with key: claim:<event>:<claimId>
-            String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId;
-            ClaimRecord claimRecord = new ClaimRecord(
-                claimId,
-                Instant.now().toString(),
-                claimToken,
-                completionRecord.currency(),
-                verifyUrl
-            );
-            redisJsonService.set(claimKey, claimRecord);
-
-            // Remove the ordered record from Redis since it's been successfully used
-            tokenService.removeCompletionToken(completionRecord.completionId());
-
-            // After step 10: Reduce available prizes by 1
-            try {
-                eventService.claimPrize(eventName);
-            } catch (Exception e) {
-                log.error("Order succeeded but failed to update prize count.", e);
-                // proof succeeded, but we couldn't update the counter
-                // Still return the response so user can claim their prize
-                // This is better than losing both the order and the prize count
-            }
-
-            // TODO - maybe template here?
-            // Return JSON response with claimId and claimToken
-            String response = proofTemplate
-                .replace("{{claim-id}}", claimId)
-                .replace("{{claim-token}}", claimToken)
-                .replace("{{event.claim-start}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone()))
-                .replace("{{event.claim-end}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone()));
-
-            return ResponseEntity
-                .status(HttpStatus.OK)
-                .contentType(MediaType.TEXT_PLAIN)
-                .body(response);
-        } catch (VerificationException e) {
-            log.debug("Proof method failed with VerificationException: {}", e.getMessage());
-            return ResponseEntity
-                .badRequest()
-                .contentType(MediaType.TEXT_PLAIN)
-                .body("Proof method failed with VerificationException: " + e.getMessage());
-        } catch (Exception e) {
-            log.error("Error processing URL verification", e);
-            return ResponseEntity
-                .badRequest()
-                .contentType(MediaType.TEXT_PLAIN)
-                .body("Error processing URL verification: " + e.getMessage());
         }
+
+        // Step 5: Validate that the SCM account meets minimum age requirements
+        validateAccountAge(context.scmUserValidationService(), scmUsername);
+
+        // Step 6: Fetch and validate the content from the provided URL
+        String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
+
+        // Step 7: Parse the content as JSON and extract both completion token and completion ID
+        CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
+
+        // Step 8: Validate currency is configured in EventDetails
+        validateCurrency(completionRecord, eventDetails);
+
+        // Step 9: Validate the completion token (JWT signature and expiration)
+        validateCompletionToken(completionRecord.completionToken());
+
+        // Step 10: Verify the completion token matches Redis and validate JWT
+        verifyTokenInRedis(completionRecord);
+
+        // Generate new claimId and claimToken
+        String claimId = tokenService.generateUniqueClaimId();
+
+        // Check if prizeClaimEndDate is set
+        if (eventDetails.getPrizeClaimEndDate() == null) {
+            log.error("Prize claim end date is not configured for event");
+            throw new IllegalStateException("Prize claim end date is not configured for this event");
+        }
+
+        String claimToken = tokenService.generateClaimToken(
+            claimId,
+            Date.from(eventDetails.getPrizeClaimEndDate())
+        );
+
+        // Store claim record in Redis with key: claim:<event>:<claimId>
+        String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId;
+        ClaimRecord claimRecord = new ClaimRecord(
+            claimId,
+            Instant.now().toString(),
+            claimToken,
+            completionRecord.currency(),
+            verifyUrl
+        );
+        redisJsonService.set(claimKey, claimRecord);
+
+        // Remove the ordered record from Redis since it's been successfully used
+        tokenService.removeCompletionToken(completionRecord.completionId());
+
+        // After step 10: Reduce available prizes by 1
+        try {
+            eventService.claimPrize(eventName);
+        } catch (Exception e) {
+            log.error("Order succeeded but failed to update prize count.", e);
+            // proof succeeded, but we couldn't update the counter
+            // Still return the response so user can claim their prize
+            // This is better than losing both the order and the prize count
+        }
+
+        // Return JSON response with claimId and claimToken
+        String response = proofTemplate
+            .replace("{{alias}}", AliasUtils.generateAlias(claimId))
+            .replaceAll("\\{\\{claim-id\\}\\}", claimId)
+            .replaceAll("\\{\\{claim-token\\}\\}", claimToken)
+            .replace("{{currency}}", completionRecord.currency())
+            .replace("{{event.claim-start}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone()))
+            .replace("{{event.claim-end}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone()));
+
+        return ResponseEntity
+            .status(HttpStatus.OK)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(response);
     }
 
     @PostMapping("/api/claim")
-    public ResponseEntity<Map<String, Object>> claim(
+    public ResponseEntity<String> claim(
         HttpServletRequest request,
         @RequestBody ClaimRequestDto claimRequestDto
     ) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("success", false);
-
-        try {
-            // Validate claimId and claimToken are provided
-            if (claimRequestDto.getClaimId() == null || claimRequestDto.getClaimId().trim().isEmpty()) {
-                throw new VerificationException("claimId is required");
-            }
-            if (claimRequestDto.getClaimToken() == null || claimRequestDto.getClaimToken().trim().isEmpty()) {
-                throw new VerificationException("claimToken is required");
-            }
-
-            // Validate the claimToken (JWT signature and expiration)
-            if (!tokenService.isTokenValid(claimRequestDto.getClaimToken())) {
-                throw new VerificationException("Invalid or expired claim token");
-            }
-
-            // Lookup claim record in Redis using key: claim:<event>:<claimId>
-            String eventName = EventUtils.getEventName(request);
-            String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimRequestDto.getClaimId();
-            ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
-
-            if (claimRecord == null) {
-                throw new VerificationException("Claim record not found");
-            }
-
-            // Verify the claimToken passed in matches the stored claimToken
-            if (!claimRecord.getClaimToken().equals(claimRequestDto.getClaimToken())) {
-                throw new VerificationException("Claim token mismatch");
-            }
-
-            // All checks passed, now perform steps 11-13
-
-            // Extract SCM details from verifyUrl for proper completion key construction
-            SCMValidationContext context = validateSCMProvider(claimRecord.getVerifyUrl());
-            String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(claimRecord.getVerifyUrl());
-
-            // Step 11: Obtain prize from eGifter
-            // Create a CompletionRecord from the ClaimRecord for compatibility
-            CompletionRecord completionRecord = new CompletionRecord(
-                claimRequestDto.getClaimId(),
-                claimRequestDto.getClaimToken(),
-                claimRecord.getCurrency()
-            );
-            EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails, completionRecord);
-
-            // Step 12: Complete the verification process by storing the prize record
-            // Construct the completion key using the same format as proof: complete:<event>:<scm>:<scm username>
-            String completionKey = EventUtils.getCompletionKey(
-                KeyStorePrefix.COMPLETE.toString(), eventName, context.scm().name(), scmUsername
-            );
-            completeVerification(
-                completionKey, claimRecord.getVerifyUrl(), claimRequestDto.getClaimId(), egifterResponse
-            );
-
-            // Step 13: Return success response with prize details
-            EGifterOrdersResponse.ClaimData claimData =
-                egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
-            response.put("success", true);
-            response.put("completionId", claimRequestDto.getClaimId());
-            response.put("messages", List.of(
-                "Prize claim successful!",
-                "Use the following information to claim your prize:",
-                "Claim Link: " + claimData.getClaimLink(),
-                "Claim Challenge Answer: " + claimData.getClaimLinkChallengeAnswer()
-            ));
-
-            return ResponseEntity.ok(response);
-        } catch (VerificationException e) {
-            log.debug("Claim method failed with VerificationException: {}", e.getMessage());
-            response.put("messages", List.of(e.getMessage()));
-            return ResponseEntity.badRequest().body(response);
-        } catch (Exception e) {
-            log.error("Error processing prize claim", e);
-            response.put("messages", List.of("Failed to process claim: " + e.getMessage()));
-            return ResponseEntity.badRequest().body(response);
+        // Validate claimId and claimToken are provided
+        if (claimRequestDto.getClaimId() == null || claimRequestDto.getClaimId().trim().isEmpty()) {
+            throw new VerificationException("claimId is required");
         }
+        if (claimRequestDto.getClaimToken() == null || claimRequestDto.getClaimToken().trim().isEmpty()) {
+            throw new VerificationException("claimToken is required");
+        }
+
+        // Validate the claimToken (JWT signature and expiration)
+        if (!tokenService.isTokenValid(claimRequestDto.getClaimToken())) {
+            throw new VerificationException("Invalid or expired claim token");
+        }
+
+        // Lookup claim record in Redis using key: claim:<event>:<claimId>
+        String eventName = EventUtils.getEventName(request);
+        String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimRequestDto.getClaimId();
+        ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+
+        if (claimRecord == null) {
+            throw new VerificationException("Claim record not found");
+        }
+
+        // Verify the claimToken passed in matches the stored claimToken
+        if (!claimRecord.getClaimToken().equals(claimRequestDto.getClaimToken())) {
+            throw new VerificationException("Claim token mismatch");
+        }
+
+        // Validate prize claim date window
+        Instant now = Instant.now();
+        if (eventDetails.getPrizeClaimStartDate() == null || eventDetails.getPrizeClaimEndDate() == null) {
+            throw new VerificationException("Prize claim dates are not configured for this event");
+        }
+        if (now.isBefore(eventDetails.getPrizeClaimStartDate())) {
+            String formattedStartDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone());
+            throw new VerificationException("Prize claiming has not started yet. Please try again after " + formattedStartDate);
+        }
+        if (now.isAfter(eventDetails.getPrizeClaimEndDate())) {
+            String formattedEndDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone());
+            throw new VerificationException("Prize claiming has ended. The deadline was " + formattedEndDate);
+        }
+
+        // Extract SCM details from verifyUrl for proper completion key construction
+        SCMValidationContext context = validateSCMProvider(claimRecord.getVerifyUrl());
+        String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(claimRecord.getVerifyUrl());
+
+        // Check if user has already claimed a prize (prevent duplicate claims)
+        String completionKey = EventUtils.getCompletionKey(
+            KeyStorePrefix.COMPLETE.toString(), eventName, context.scm().name(), scmUsername
+        );
+        if (tokenService.hasUserAlreadyWonPrize(completionKey)) {
+            throw new VerificationException("You have already claimed your prize. Each user can only claim once.");
+        }
+
+        // All checks passed, now perform steps 11-13
+
+        // Step 11: Obtain prize from eGifter
+        // Create a CompletionRecord from the ClaimRecord for compatibility
+        CompletionRecord completionRecord = new CompletionRecord(
+            claimRequestDto.getClaimId(),
+            claimRequestDto.getClaimToken(),
+            claimRecord.getCurrency()
+        );
+        EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails, completionRecord);
+
+        // Step 12: Complete the verification process by storing the prize record
+        // Use the same completionKey we checked earlier
+        completeVerification(
+            completionKey, claimRecord.getVerifyUrl(), claimRequestDto.getClaimId(), egifterResponse
+        );
+
+        // Step 13: Return success response with prize details
+        EGifterOrdersResponse.ClaimData claimData =
+            egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
+        String response = claimTemplate
+            .replace("{{claim-link}}", claimData.getClaimLink())
+            .replace("{{challenge-token}}", claimData.getClaimLinkChallengeAnswer())
+            .replace("{{claim-id}}", claimRecord.getClaimId())
+            .replace("{{po-number}}", egifterResponse.getPoNumber());
+
+        return ResponseEntity
+            .status(HttpStatus.OK)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(response);
     }
 
     @GetMapping("/leaderboard")
@@ -606,6 +612,15 @@ public class Top10Controller {
 
         return ResponseEntity.badRequest().body(response);
     }
+
+    @ExceptionHandler(VerificationException.class)
+    public ResponseEntity<Map<String, Object>> handleVerificationException(VerificationException e) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", false);
+        response.put("message", e.getMessage());
+        return ResponseEntity.badRequest().body(response);
+    }
+
 
     // Private methods for the complete endpoint verification process
 
@@ -850,7 +865,7 @@ public class Top10Controller {
     /**
      * Custom exception for verification process failures
      */
-    private static class VerificationException extends Exception {
+    public static class VerificationException extends RuntimeException {
         public VerificationException(String message) {
             super(message);
         }
