@@ -227,11 +227,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("URL is required"));
     }
 
     @Test
@@ -241,11 +241,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("URL is required"));
     }
 
     @Test
@@ -255,11 +255,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        assertEquals(List.of("URL is required"), response.getBody().get("messages"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("URL is required"));
     }
 
     @Test
@@ -269,12 +269,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        assertTrue(messages.get(0).contains("Unsupported SCM provider"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Unsupported SCM provider"));
     }
 
     @Test
@@ -285,12 +284,11 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        assertTrue(messages.get(0).contains("SCM account is not old enough"));
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("SCM account is not old enough"));
     }
 
     @Test
@@ -302,21 +300,19 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertNotNull(response.getBody());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        
+        String body = response.getBody();
+
         // Test can fail at different stages depending on GitHub API availability:
         // 1. If GitHub API is rate limited: "SCM account is not old enough"
         // 2. If GitHub API works but content isn't JSON: "Failed to parse content as JSON"
-        String firstMessage = messages.get(0);
         assertTrue(
-            firstMessage.startsWith("Failed to parse content as JSON:") || 
-            firstMessage.contains("SCM account is not old enough") ||
-            firstMessage.equals("URL verification successful"),
-            "Expected JSON parsing error or account validation error, but got: " + firstMessage
+            body.startsWith("Failed to parse content as JSON:") ||
+            body.contains("SCM account is not old enough") ||
+            body.equals("URL verification successful"),
+            "Expected JSON parsing error or account validation error, but got: " + body
         );
     }
 
@@ -329,20 +325,19 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        
+        assertNotNull(response.getBody());
+        String body = response.getBody();
+
         // Test can fail at different stages depending on GitHub API availability:
-        // 1. If GitHub API is rate limited: "SCM account is not old enough" 
+        // 1. If GitHub API is rate limited: "SCM account is not old enough"
         // 2. If GitHub API works but content isn't JSON: "Failed to parse content as JSON"
-        String firstMessage = messages.get(0);
         assertTrue(
-            firstMessage.startsWith("Failed to parse content as JSON:") || 
-            firstMessage.contains("SCM account is not old enough"),
-            "Expected JSON parsing error or account validation error, but got: " + firstMessage
+            body.startsWith("Failed to parse content as JSON:") ||
+            body.contains("SCM account is not old enough"),
+            "Expected JSON parsing error or account validation error, but got: " + body
         );
     }
 
@@ -355,20 +350,19 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        
+        assertNotNull(response.getBody());
+        String body = response.getBody();
+
         // Test can fail at different stages depending on GitHub API availability:
         // 1. If GitHub API is rate limited: "SCM account is not old enough"
         // 2. If GitHub API works: "Failed to parse content as JSON" (profile pages return HTML)
-        String firstMessage = messages.get(0);
         assertTrue(
-            firstMessage.startsWith("Failed to parse content as JSON:") || 
-            firstMessage.contains("SCM account is not old enough"),
-            "Expected JSON parsing error or account validation error, but got: " + firstMessage
+            body.startsWith("Failed to parse content as JSON:") ||
+            body.contains("SCM account is not old enough"),
+            "Expected JSON parsing error or account validation error, but got: " + body
         );
     }
 
@@ -382,20 +376,19 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+        ResponseEntity<String> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().get("success"));
-        List<String> messages = (List<String>) response.getBody().get("messages");
-        
+        assertNotNull(response.getBody());
+        String body = response.getBody();
+
         // Test can fail at different stages depending on GitHub API availability:
         // 1. If GitHub API is rate limited: "SCM account is not old enough"
         // 2. If GitHub API works: "Failed to parse content as JSON" (profile pages return HTML)
-        String firstMessage = messages.get(0);
         assertTrue(
-            firstMessage.startsWith("Failed to parse content as JSON:") || 
-            firstMessage.contains("SCM account is not old enough"),
-            "Expected JSON parsing error or account validation error, but got: " + firstMessage
+            body.startsWith("Failed to parse content as JSON:") ||
+            body.contains("SCM account is not old enough"),
+            "Expected JSON parsing error or account validation error, but got: " + body
         );
     }
 }
