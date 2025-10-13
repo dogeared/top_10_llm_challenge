@@ -26,6 +26,7 @@ import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.time.DateFormatUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -64,6 +65,7 @@ public class Top10Controller {
     private static String leaderboardHtmlTemplate = "";
     private static String leaderboardCssTemplate = "";
     private static String leaderboardEntryTemplate = "";
+    private static String proofTemplate = "";
 
     private final static String qrCodeBaseUrl = "https://api.qrserver.com/v1/create-qr-code/?" +
             "color=ffffff&bgcolor=000000&size=100x100&data=";
@@ -106,6 +108,9 @@ public class Top10Controller {
 
             InputStream entryTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/leaderboard-entry.html");
             leaderboardEntryTemplate = new String(entryTemplateStream.readAllBytes());
+
+            InputStream proofTemplateStream = getClass().getClassLoader().getResourceAsStream("templates/proof.tmplt.txt");
+            proofTemplate = new String(proofTemplateStream.readAllBytes());
         } catch (Exception e) {
             log.error("Failed to load templates", e);
         }
@@ -248,15 +253,12 @@ public class Top10Controller {
     }
 
     @PostMapping("/api/proof")
-    public ResponseEntity<Map<String, Object>> proof(
+    public ResponseEntity<String> proof(
         HttpServletRequest request,
         @RequestBody CompleteSubmissionRequest completeSubmissionRequest
     ) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
-
-        Map<String, Object> response = new HashMap<>();
-        response.put("success", false);
 
         try {
             // Step 1: Validate the request URL
@@ -336,24 +338,28 @@ public class Top10Controller {
 
             // TODO - maybe template here?
             // Return JSON response with claimId and claimToken
-            response.put("success", true);
-            response.put("alias", AliasUtils.generateAlias(claimId));
-            response.put("claimId", claimId);
-            response.put("claimToken", claimToken);
-            response.put("messages", List.of(
-                "Proof verification successful!",
-                "Use the claimId and claimToken to claim your prize."
-            ));
+            String response = proofTemplate
+                .replace("{{claim-id}}", claimId)
+                .replace("{{claim-token}}", claimToken)
+                .replace("{{event.claim-start}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone()))
+                .replace("{{event.claim-end}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone()));
 
-            return ResponseEntity.ok(response);
+            return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(response);
         } catch (VerificationException e) {
             log.debug("Proof method failed with VerificationException: {}", e.getMessage());
-            response.put("messages", List.of(e.getMessage()));
-            return ResponseEntity.badRequest().body(response);
+            return ResponseEntity
+                .badRequest()
+                .contentType(MediaType.TEXT_PLAIN)
+                .body("Proof method failed with VerificationException: " + e.getMessage());
         } catch (Exception e) {
             log.error("Error processing URL verification", e);
-            response.put("messages", List.of("Failed to process URL: " + e.getMessage()));
-            return ResponseEntity.badRequest().body(response);
+            return ResponseEntity
+                .badRequest()
+                .contentType(MediaType.TEXT_PLAIN)
+                .body("Error processing URL verification: " + e.getMessage());
         }
     }
 
