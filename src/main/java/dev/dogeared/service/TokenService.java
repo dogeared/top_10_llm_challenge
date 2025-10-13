@@ -164,7 +164,7 @@ public class TokenService {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
     }
-    
+
     public List<ClaimRecord> getClaimsByPattern(String pattern, int limit) {
         List<ClaimRecord> claimRecords = new ArrayList<>();
         List<String> keys = new ArrayList<>();

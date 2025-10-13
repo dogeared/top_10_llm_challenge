@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class Top10ControllerCompleteTest {
+class Top10ControllerProofTest {
 
     @Mock
     private TokenService tokenService;
@@ -67,6 +68,9 @@ class Top10ControllerCompleteTest {
     
     @Mock
     private SCMUserValidation mockSCMUserValidation;
+
+    @Mock
+    private dev.dogeared.service.RedisJsonService redisJsonService;
 
     private ObjectMapper objectMapper;
 
@@ -109,6 +113,9 @@ class Top10ControllerCompleteTest {
             java.time.Instant.now().plusSeconds(3600),
             "UTC");
 
+        // Set prize claim end date (required for proof endpoint)
+        mockEventDetails.setPrizeClaimEndDate(java.time.Instant.now().plusSeconds(7200));
+
         // Add currencies to EventDetails
         Map<String, EventDetails.CurrencyDetails> currencies = new java.util.HashMap<>();
         EventDetails.CurrencyDetails usdCurrency = new EventDetails.CurrencyDetails();
@@ -121,7 +128,9 @@ class Top10ControllerCompleteTest {
 
         lenient().when(mockEventService.getValidatedEventDetails(any(HttpServletRequest.class)))
             .thenReturn(mockEventDetails);
-        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService, objectMapper);
+        lenient().when(mockEventService.claimPrize(anyString())).thenAnswer(invocation -> null);
+
+        controller = new Top10Controller(tokenService, egifterService, configProperties, challengeCache, mockEventService, objectMapper, redisJsonService);
 
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);
@@ -134,14 +143,20 @@ class Top10ControllerCompleteTest {
         void shouldSucceed_WhenUrlIsValid() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             // Mock all subsequent steps to pass
             setupSuccessfulMocks();
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
-            
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+
+            // Debug: print the actual response if it fails
+            if (response.getStatusCode() != HttpStatus.OK) {
+                System.out.println("DEBUG: Response status: " + response.getStatusCode());
+                System.out.println("DEBUG: Response body: " + response.getBody());
+            }
+
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
         }
@@ -153,7 +168,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -167,7 +182,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -181,7 +196,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -201,7 +216,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -214,7 +229,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -232,7 +247,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -257,7 +272,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -274,7 +289,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -299,7 +314,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -318,7 +333,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -345,7 +360,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -365,7 +380,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -393,7 +408,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -415,7 +430,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -437,7 +452,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -464,7 +479,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -484,7 +499,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -506,7 +521,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -527,7 +542,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -548,7 +563,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -569,7 +584,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -590,7 +605,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -611,7 +626,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -638,7 +653,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -660,7 +675,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -689,7 +704,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
@@ -712,7 +727,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -737,7 +752,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -748,26 +763,32 @@ class Top10ControllerCompleteTest {
 
     @Nested
     class Step10_CompleteVerification {
-        
+
         @Test
         void shouldSucceed_WhenVerificationIsCompleted() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             setupSuccessfulMocks();
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
-            
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertTrue((Boolean) response.getBody().get("success"));
             List<String> messages = (List<String>) response.getBody().get("messages");
-            assertEquals("URL verification successful!", messages.get(0));
-            assertEquals(VALID_COMPLETION_ID, response.getBody().get("completionId"));
-            
-            // Verify all the completion steps were called
-            verify(tokenService).storePrizeCompletion(eq(getCompletionKey(mockRequest)), eq(VALID_GITHUB_URL), eq(VALID_COMPLETION_ID), any(EGifterOrdersResponse.class));
+            assertEquals("Proof verification successful!", messages.get(0));
+
+            // Verify proof returns claimId and claimToken
+            assertNotNull(response.getBody().get("claimId"));
+            assertNotNull(response.getBody().get("claimToken"));
+            assertEquals("550e8400-e29b-41d4-a716-446655440000", response.getBody().get("claimId"));
+            assertEquals("test.claim.token", response.getBody().get("claimToken"));
+
+            // Verify proof-specific methods were called
+            verify(tokenService).generateUniqueClaimId();
+            verify(tokenService).generateClaimToken(anyString(), any(Date.class));
             verify(tokenService).removeCompletionToken(VALID_COMPLETION_ID);
         }
     }
@@ -785,7 +806,7 @@ class Top10ControllerCompleteTest {
             
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
             
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
@@ -797,25 +818,26 @@ class Top10ControllerCompleteTest {
         void shouldNotCallSubsequentSteps_WhenEarlyStepFails() throws Exception {
             CompleteSubmissionRequest request = new CompleteSubmissionRequest();
             request.setVerifyUrl(VALID_GITHUB_URL);
-            
+
             when(mockSCMUserValidation.extractUsernameFromUrl(VALID_GITHUB_URL)).thenReturn(TEST_USERNAME);
             HttpServletRequest tempMockRequest = mock(HttpServletRequest.class);
         lenient().when(tempMockRequest.getServerName()).thenReturn("test-event.example.com");
         lenient().when(tokenService.hasUserAlreadyWonPrize(getCompletionKey(tempMockRequest))).thenReturn(true);
-            
+
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-            ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
-            
+            ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
+
             assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
             assertFalse((Boolean) response.getBody().get("success"));
-            
+
             // Verify subsequent methods were not called
             verify(mockSCMUserValidation, never()).isAccountOldEnough(anyString(), anyInt());
             verify(mockSCMUserValidation, never()).fetchContent(anyString(), anyInt());
             verify(tokenService, never()).isTokenValid(anyString());
             verify(tokenService, never()).getCompletionToken(anyString());
-            verify(tokenService, never()).storePrizeCompletion(anyString(), anyString(), anyString(), any(EGifterOrdersResponse.class));
+            verify(tokenService, never()).generateUniqueClaimId();
+            verify(tokenService, never()).generateClaimToken(anyString(), any(Date.class));
             verify(tokenService, never()).removeCompletionToken(anyString());
         }
     }
@@ -831,10 +853,10 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterUsernameExtraction() throws Exception {
@@ -845,10 +867,10 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterDuplicateCheck() throws Exception {
@@ -856,52 +878,52 @@ class Top10ControllerCompleteTest {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterAccountAgeCheck() throws Exception {
         when(mockSCMUserValidation.fetchContent(VALID_GITHUB_URL, 1024)).thenReturn(VALID_JSON_CONTENT);
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterContentFetch() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterTokenExtraction() throws Exception {
         when(tokenService.isTokenValid(VALID_COMPLETION_TOKEN)).thenReturn(true);
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterTokenValidation() throws Exception {
         when(tokenService.getCompletionToken(VALID_COMPLETION_ID)).thenReturn(VALID_COMPLETION_TOKEN);
-        
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
 
     private void setupSuccessfulMocksAfterRedisVerification() throws Exception {
-        // Mock EGifter service response
-        EGifterOrdersResponse mockResponse = createMockEGifterOrdersResponse();
-        when(egifterService.createOrder(any())).thenReturn(mockResponse);
+        // Mock new proof-specific methods - use valid UUID format
+        when(tokenService.generateUniqueClaimId()).thenReturn("550e8400-e29b-41d4-a716-446655440000");
+        when(tokenService.generateClaimToken(anyString(), any(Date.class))).thenReturn("test.claim.token");
     }
     
     private EGifterOrdersResponse createMockEGifterOrdersResponse() {

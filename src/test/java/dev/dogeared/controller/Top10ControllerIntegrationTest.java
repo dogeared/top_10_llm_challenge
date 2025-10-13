@@ -227,7 +227,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -241,7 +241,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -255,7 +255,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -269,7 +269,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -285,7 +285,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -302,7 +302,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertNotNull(response.getBody());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -329,7 +329,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -355,7 +355,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
@@ -382,7 +382,7 @@ class Top10ControllerIntegrationTest {
 
         HttpServletRequest mockRequest = mock(HttpServletRequest.class);
         when(mockRequest.getServerName()).thenReturn("test-event.example.com");
-        ResponseEntity<Map<String, Object>> response = controller.complete(mockRequest, request);
+        ResponseEntity<Map<String, Object>> response = controller.proof(mockRequest, request);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("success"));
