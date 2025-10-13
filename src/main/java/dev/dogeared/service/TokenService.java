@@ -1,6 +1,7 @@
 package dev.dogeared.service;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
@@ -21,6 +22,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 @Service
 public class TokenService {
@@ -162,14 +164,14 @@ public class TokenService {
             throw new RuntimeException("Failed to store prize completion record", e);
         }
     }
-
-    public List<Completion> getCompletionsByPattern(String pattern, int limit) {
-        List<Completion> completions = new ArrayList<>();
+    
+    public List<ClaimRecord> getClaimsByPattern(String pattern, int limit) {
+        List<ClaimRecord> claimRecords = new ArrayList<>();
         List<String> keys = new ArrayList<>();
 
         // Use ScanOptions to match the pattern and iterate over the cursor
         try (Cursor<String> cursor = redisTemplate.scan(ScanOptions.scanOptions().match(pattern).build())) {
-            while (cursor.hasNext()) {
+            while (cursor.hasNext() && keys.size() < limit) {
                 keys.add(cursor.next());
             }
         }
@@ -177,15 +179,15 @@ public class TokenService {
         log.debug("Found {} keys matching pattern {}", keys.size(), pattern);
 
         if (keys.isEmpty()) {
-            return completions;
+            return claimRecords;
         }
 
         // Retrieve and deserialize each completion
         for (String key : keys) {
             try {
-                Completion completion = redisJsonService.get(key, Completion.class);
-                if (completion != null) {
-                    completions.add(completion);
+                ClaimRecord claim = redisJsonService.get(key, ClaimRecord.class);
+                if (claim != null) {
+                    claimRecords.add(claim);
                 }
             } catch (Exception e) {
                 // Skip invalid entries but don't fail the entire operation
@@ -193,14 +195,13 @@ public class TokenService {
             }
         }
 
-        log.debug("deserialized {} completion records. Will limit to {}", completions.size(), limit);
+        log.debug("deserialized {} completion records. Will limit to {}", claimRecords.size(), limit);
 
         // Sort by timestamp (earliest first) and limit to the requested number
-        return completions.stream()
-            .sorted((a, b) -> DateFormatter.parseTimestamp(a.getTimestamp()).compareTo(
-                DateFormatter.parseTimestamp(b.getTimestamp())))
-            .limit(limit)
-            .toList();
+        return claimRecords.stream()
+                .sorted((a, b) -> DateFormatter.parseTimestamp(a.getTimestamp()).compareTo(
+                        DateFormatter.parseTimestamp(b.getTimestamp())))
+                .toList();
     }
 
     public void removeCompletionToken(String completionId) {

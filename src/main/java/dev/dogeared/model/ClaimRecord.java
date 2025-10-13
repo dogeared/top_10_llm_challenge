@@ -2,6 +2,7 @@ package dev.dogeared.model;
 
 public class ClaimRecord {
 
+    private String claimId;
     private String timestamp;
     private String claimToken;
     private String currency;
@@ -9,11 +10,20 @@ public class ClaimRecord {
 
     public ClaimRecord() {}
 
-    public ClaimRecord(String timestamp, String claimToken, String currency, String verifyUrl) {
+    public ClaimRecord(String claimId, String timestamp, String claimToken, String currency, String verifyUrl) {
+        this.claimId = claimId;
         this.timestamp = timestamp;
         this.claimToken = claimToken;
         this.currency = currency;
         this.verifyUrl = verifyUrl;
+    }
+
+    public String getClaimId() {
+        return claimId;
+    }
+
+    public void setClaimId(String claimId) {
+        this.claimId = claimId;
     }
 
     public String getTimestamp() {

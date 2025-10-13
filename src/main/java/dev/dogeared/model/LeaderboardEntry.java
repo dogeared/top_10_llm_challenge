@@ -2,22 +2,22 @@ package dev.dogeared.model;
 
 public class LeaderboardEntry {
 
-    private String completionId;
+    private String id;
     private String timestamp;
 
     public LeaderboardEntry() {}
 
-    public LeaderboardEntry(String completionId, String timestamp) {
-        this.completionId = completionId;
+    public LeaderboardEntry(String id, String timestamp) {
+        this.id = id;
         this.timestamp = timestamp;
     }
 
-    public String getCompletionId() {
-        return completionId;
+    public String getId() {
+        return id;
     }
 
-    public void setCompletionId(String completionId) {
-        this.completionId = completionId;
+    public void setId(String id) {
+        this.id = id;
     }
 
     public String getTimestamp() {

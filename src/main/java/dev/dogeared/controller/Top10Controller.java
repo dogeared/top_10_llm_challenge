@@ -8,7 +8,6 @@ import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.ClaimRequestDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
-import dev.dogeared.model.Completion;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
 import dev.dogeared.model.KeyStorePrefix;
@@ -295,10 +294,6 @@ public class Top10Controller {
             // Step 10: Verify the completion token matches Redis and validate JWT
             verifyTokenInRedis(completionRecord);
 
-            // After step 10: Reduce available prizes by 1
-            String eventName = EventUtils.getEventName(request);
-            eventService.claimPrize(eventName);
-
             // Generate new claimId and claimToken
             String claimId = tokenService.generateUniqueClaimId();
 
@@ -313,9 +308,12 @@ public class Top10Controller {
                 Date.from(eventDetails.getPrizeClaimEndDate())
             );
 
+            String eventName = EventUtils.getEventName(request);
+
             // Store claim record in Redis with key: claim:<event>:<claimId>
             String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId;
             ClaimRecord claimRecord = new ClaimRecord(
+                claimId,
                 Instant.now().toString(),
                 claimToken,
                 completionRecord.currency(),
@@ -326,8 +324,20 @@ public class Top10Controller {
             // Remove the ordered record from Redis since it's been successfully used
             tokenService.removeCompletionToken(completionRecord.completionId());
 
+            // After step 10: Reduce available prizes by 1
+            try {
+                eventService.claimPrize(eventName);
+            } catch (Exception e) {
+                log.error("Order succeeded but failed to update prize count.", e);
+                // proof succeeded, but we couldn't update the counter
+                // Still return the response so user can claim their prize
+                // This is better than losing both the order and the prize count
+            }
+
+            // TODO - maybe template here?
             // Return JSON response with claimId and claimToken
             response.put("success", true);
+            response.put("alias", AliasUtils.generateAlias(claimId));
             response.put("claimId", claimId);
             response.put("claimToken", claimToken);
             response.put("messages", List.of(
@@ -410,15 +420,11 @@ public class Top10Controller {
                 completionKey, claimRecord.getVerifyUrl(), claimRequestDto.getClaimId(), egifterResponse
             );
 
-            // Clean up the claim record from Redis after successful claim
-            redisJsonService.delete(claimKey);
-
             // Step 13: Return success response with prize details
             EGifterOrdersResponse.ClaimData claimData =
                 egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
             response.put("success", true);
             response.put("completionId", claimRequestDto.getClaimId());
-            response.put("alias", AliasUtils.generateAlias(claimRequestDto.getClaimId()));
             response.put("messages", List.of(
                 "Prize claim successful!",
                 "Use the following information to claim your prize:",
@@ -445,18 +451,20 @@ public class Top10Controller {
             String eventName = EventUtils.getEventName(request);
             EventDetails eventDetails = eventService.getEventDetails(eventName);
 
+            // TODO -
             // Build Redis key pattern: complete:<event name>:*
-            String keyPattern = KeyStorePrefix.COMPLETE + ":" + eventName + ":*";
+            String keyPattern = KeyStorePrefix.CLAIM + ":" + eventName + ":*";
 
             // Get top completions matching the pattern, limited by configured number
             int numLeaderboard = configProperties.getApplication().getNumLeaderboard();
-            List<Completion> completions = tokenService.getCompletionsByPattern(keyPattern, numLeaderboard);
+            List<ClaimRecord> claimRecords = tokenService.getClaimsByPattern(keyPattern, numLeaderboard);
 
-            // Convert to leaderboard entries with only completionId and timestamp
-            List<LeaderboardEntry> leaderboardEntries = completions.stream()
-                .map(completion -> new LeaderboardEntry(
-                    AliasUtils.generateAlias(completion.getCompletionId()),
-                    completion.getTimestamp()
+            // TODO - may be able to generate HTML in one shot here
+            // Convert to leaderboard entries with only claimId and timestamp
+            List<LeaderboardEntry> leaderboardEntries = claimRecords.stream()
+                .map(claimRecord -> new LeaderboardEntry(
+                    AliasUtils.generateAlias(claimRecord.getClaimId()),
+                    claimRecord.getTimestamp()
                 ))
                 .toList();
 
@@ -471,7 +479,7 @@ public class Top10Controller {
                     "/set_" + robohash.getSet() +
                     "/bgset_" + robohash.getBgset() +
                     "/size_" + robohash.getSize()  +
-                    "/" + entry.getCompletionId() + ".png";
+                    "/" + entry.getId() + ".png";
 
                 String formattedTimestamp = DateFormatter.formatInstant(
                     entry.getTimestamp(), eventDetails.getTimezone()
@@ -481,7 +489,7 @@ public class Top10Controller {
                 String entryHtml = leaderboardEntryTemplate
                     .replace("{{RANK}}", String.valueOf(rank++))
                     .replace("{{AVATAR_URL}}", robohashUrl)
-                    .replace("{{COMPLETION_ID}}", entry.getCompletionId())
+                    .replace("{{COMPLETION_ID}}", entry.getId())
                     .replace("{{TIMESTAMP}}", formattedTimestamp);
 
                 entriesHtml.append(entryHtml);
@@ -798,19 +806,6 @@ public class Top10Controller {
         } catch (Exception e) {
             log.error("Failed to order eGift card from eGifter", e);
             throw new VerificationException("Failed to order eGift card: " + e.getMessage());
-        }
-
-        // Only claim prize AFTER successful order
-        // This ensures prize count is only incremented when order succeeds
-        try {
-            String eventName = EventUtils.getEventName(request);
-            eventService.claimPrize(eventName);
-        } catch (Exception e) {
-            log.error("Order succeeded but failed to update prize count. Order ID: {}, PO: {}",
-                response.getId(), poNumber, e);
-            // Order succeeded but we couldn't update the counter
-            // Still return the response so user gets their prize
-            // This is better than losing both the order and the prize count
         }
 
         return response;
