@@ -27,7 +27,7 @@ Note: completionId, completionToken, and currency are required fields.
 
 3. Submit proof of completion
 
-POST /api/complete
+POST /api/proof
 
 body:
 

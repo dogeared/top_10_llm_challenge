@@ -2,8 +2,6 @@ package dev.dogeared.service;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.time.Instant;
-
 public class EventUtils {
 
     public enum EventStatus {
@@ -29,12 +27,12 @@ public class EventUtils {
         if (host == null) {
             return null;
         }
-        
+
         // If no dots in the host (like localhost), return the entire host
         if (!host.contains(".")) {
             return host;
         }
-        
+
         // Extract the subdomain (first part before the first dot)
         String[] parts = host.split("\\.");
         return parts[0];
@@ -43,8 +41,12 @@ public class EventUtils {
     public static String getCompletionKey(
         HttpServletRequest request, String prefix, String scmName, String scmUsername
     ) {
-        return
-            prefix + ":" + getEventName(request).toLowerCase() + ":" +
-            scmName.toLowerCase() + ":" + scmUsername.toLowerCase();
+        return getCompletionKey(prefix, getEventName(request), scmName, scmUsername);
+    }
+
+    public static String getCompletionKey(
+            String prefix, String eventName, String scmName, String scmUsername
+    ) {
+        return prefix + ":" + eventName.toLowerCase() + ":" + scmName.toLowerCase() + ":" + scmUsername.toLowerCase();
     }
 }

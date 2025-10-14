@@ -1,0 +1,26 @@
+Proof verification successful!
+
+alias: {{alias}}
+claimId: {{claim-id}}
+claimToken: {{claim-token}}
+currency: {{currency}}
+
+NOTE: Save ALL of the above information as you need the alias to see where you stand on the /leaderboard and
+you need the claimId and claimToken to claim your prize.
+
+You can safely delete you proof submission repo now.
+
+Next Steps: Claim your prize!
+
+Between {{event.claim-start}} and {{event.claim-end}}, submit a POST request to
+
+/api/claim
+
+with the following body:
+
+{
+    "claimId": "{{claim-id}}",
+    "claimToken": "{{claim-token}}"
+}
+
+You'll get a response with a unique link to claim your gift card.
