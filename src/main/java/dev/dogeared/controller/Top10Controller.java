@@ -150,6 +150,8 @@ public class Top10Controller {
                 .replace("{{event.start-date}}", formattedStartDate)
                 .replace("{{event.end-date}}", formattedEndDate)
                 .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+                .replace("{{event.terms-and-conditions-url}}", eventDetails.getTermsAndConditionsUrl())
+                .replace("{{event.support-url}}", eventDetails.getSupportUrl())
                 .replace("{{event.prize-info}}", prizeInfo);
 
         return ResponseEntity
@@ -598,16 +600,20 @@ public class Top10Controller {
         // Include event details if available
         if (e.getEventDetails() != null) {
             EventDetails details = e.getEventDetails();
-            Map<String, Object> eventDetailsMap = new HashMap<>();
-            eventDetailsMap.put("maxPrizes", details.getMaxPrizes());
-            eventDetailsMap.put("claimedPrizes", details.getClaimedPrizes());
-            eventDetailsMap.put("timezone", details.getTimezone());
+            List<String> eventDetailsList = new ArrayList<>();
+            eventDetailsList.add(
+                "Start Date: " + DateFormatter.formatInstant(details.getStartDate(), details.getTimezone())
+            );
+            eventDetailsList.add(
+                "End Date: " + DateFormatter.formatInstant(details.getEndDate(), details.getTimezone())
+            );
+            eventDetailsList.add("Timezone: " + details.getTimezone());
+            eventDetailsList.add("Max Prizes: " + details.getMaxPrizes());
+            eventDetailsList.add("Claimed Prizes: " + details.getClaimedPrizes());
+            eventDetailsList.add("Terms and Conditions: " + details.getTermsAndConditionsUrl());
+            eventDetailsList.add("Support: " + details.getSupportUrl());
 
-            // Add human-readable formatted dates
-            eventDetailsMap.put("startDate", DateFormatter.formatInstant(details.getStartDate(), details.getTimezone()));
-            eventDetailsMap.put("endDate", DateFormatter.formatInstant(details.getEndDate(), details.getTimezone()));
-
-            response.put("eventDetails", eventDetailsMap);
+            response.put("eventDetails", eventDetailsList);
         }
 
         return ResponseEntity.badRequest().body(response);
