@@ -29,6 +29,12 @@ public class EventDetails {
     @JsonProperty("currencies")
     Map<String, CurrencyDetails> currencies;
 
+    @JsonProperty("termsAndConditionsUrl")
+    private String termsAndConditionsUrl;
+
+    @JsonProperty("supportUrl")
+    private String supportUrl;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -104,6 +110,22 @@ public class EventDetails {
 
     public void setCurrencies(Map<String, CurrencyDetails> currencies) {
         this.currencies = currencies;
+    }
+
+    public String getTermsAndConditionsUrl() {
+        return termsAndConditionsUrl;
+    }
+
+    public void setTermsAndConditionsUrl(String termsAndConditionsUrl) {
+        this.termsAndConditionsUrl = termsAndConditionsUrl;
+    }
+
+    public String getSupportUrl() {
+        return supportUrl;
+    }
+
+    public void setSupportUrl(String supportUrl) {
+        this.supportUrl = supportUrl;
     }
 
     public static class CurrencyDetails {

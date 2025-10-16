@@ -7,6 +7,9 @@ Note: Prizes can only be awarded to participants in the following currencies and
 
 {{event.supported-regions}}
 
+Terms and Conditions: {{event.terms-and-conditions-url}}
+Support: {{event.support-url}}
+
 Instructions:
 
 1. Retrieve challenge data

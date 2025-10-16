@@ -157,6 +157,18 @@ public class EventUtil implements CommandLineRunner {
         System.out.print("Enter timezone (e.g., America/New_York): ");
         eventDetails.setTimezone(reader.readLine());
 
+        System.out.print("Enter terms and conditions url (optional): ");
+        String termsUrl = reader.readLine();
+        if (!termsUrl.isEmpty()) {
+            eventDetails.setTermsAndConditionsUrl(termsUrl);
+        }
+
+        System.out.print("Enter support url (optional): ");
+        String supportUrl = reader.readLine();
+        if (!supportUrl.isEmpty()) {
+            eventDetails.setSupportUrl(supportUrl);
+        }
+
         // Add currencies
         Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
         if (!currencies.isEmpty()) {
@@ -253,6 +265,18 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setTimezone(input);
         }
 
+        System.out.print("Terms and conditions link [" + eventDetails.getTermsAndConditionsUrl() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setTermsAndConditionsUrl(input);
+        }
+
+        System.out.print("Support link [" + eventDetails.getSupportUrl() + "]: ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setSupportUrl(input);
+        }
+
         // Manage currencies
         System.out.print("\nManage currencies? (yes/no): ");
         if ("yes".equalsIgnoreCase(reader.readLine())) {
@@ -316,6 +340,8 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Prize Claim Start Date: " + eventDetails.getPrizeClaimStartDate());
         System.out.println("Prize Claim End Date: " + eventDetails.getPrizeClaimEndDate());
         System.out.println("Timezone: " + eventDetails.getTimezone());
+        System.out.println("Terms and Conditions Link: " + eventDetails.getTermsAndConditionsUrl());
+        System.out.println("Support Link: " + eventDetails.getSupportUrl());
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
             System.out.println("\nCurrencies:");
