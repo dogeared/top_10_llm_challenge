@@ -371,7 +371,7 @@ public class Top10Controller {
         @RequestBody ClaimRequestDto claimRequestDto
     ) {
         // Get event details - may throw InvalidEventException handled by @ExceptionHandler
-        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        EventDetails eventDetails = eventService.getEventDetails(EventUtils.getEventName(request));
 
         // Validate claimId and claimToken are provided
         if (claimRequestDto.getClaimId() == null || claimRequestDto.getClaimId().trim().isEmpty()) {
