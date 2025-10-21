@@ -16,8 +16,13 @@ import jakarta.servlet.http.HttpServletRequest;
  * - X-Content-Type-Options: nosniff (prevents MIME type sniffing)
  * - Strict-Transport-Security: enforces HTTPS connections
  * - Cache-Control: prevents caching of sensitive data
- * - Cross-Origin-Embedder-Policy: protects against Spectre attacks
+ * - Cross-Origin-Embedder-Policy: allows embedding from trusted external origins
  * - Cross-Origin-Opener-Policy: isolates browsing context
+ * - Content-Security-Policy: restricts resource loading to trusted origins
+ *
+ * Allowed external origins:
+ * - https://api.qrserver.com (QR code generation)
+ * - https://robohash.snykchallenge.io (Avatar images)
  */
 @Configuration
 public class SecurityHeadersConfig implements WebMvcConfigurer {
@@ -41,10 +46,26 @@ public class SecurityHeadersConfig implements WebMvcConfigurer {
                 // max-age=31536000 (1 year), includeSubDomains applies to all subdomains
                 response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 
-                // Protection against Spectre-type attacks
+                // Protection against Spectre-type attacks with allowed cross-origin resources
                 // Addresses: WARN-NEW: Insufficient Site Isolation Against Spectre Vulnerability [90004]
-                response.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+                // Using 'credentialless' instead of 'require-corp' to allow external resources
+                // without requiring CORP headers from third-party origins
+                response.setHeader("Cross-Origin-Embedder-Policy", "credentialless");
                 response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+
+                // Content Security Policy - restrict resource loading to trusted origins
+                // Allow images from self, QR code service, and avatar service
+                String cspPolicy = "default-src 'self'; " +
+                    "img-src 'self' https://api.qrserver.com https://robohash.snykchallenge.io data:; " +
+                    "script-src 'self' 'unsafe-inline'; " +
+                    "style-src 'self' 'unsafe-inline'; " +
+                    "connect-src 'self'; " +
+                    "font-src 'self'; " +
+                    "object-src 'none'; " +
+                    "base-uri 'self'; " +
+                    "form-action 'self'; " +
+                    "frame-ancestors 'none';";
+                response.setHeader("Content-Security-Policy", cspPolicy);
 
                 // Prevent caching of sensitive data
                 // Addresses: WARN-NEW: Re-examine Cache-control Directives [10015]
