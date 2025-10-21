@@ -1,6 +1,7 @@
 package dev.dogeared.util;
 
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.RedisJsonService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
@@ -136,26 +137,31 @@ public class EventUtil implements CommandLineRunner {
         String claimedPrizes = reader.readLine();
         eventDetails.setClaimedPrizes(claimedPrizes.isEmpty() ? 0 : Integer.parseInt(claimedPrizes));
 
+        // Get timezone first since it's needed to parse dates
+        System.out.print("Enter timezone (e.g., America/New_York): ");
+        String timezone = reader.readLine();
+        eventDetails.setTimezone(timezone);
+
+        System.out.println("\nAll dates should be entered in " + timezone + " timezone.");
+        System.out.println("They will be automatically converted to UTC for storage.\n");
+
         System.out.print("Enter start date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        eventDetails.setStartDate(parseDateTime(reader.readLine()));
+        eventDetails.setStartDate(parseDateTime(reader.readLine(), timezone));
 
         System.out.print("Enter end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        eventDetails.setEndDate(parseDateTime(reader.readLine()));
+        eventDetails.setEndDate(parseDateTime(reader.readLine(), timezone));
 
         System.out.print("Enter prize claim start date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
         String prizeClaimStart = reader.readLine();
         if (!prizeClaimStart.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(parseDateTime(prizeClaimStart));
+            eventDetails.setPrizeClaimStartDate(parseDateTime(prizeClaimStart, timezone));
         }
 
         System.out.print("Enter prize claim end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
         String prizeClaimEnd = reader.readLine();
         if (!prizeClaimEnd.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(parseDateTime(prizeClaimEnd));
+            eventDetails.setPrizeClaimEndDate(parseDateTime(prizeClaimEnd, timezone));
         }
-
-        System.out.print("Enter timezone (e.g., America/New_York): ");
-        eventDetails.setTimezone(reader.readLine());
 
         System.out.print("Enter terms and conditions url (optional): ");
         String termsUrl = reader.readLine();
@@ -241,34 +247,40 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setClaimedPrizes(Integer.parseInt(input));
         }
 
-        System.out.print("Start date [" + eventDetails.getStartDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setStartDate(parseDateTime(input));
-        }
-
-        System.out.print("End date [" + eventDetails.getEndDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setEndDate(parseDateTime(input));
-        }
-
-        System.out.print("Prize claim start date [" + eventDetails.getPrizeClaimStartDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(parseDateTime(input));
-        }
-
-        System.out.print("Prize claim end date [" + eventDetails.getPrizeClaimEndDate() + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(parseDateTime(input));
-        }
-
-        System.out.print("Timezone [" + eventDetails.getTimezone() + "]: ");
+        // Display current timezone first since it's needed for date formatting
+        String currentTimezone = eventDetails.getTimezone();
+        System.out.print("Timezone [" + currentTimezone + "]: ");
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setTimezone(input);
+            currentTimezone = input; // Update for date display formatting
+        }
+
+        System.out.println("\nAll dates should be entered in " + currentTimezone + " timezone.");
+        System.out.println("They will be automatically converted to UTC for storage.\n");
+
+        System.out.print("Start date [" + formatDateForDisplay(eventDetails.getStartDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setStartDate(parseDateTime(input, currentTimezone));
+        }
+
+        System.out.print("End date [" + formatDateForDisplay(eventDetails.getEndDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setEndDate(parseDateTime(input, currentTimezone));
+        }
+
+        System.out.print("Prize claim start date [" + formatDateForDisplay(eventDetails.getPrizeClaimStartDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPrizeClaimStartDate(parseDateTime(input, currentTimezone));
+        }
+
+        System.out.print("Prize claim end date [" + formatDateForDisplay(eventDetails.getPrizeClaimEndDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPrizeClaimEndDate(parseDateTime(input, currentTimezone));
         }
 
         System.out.print("Terms and conditions link [" + eventDetails.getTermsAndConditionsUrl() + "]: ");
@@ -347,11 +359,15 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Event Details ---");
         System.out.println("Max Prizes: " + eventDetails.getMaxPrizes());
         System.out.println("Claimed Prizes: " + eventDetails.getClaimedPrizes());
-        System.out.println("Start Date: " + eventDetails.getStartDate());
-        System.out.println("End Date: " + eventDetails.getEndDate());
-        System.out.println("Prize Claim Start Date: " + eventDetails.getPrizeClaimStartDate());
-        System.out.println("Prize Claim End Date: " + eventDetails.getPrizeClaimEndDate());
         System.out.println("Timezone: " + eventDetails.getTimezone());
+
+        // Format dates using the configured timezone
+        String timezone = eventDetails.getTimezone();
+        System.out.println("Start Date: " + formatDateForDisplay(eventDetails.getStartDate(), timezone));
+        System.out.println("End Date: " + formatDateForDisplay(eventDetails.getEndDate(), timezone));
+        System.out.println("Prize Claim Start Date: " + formatDateForDisplay(eventDetails.getPrizeClaimStartDate(), timezone));
+        System.out.println("Prize Claim End Date: " + formatDateForDisplay(eventDetails.getPrizeClaimEndDate(), timezone));
+
         System.out.println("Terms and Conditions Link: " + eventDetails.getTermsAndConditionsUrl());
         System.out.println("Support Link: " + eventDetails.getSupportUrl());
         System.out.println("Show QR Code on Leaderboard: " + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true"));
@@ -370,6 +386,22 @@ public class EventUtil implements CommandLineRunner {
                     System.out.println("    Regions: " + sortedRegions);
                 });
         }
+    }
+
+    /**
+     * Formats a date for display using the configured timezone.
+     * Returns "Not set" if the date is null.
+     *
+     * @param instant the Instant to format
+     * @param timezone the timezone to use for formatting
+     * @return formatted date string or "Not set"
+     */
+    private String formatDateForDisplay(Instant instant, String timezone) {
+        if (instant == null) {
+            return "Not set";
+        }
+        String formatted = DateFormatter.formatInstant(instant, timezone);
+        return formatted != null ? formatted : instant.toString();
     }
 
     private Map<String, EventDetails.CurrencyDetails> addCurrencies() throws IOException {
@@ -557,35 +589,52 @@ public class EventUtil implements CommandLineRunner {
     }
 
     /**
-     * Parses a datetime string in flexible format and converts to Instant.
+     * Parses a datetime string in the specified timezone and converts to UTC Instant.
      * Accepts: yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm
-     * Automatically appends .000Z or :00.000Z as needed.
+     * The input datetime is interpreted as being in the specified timezone,
+     * and is converted to UTC for storage.
+     *
+     * @param datetime the datetime string to parse
+     * @param timezone the timezone the datetime is in (e.g., "America/New_York")
+     * @return Instant in UTC, or null if datetime is null/empty
      */
-    private Instant parseDateTime(String datetime) {
+    private Instant parseDateTime(String datetime, String timezone) {
         if (datetime == null || datetime.isEmpty()) {
             return null;
         }
 
         String normalized = datetime.trim();
 
-        // If it's already a full ISO-8601 format, parse it directly
-        if (normalized.endsWith("Z") || normalized.contains("+") || normalized.contains(".")) {
+        // If it's already a full ISO-8601 format with timezone, parse it directly
+        if (normalized.endsWith("Z") || normalized.contains("+") || normalized.matches(".*[+-]\\d{2}:\\d{2}$")) {
             return Instant.parse(normalized);
         }
 
-        // Check format and add appropriate suffix
-        // Format: yyyy-mm-ddThh:mm:ss -> add .000Z
-        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")) {
-            return Instant.parse(normalized + ".000Z");
-        }
+        // Parse the datetime in the specified timezone and convert to UTC
+        try {
+            java.time.ZoneId zoneId = java.time.ZoneId.of(timezone);
+            java.time.LocalDateTime localDateTime;
 
-        // Format: yyyy-mm-ddThh:mm -> add :00.000Z
-        if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}")) {
-            return Instant.parse(normalized + ":00.000Z");
-        }
+            // Format: yyyy-mm-ddThh:mm:ss
+            if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")) {
+                localDateTime = java.time.LocalDateTime.parse(normalized);
+            }
+            // Format: yyyy-mm-ddThh:mm (add :00 for seconds)
+            else if (normalized.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}")) {
+                localDateTime = java.time.LocalDateTime.parse(normalized + ":00");
+            }
+            // If format doesn't match, try parsing with time
+            else {
+                localDateTime = java.time.LocalDateTime.parse(normalized);
+            }
 
-        // If format doesn't match, try parsing as-is (will throw exception if invalid)
-        return Instant.parse(normalized);
+            // Convert from the specified timezone to UTC
+            return localDateTime.atZone(zoneId).toInstant();
+
+        } catch (Exception e) {
+            System.err.println("Error parsing datetime '" + datetime + "' in timezone '" + timezone + "': " + e.getMessage());
+            return null;
+        }
     }
 
     private void cleanup() {
