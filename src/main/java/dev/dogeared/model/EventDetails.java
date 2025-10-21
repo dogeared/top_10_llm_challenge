@@ -38,6 +38,9 @@ public class EventDetails {
     @JsonProperty("leaderboardQrCode")
     private Boolean leaderboardQrCode = true;
 
+    @JsonProperty("leaderboardRefresh")
+    private Integer leaderboardRefresh = 20;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -137,6 +140,14 @@ public class EventDetails {
 
     public void setLeaderboardQrCode(Boolean leaderboardQrCode) {
         this.leaderboardQrCode = leaderboardQrCode;
+    }
+
+    public Integer getLeaderboardRefresh() {
+        return leaderboardRefresh;
+    }
+
+    public void setLeaderboardRefresh(Integer leaderboardRefresh) {
+        this.leaderboardRefresh = leaderboardRefresh;
     }
 
     public static class CurrencyDetails {

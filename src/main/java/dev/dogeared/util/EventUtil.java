@@ -186,6 +186,12 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setLeaderboardQrCode("yes".equalsIgnoreCase(showQrCode));
         }
 
+        System.out.print("Leaderboard refresh interval in seconds (0 = no refresh, default 20): ");
+        String refreshInterval = reader.readLine();
+        if (!refreshInterval.isEmpty()) {
+            eventDetails.setLeaderboardRefresh(Integer.parseInt(refreshInterval));
+        }
+
         // Add currencies
         Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
         if (!currencies.isEmpty()) {
@@ -304,6 +310,12 @@ public class EventUtil implements CommandLineRunner {
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setLeaderboardQrCode("yes".equalsIgnoreCase(input));
+        }
+
+        System.out.print("Leaderboard refresh interval in seconds [" + (eventDetails.getLeaderboardRefresh() != null ? eventDetails.getLeaderboardRefresh() : "20") + "] (0 = no refresh): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setLeaderboardRefresh(Integer.parseInt(input));
         }
 
         // Manage currencies
@@ -475,6 +487,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Terms and Conditions Link: " + eventDetails.getTermsAndConditionsUrl());
         System.out.println("Support Link: " + eventDetails.getSupportUrl());
         System.out.println("Show QR Code on Leaderboard: " + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true"));
+        System.out.println("Leaderboard Refresh Interval: " + (eventDetails.getLeaderboardRefresh() != null ? eventDetails.getLeaderboardRefresh() + " seconds" : "20 seconds"));
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
             System.out.println("\nCurrencies:");

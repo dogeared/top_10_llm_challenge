@@ -473,15 +473,24 @@ public class Top10Controller {
             int numLeaderboard = configProperties.getApplication().getNumLeaderboard();
             List<ClaimRecord> claimRecords = tokenService.getClaimsByPattern(keyPattern, numLeaderboard);
 
-            // TODO - may be able to generate HTML in one shot here
             // Convert to leaderboard entries with only claimId and timestamp
-            List<LeaderboardEntry> leaderboardEntries = claimRecords.stream()
+            List<LeaderboardEntry> leaderboardEntries = new ArrayList<>(claimRecords.stream()
                 .map(claimRecord -> new LeaderboardEntry(
                     AliasUtils.generateAlias(claimRecord.getClaimId()),
                     claimRecord.getTimestamp()
                 ))
-                .toList();
+                .toList());
 
+            // Add placeholder entries if there are fewer than the configured number
+            int actualWinners = leaderboardEntries.size();
+            if (actualWinners < numLeaderboard) {
+                String currentTime = Instant.now().toString();
+                for (int i = actualWinners; i < numLeaderboard; i++) {
+                    // Create placeholder with alias "No winner yet <n>"
+                    String placeholderAlias = "No winner yet - " + (i + 1);
+                    leaderboardEntries.add(new LeaderboardEntry(placeholderAlias, currentTime));
+                }
+            }
 
             // Build HTML response using templates
             StringBuilder entriesHtml = new StringBuilder();
@@ -553,6 +562,17 @@ public class Top10Controller {
                     "(?s)\\s*<div class=\"qr-code\">.*?<img[^>]*>.*?</div>\\s*",
                     ""
                 );
+            }
+
+            // Conditionally include meta refresh based on event configuration
+            Integer refreshInterval = eventDetails.getLeaderboardRefresh();
+            if (refreshInterval != null && refreshInterval > 0) {
+                // Add meta refresh tag with the configured interval
+                String metaRefresh = "<meta http-equiv=\"refresh\" content=\"" + refreshInterval + "\">";
+                html = html.replace("{{META_REFRESH}}", metaRefresh);
+            } else {
+                // Remove the placeholder if refresh is disabled (0 or null)
+                html = html.replace("{{META_REFRESH}}", "");
             }
 
             return ResponseEntity
