@@ -548,8 +548,9 @@ public class Top10Controller {
                 html = html.replace("{{EVENT_QR_CODE_URL}}", qrCodeURL);
             } else {
                 // Remove the entire QR code section from the template
+                // Match the complete qr-code div including all nested content and the img tag
                 html = html.replaceAll(
-                    "<div class=\"qr-code\">.*?</div>\\s*",
+                    "(?s)\\s*<div class=\"qr-code\">.*?<img[^>]*>.*?</div>\\s*",
                     ""
                 );
             }
