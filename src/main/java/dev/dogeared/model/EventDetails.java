@@ -35,6 +35,9 @@ public class EventDetails {
     @JsonProperty("supportUrl")
     private String supportUrl;
 
+    @JsonProperty("leaderboardQrCode")
+    private Boolean leaderboardQrCode = true;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -126,6 +129,14 @@ public class EventDetails {
 
     public void setSupportUrl(String supportUrl) {
         this.supportUrl = supportUrl;
+    }
+
+    public Boolean getLeaderboardQrCode() {
+        return leaderboardQrCode;
+    }
+
+    public void setLeaderboardQrCode(Boolean leaderboardQrCode) {
+        this.leaderboardQrCode = leaderboardQrCode;
     }
 
     public static class CurrencyDetails {

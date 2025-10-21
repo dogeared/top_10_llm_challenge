@@ -169,6 +169,12 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setSupportUrl(supportUrl);
         }
 
+        System.out.print("Show QR code on leaderboard? (yes/no, default yes): ");
+        String showQrCode = reader.readLine();
+        if (!showQrCode.isEmpty()) {
+            eventDetails.setLeaderboardQrCode("yes".equalsIgnoreCase(showQrCode));
+        }
+
         // Add currencies
         Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
         if (!currencies.isEmpty()) {
@@ -277,6 +283,12 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setSupportUrl(input);
         }
 
+        System.out.print("Show QR code on leaderboard? [" + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true") + "] (yes/no): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setLeaderboardQrCode("yes".equalsIgnoreCase(input));
+        }
+
         // Manage currencies
         System.out.print("\nManage currencies? (yes/no): ");
         if ("yes".equalsIgnoreCase(reader.readLine())) {
@@ -342,6 +354,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Timezone: " + eventDetails.getTimezone());
         System.out.println("Terms and Conditions Link: " + eventDetails.getTermsAndConditionsUrl());
         System.out.println("Support Link: " + eventDetails.getSupportUrl());
+        System.out.println("Show QR Code on Leaderboard: " + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true"));
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
             System.out.println("\nCurrencies:");
