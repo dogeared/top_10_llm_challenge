@@ -104,7 +104,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -124,7 +124,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -144,7 +144,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -164,7 +164,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -184,7 +184,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -204,7 +204,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            lenient().when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -228,8 +228,8 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("invalid-token")).thenReturn(false);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("invalid-token")).thenReturn(false);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -249,8 +249,8 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("expired-token")).thenReturn(false);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("expired-token")).thenReturn(false);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -271,12 +271,12 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(null);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(null);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -297,11 +297,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("submitted-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("submitted-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("submitted-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -310,7 +310,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 "https://github.com/testuser/test-repo"
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -331,13 +331,13 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
             eventDetails.setPrizeClaimStartDate(null);
             eventDetails.setPrizeClaimEndDate(null);
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -346,7 +346,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -363,12 +363,12 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
             eventDetails.setPrizeClaimStartDate(null);
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -377,7 +377,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -394,13 +394,13 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
             // Set start date to tomorrow
             eventDetails.setPrizeClaimStartDate(Instant.now().plus(1, ChronoUnit.DAYS));
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -409,7 +409,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -426,13 +426,13 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
             // Set end date to yesterday
             eventDetails.setPrizeClaimEndDate(Instant.now().minus(1, ChronoUnit.DAYS));
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -441,7 +441,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -462,11 +462,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             // Use a non-GitHub/GitLab URL
             ClaimRecord claimRecord = new ClaimRecord(
@@ -476,7 +476,7 @@ class Top10ControllerClaimTest {
                 "USD",
                 "https://example.com/testuser/test-repo"
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -497,11 +497,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -510,10 +510,10 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
 
             // Mock that user already has a prize
-            when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(true);
+            lenient().when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(true);
 
             Top10Controller.VerificationException exception = assertThrows(
                 Top10Controller.VerificationException.class,
@@ -534,11 +534,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -547,11 +547,11 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
-            when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
 
             // Mock eGifter service to throw exception
-            when(egifterService.createOrder(any(EGifterOrdersRequest.class)))
+            lenient().when(egifterService.createOrder(any(EGifterOrdersRequest.class)))
                 .thenThrow(new RuntimeException("eGifter API error"));
 
             Top10Controller.VerificationException exception = assertThrows(
@@ -573,11 +573,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -586,12 +586,12 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
-            when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
 
             // Mock successful eGifter response
             EGifterOrdersResponse egifterResponse = createMockEGifterResponse();
-            when(egifterService.createOrder(any(EGifterOrdersRequest.class))).thenReturn(egifterResponse);
+            lenient().when(egifterService.createOrder(any(EGifterOrdersRequest.class))).thenReturn(egifterResponse);
 
             var response = controller.claim(mockRequest, request);
 
@@ -610,11 +610,11 @@ class Top10ControllerClaimTest {
             request.setClaimToken("valid-token");
 
             HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-            when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(eventDetails);
-            when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
             ClaimRecord claimRecord = new ClaimRecord(
                 "valid-claim-id",
@@ -623,11 +623,11 @@ class Top10ControllerClaimTest {
                 "USD",
                 VALID_GITHUB_URL
             );
-            when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
-            when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+            lenient().when(tokenService.hasUserAlreadyWonPrize(anyString())).thenReturn(false);
 
             EGifterOrdersResponse egifterResponse = createMockEGifterResponse();
-            when(egifterService.createOrder(any(EGifterOrdersRequest.class))).thenReturn(egifterResponse);
+            lenient().when(egifterService.createOrder(any(EGifterOrdersRequest.class))).thenReturn(egifterResponse);
 
             controller.claim(mockRequest, request);
 
