@@ -538,9 +538,21 @@ public class Top10Controller {
             // Process main template
             String html = leaderboardHtmlTemplate
                 .replace("{{CSS_CONTENT}}", leaderboardCssTemplate)
-                .replace("{{EVENT_QR_CODE_URL}}", qrCodeURL)
                 .replace("{{EVENT_DETAILS}}", eventDetailsHtml)
                 .replace("{{LEADERBOARD_ENTRIES}}", entriesHtml.toString());
+
+            // Conditionally include QR code based on event configuration
+            Boolean showQrCode = eventDetails.getLeaderboardQrCode();
+            if (showQrCode == null || showQrCode) {
+                // Default to true if not set, or if explicitly set to true
+                html = html.replace("{{EVENT_QR_CODE_URL}}", qrCodeURL);
+            } else {
+                // Remove the entire QR code section from the template
+                html = html.replaceAll(
+                    "<div class=\"qr-code\">.*?</div>\\s*",
+                    ""
+                );
+            }
 
             return ResponseEntity
                 .status(HttpStatus.OK)
