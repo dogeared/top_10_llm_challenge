@@ -21,7 +21,7 @@ h1 {
 }
 
 .event-details {
-    max-width: 800px;
+    max-width: 1024px;
     margin: 0 auto 30px auto;
     background-color: #f5f5f5;
     padding: 15px;
@@ -38,6 +38,7 @@ h1 {
     display: flex;
     justify-content: space-between;
     margin-bottom: 10px;
+    font-size: 26px;
 }
 
 .event-info-row:last-child {
@@ -46,6 +47,10 @@ h1 {
 
 .event-info-item {
     flex: 1;
+}
+
+.event-info-item:nth-child(2) {
+    text-align: right;
 }
 
 .leaderboard-container {
