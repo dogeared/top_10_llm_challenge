@@ -1,5 +1,6 @@
 package dev.dogeared.util;
 
+import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.RedisJsonService;
@@ -91,6 +92,9 @@ public class EventUtil implements CommandLineRunner {
                         listEvents();
                         break;
                     case "6":
+                        generateClaimsReport();
+                        break;
+                    case "7":
                         running = false;
                         break;
                     default:
@@ -111,7 +115,8 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("3. Update Event");
         System.out.println("4. Delete Event");
         System.out.println("5. List All Events");
-        System.out.println("6. Exit");
+        System.out.println("6. Generate Claims Report");
+        System.out.println("7. Exit");
         System.out.print("Enter your choice: ");
     }
 
@@ -353,6 +358,105 @@ public class EventUtil implements CommandLineRunner {
             String eventName = key.substring(EVENT_KEY_PREFIX.length());
             System.out.println("  - " + eventName);
         }
+    }
+
+    private void generateClaimsReport() throws IOException {
+        System.out.println("\n--- Generate Claims Report ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String eventKey = EVENT_KEY_PREFIX + eventName;
+
+        // Validate event exists
+        EventDetails eventDetails;
+        try {
+            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event '" + eventName + "' not found.");
+                return;
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to load event: " + e.getMessage());
+            return;
+        }
+
+        // Check if event has currencies configured
+        if (eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            System.out.println("Event has no currencies configured.");
+            return;
+        }
+
+        // Get all claim keys for this event
+        String claimKeyPattern = "claim:" + eventName + ":*";
+        Set<String> claimKeys = redisTemplate.keys(claimKeyPattern);
+
+        if (claimKeys == null || claimKeys.isEmpty()) {
+            System.out.println("No claims found for event '" + eventName + "'.");
+            return;
+        }
+
+        // Count claims by currency
+        Map<String, Integer> currencyClaimCounts = new HashMap<>();
+
+        // Initialize all configured currencies with zero count
+        for (String currency : eventDetails.getCurrencies().keySet()) {
+            currencyClaimCounts.put(currency, 0);
+        }
+
+        // Process each claim record
+        int totalClaims = 0;
+        for (String claimKey : claimKeys) {
+            try {
+                ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+                if (claimRecord != null && claimRecord.getCurrency() != null) {
+                    String currency = claimRecord.getCurrency();
+                    currencyClaimCounts.put(currency, currencyClaimCounts.getOrDefault(currency, 0) + 1);
+                    totalClaims++;
+                }
+            } catch (Exception e) {
+                System.err.println("Warning: Failed to read claim record '" + claimKey + "': " + e.getMessage());
+            }
+        }
+
+        // Generate CSV report
+        System.out.println("\n--- Claims Report for Event: " + eventName + " ---");
+        System.out.println("Total Claims: " + totalClaims);
+        System.out.println();
+        System.out.println("Currency,Claim Count,Prize Value,Total Amount");
+
+        int grandTotal = 0;
+
+        // Sort by currency code for consistent output
+        currencyClaimCounts.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                String currency = entry.getKey();
+                int claimCount = entry.getValue();
+                EventDetails.CurrencyDetails currencyDetails = eventDetails.getCurrencies().get(currency);
+
+                if (currencyDetails != null) {
+                    int prizeValue = currencyDetails.getPrizeValue();
+                    int totalAmount = claimCount * prizeValue;
+                    System.out.println(currency + "," + claimCount + "," + prizeValue + "," + totalAmount);
+                } else {
+                    // Currency in claim but not in event configuration
+                    System.out.println(currency + "," + claimCount + ",N/A,N/A");
+                }
+            });
+
+        // Calculate grand total
+        for (Map.Entry<String, Integer> entry : currencyClaimCounts.entrySet()) {
+            String currency = entry.getKey();
+            int claimCount = entry.getValue();
+            EventDetails.CurrencyDetails currencyDetails = eventDetails.getCurrencies().get(currency);
+
+            if (currencyDetails != null) {
+                int prizeValue = currencyDetails.getPrizeValue();
+                grandTotal += claimCount * prizeValue;
+            }
+        }
+
+        System.out.println();
+        System.out.println("Grand Total Amount: " + grandTotal);
     }
 
     private void displayEventDetails(EventDetails eventDetails) {
