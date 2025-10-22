@@ -170,8 +170,9 @@ public class TokenService {
         List<String> keys = new ArrayList<>();
 
         // Use ScanOptions to match the pattern and iterate over the cursor
+        // Retrieve ALL keys first to ensure we can sort and get the earliest entries
         try (Cursor<String> cursor = redisTemplate.scan(ScanOptions.scanOptions().match(pattern).build())) {
-            while (cursor.hasNext() && keys.size() < limit) {
+            while (cursor.hasNext()) {
                 keys.add(cursor.next());
             }
         }
@@ -195,12 +196,14 @@ public class TokenService {
             }
         }
 
-        log.debug("deserialized {} completion records. Will limit to {}", claimRecords.size(), limit);
+        log.debug("Deserialized {} completion records. Will sort and limit to {}", claimRecords.size(), limit);
 
-        // Sort by timestamp (earliest first) and limit to the requested number
+        // Sort by timestamp (earliest first) and then limit to the requested number
+        // This ensures we get the truly earliest N entries, not just N random entries
         return claimRecords.stream()
                 .sorted((a, b) -> DateFormatter.parseTimestamp(a.getTimestamp()).compareTo(
                         DateFormatter.parseTimestamp(b.getTimestamp())))
+                .limit(limit)
                 .toList();
     }
 
