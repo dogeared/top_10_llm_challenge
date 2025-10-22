@@ -8,7 +8,7 @@ currency: {{currency}}
 NOTE: Save ALL of the above information as you need the alias to see where you stand on the /leaderboard and
 you need the claimId and claimToken to claim your prize.
 
-You can safely delete you proof submission repo now.
+You can safely delete your proof submission repo now.
 
 Next Steps: Claim your prize!
 

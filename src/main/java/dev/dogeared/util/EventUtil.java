@@ -2,6 +2,7 @@ package dev.dogeared.util;
 
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.RedisJsonService;
 import org.springframework.boot.CommandLineRunner;
@@ -95,6 +96,9 @@ public class EventUtil implements CommandLineRunner {
                         generateClaimsReport();
                         break;
                     case "7":
+                        listClaimsDetails();
+                        break;
+                    case "8":
                         running = false;
                         break;
                     default:
@@ -116,7 +120,8 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("4. Delete Event");
         System.out.println("5. List All Events");
         System.out.println("6. Generate Claims Report");
-        System.out.println("7. Exit");
+        System.out.println("7. List Claims Details");
+        System.out.println("8. Exit");
         System.out.print("Enter your choice: ");
     }
 
@@ -704,6 +709,81 @@ public class EventUtil implements CommandLineRunner {
 
         System.out.println("Currency '" + currencyKey + "' updated.");
     }
+
+    private void listClaimsDetails() throws IOException {
+        System.out.println("\n--- List Claims Details ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String eventKey = EVENT_KEY_PREFIX + eventName;
+
+        // Validate event exists
+        EventDetails eventDetails;
+        try {
+            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event '" + eventName + "' not found.");
+                return;
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to load event: " + e.getMessage());
+            return;
+        }
+
+        // Get all claim keys for this event
+        String claimKeyPattern = "claim:" + eventName + ":*";
+        Set<String> claimKeys = redisTemplate.keys(claimKeyPattern);
+
+        if (claimKeys == null || claimKeys.isEmpty()) {
+            System.out.println("No claims found for event '" + eventName + "'.");
+            return;
+        }
+
+        // Collect all claim records with their details
+        List<ClaimDetails> claimDetailsList = new ArrayList<>();
+        for (String claimKey : claimKeys) {
+            try {
+                ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+                if (claimRecord != null) {
+                    String claimId = claimRecord.getClaimId();
+                    String alias = AliasUtils.generateAlias(claimId);
+                    String proofUrl = claimRecord.getVerifyUrl();
+                    String timestamp = claimRecord.getTimestamp();
+
+                    claimDetailsList.add(new ClaimDetails(claimId, alias, proofUrl, timestamp));
+                }
+            } catch (Exception e) {
+                System.err.println("Warning: Failed to read claim record '" + claimKey + "': " + e.getMessage());
+            }
+        }
+
+        // Sort by timestamp (chronological order)
+        claimDetailsList.sort((a, b) -> {
+            try {
+                Instant instantA = Instant.parse(a.timestamp());
+                Instant instantB = Instant.parse(b.timestamp());
+                return instantA.compareTo(instantB);
+            } catch (Exception e) {
+                // If parsing fails, compare as strings
+                return a.timestamp().compareTo(b.timestamp());
+            }
+        });
+
+        System.out.println("\n--- Claims Details for Event: " + eventName + " ---");
+        System.out.println("Total Claims: " + claimDetailsList.size());
+        System.out.println();
+        System.out.println("ClaimId,Alias,Timestamp,ProofUrl");
+
+        // Output sorted claim details
+        for (ClaimDetails details : claimDetailsList) {
+            System.out.println(details.claimId() + "," + details.alias() + "," +
+                             details.timestamp() + "," + details.proofUrl());
+        }
+    }
+
+    /**
+     * Record to hold claim details for sorting and display
+     */
+    private record ClaimDetails(String claimId, String alias, String proofUrl, String timestamp) {}
 
     /**
      * Parses a datetime string in the specified timezone and converts to UTC Instant.
