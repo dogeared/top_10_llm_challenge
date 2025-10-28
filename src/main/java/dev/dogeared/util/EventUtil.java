@@ -1,6 +1,8 @@
 package dev.dogeared.util;
 
+import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ClaimRecord;
+import dev.dogeared.model.Completion;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.DateFormatter;
@@ -12,13 +14,20 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.data.redis.core.RedisTemplate;
 
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+
+import javax.crypto.SecretKey;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,14 +57,17 @@ public class EventUtil implements CommandLineRunner {
     private final RedisJsonService redisJsonService;
     private final RedisTemplate<String, String> redisTemplate;
     private final ConfigurableApplicationContext context;
+    private final ConfigProperties configProperties;
     private BufferedReader reader;
 
     public EventUtil(RedisJsonService redisJsonService,
                      RedisTemplate<String, String> redisTemplate,
-                     ConfigurableApplicationContext context) {
+                     ConfigurableApplicationContext context,
+                     ConfigProperties configProperties) {
         this.redisJsonService = redisJsonService;
         this.redisTemplate = redisTemplate;
         this.context = context;
+        this.configProperties = configProperties;
     }
 
     public static void main(String[] args) {
@@ -99,6 +111,15 @@ public class EventUtil implements CommandLineRunner {
                         listClaimsDetails();
                         break;
                     case "8":
+                        updateClaimTokenExpiration();
+                        break;
+                    case "9":
+                        showAliasFromClaimId();
+                        break;
+                    case "10":
+                        claimCompleteDiffReport();
+                        break;
+                    case "11":
                         running = false;
                         break;
                     default:
@@ -121,7 +142,10 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("5. List All Events");
         System.out.println("6. Generate Claims Report");
         System.out.println("7. List Claims Details");
-        System.out.println("8. Exit");
+        System.out.println("8. Update Claim Token Expiration");
+        System.out.println("9. Show Alias from Claim ID");
+        System.out.println("10. Claim/Complete Diff Report");
+        System.out.println("11. Exit");
         System.out.print("Enter your choice: ");
     }
 
@@ -747,9 +771,19 @@ public class EventUtil implements CommandLineRunner {
                     String claimId = claimRecord.getClaimId();
                     String alias = AliasUtils.generateAlias(claimId);
                     String proofUrl = claimRecord.getVerifyUrl();
-                    String timestamp = claimRecord.getTimestamp();
 
-                    claimDetailsList.add(new ClaimDetails(claimId, alias, proofUrl, timestamp));
+                    // Parse and format timestamp
+                    String timestamp;
+                    try {
+                        Instant timestampInstant = Instant.parse(claimRecord.getTimestamp());
+                        timestamp = formatDateForDisplay(timestampInstant, eventDetails.getTimezone());
+                    } catch (Exception e) {
+                        timestamp = claimRecord.getTimestamp() != null ? claimRecord.getTimestamp() : "N/A";
+                    }
+
+                    String tokenExpiration = extractTokenExpiration(claimRecord.getClaimToken(), eventDetails.getTimezone());
+
+                    claimDetailsList.add(new ClaimDetails(claimId, alias, proofUrl, timestamp, tokenExpiration));
                 }
             } catch (Exception e) {
                 System.err.println("Warning: Failed to read claim record '" + claimKey + "': " + e.getMessage());
@@ -771,19 +805,130 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Claims Details for Event: " + eventName + " ---");
         System.out.println("Total Claims: " + claimDetailsList.size());
         System.out.println();
-        System.out.println("ClaimId,Alias,Timestamp,ProofUrl");
+        System.out.println("ClaimId,Alias,Timestamp,TokenExpiration,ProofUrl");
 
         // Output sorted claim details
         for (ClaimDetails details : claimDetailsList) {
-            System.out.println(details.claimId() + "," + details.alias() + "," +
-                             details.timestamp() + "," + details.proofUrl());
+            System.out.println(details.claimId() + "," + details.alias() + ",\"" +
+                             details.timestamp() + "\",\"" + details.tokenExpiration() + "\"," + details.proofUrl());
+        }
+    }
+
+    private void showAliasFromClaimId() throws IOException {
+        System.out.println("\n--- Show Alias from Claim ID ---");
+        System.out.print("Enter claim ID: ");
+        String claimId = reader.readLine();
+
+        if (claimId == null || claimId.trim().isEmpty()) {
+            System.out.println("Claim ID cannot be empty.");
+            return;
+        }
+
+        claimId = claimId.trim();
+
+        try {
+            String alias = AliasUtils.generateAlias(claimId);
+            System.out.println("\nClaim ID: " + claimId);
+            System.out.println("Alias: " + alias);
+        } catch (Exception e) {
+            System.err.println("Failed to generate alias: " + e.getMessage());
+        }
+    }
+
+    private void claimCompleteDiffReport() throws IOException {
+        System.out.println("\n--- Claim/Complete Diff Report ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String eventKey = EVENT_KEY_PREFIX + eventName;
+
+        // Validate event exists
+        EventDetails eventDetails;
+        try {
+            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event '" + eventName + "' not found.");
+                return;
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to load event: " + e.getMessage());
+            return;
+        }
+
+        // Get all claim keys for this event
+        String claimKeyPattern = "claim:" + eventName + ":*";
+        Set<String> claimKeys = redisTemplate.keys(claimKeyPattern);
+
+        if (claimKeys == null || claimKeys.isEmpty()) {
+            System.out.println("No claims found for event '" + eventName + "'.");
+            return;
+        }
+
+        // Get all complete keys for this event
+        String completeKeyPattern = "complete:" + eventName + ":*";
+        Set<String> completeKeys = redisTemplate.keys(completeKeyPattern);
+
+        // Build a set of completed claimIds
+        Set<String> completedClaimIds = new HashSet<>();
+        if (completeKeys != null && !completeKeys.isEmpty()) {
+            for (String completeKey : completeKeys) {
+                try {
+                    Completion completion = redisJsonService.get(completeKey, Completion.class);
+                    if (completion != null && completion.getCompletionId() != null) {
+                        completedClaimIds.add(completion.getCompletionId());
+                    }
+                } catch (Exception e) {
+                    System.err.println("Warning: Failed to read completion record '" + completeKey + "': " + e.getMessage());
+                }
+            }
+        }
+
+        // Collect all claim records that haven't been completed
+        List<ClaimDiffEntry> diffEntries = new ArrayList<>();
+        for (String claimKey : claimKeys) {
+            try {
+                ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+                if (claimRecord != null) {
+                    String claimId = claimRecord.getClaimId();
+
+                    // Check if this claim has been completed
+                    if (!completedClaimIds.contains(claimId)) {
+                        String alias = AliasUtils.generateAlias(claimId);
+                        String verifyUrl = claimRecord.getVerifyUrl();
+
+                        diffEntries.add(new ClaimDiffEntry(alias, claimId, verifyUrl));
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("Warning: Failed to read claim record '" + claimKey + "': " + e.getMessage());
+            }
+        }
+
+        // Sort by alias
+        diffEntries.sort((a, b) -> a.alias().compareTo(b.alias()));
+
+        // Generate report
+        System.out.println("\n--- Claim/Complete Diff Report for Event: " + eventName + " ---");
+        System.out.println("Total Claims: " + claimKeys.size());
+        System.out.println("Total Completions: " + completedClaimIds.size());
+        System.out.println("Claims without Completions: " + diffEntries.size());
+        System.out.println();
+        System.out.println("Alias,ClaimId,VerifyUrl");
+
+        // Output diff entries
+        for (ClaimDiffEntry entry : diffEntries) {
+            System.out.println(entry.alias() + "," + entry.claimId() + "," + entry.verifyUrl());
         }
     }
 
     /**
+     * Record to hold claim diff entry for sorting and display
+     */
+    private record ClaimDiffEntry(String alias, String claimId, String verifyUrl) {}
+
+    /**
      * Record to hold claim details for sorting and display
      */
-    private record ClaimDetails(String claimId, String alias, String proofUrl, String timestamp) {}
+    private record ClaimDetails(String claimId, String alias, String proofUrl, String timestamp, String tokenExpiration) {}
 
     /**
      * Parses a datetime string in the specified timezone and converts to UTC Instant.
@@ -831,6 +976,302 @@ public class EventUtil implements CommandLineRunner {
         } catch (Exception e) {
             System.err.println("Error parsing datetime '" + datetime + "' in timezone '" + timezone + "': " + e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * Updates the expiration date of claim tokens for all claims or a specific claim in a particular event.
+     * Regenerates JWT tokens with the new expiration date while preserving the claim ID.
+     * @throws IOException if there's an error reading input
+     */
+    private void updateClaimTokenExpiration() throws IOException {
+        System.out.println("\n--- Update Claim Token Expiration ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        String eventKey = EVENT_KEY_PREFIX + eventName;
+
+        // Validate event exists
+        EventDetails eventDetails;
+        try {
+            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            if (eventDetails == null) {
+                System.out.println("Event '" + eventName + "' not found.");
+                return;
+            }
+        } catch (Exception e) {
+            System.err.println("Failed to load event: " + e.getMessage());
+            return;
+        }
+
+        // Ask if updating all claims or just one
+        System.out.print("\nUpdate all claim tokens or just one? (all/one): ");
+        String updateScope = reader.readLine();
+
+        if (updateScope == null || updateScope.trim().isEmpty()) {
+            System.out.println("Invalid choice. Operation cancelled.");
+            return;
+        }
+
+        updateScope = updateScope.trim().toLowerCase();
+
+        if ("one".equals(updateScope)) {
+            updateSingleClaimToken(eventName, eventDetails);
+        } else if ("all".equals(updateScope)) {
+            updateAllClaimTokens(eventName, eventDetails);
+        } else {
+            System.out.println("Invalid choice. Please enter 'all' or 'one'. Operation cancelled.");
+        }
+    }
+
+    /**
+     * Updates the expiration date of a single claim token.
+     * @param eventName the event name
+     * @param eventDetails the event details
+     * @throws IOException if there's an error reading input
+     */
+    private void updateSingleClaimToken(String eventName, EventDetails eventDetails) throws IOException {
+        System.out.print("Enter claim ID: ");
+        String claimId = reader.readLine();
+
+        if (claimId == null || claimId.trim().isEmpty()) {
+            System.out.println("Claim ID cannot be empty. Operation cancelled.");
+            return;
+        }
+
+        claimId = claimId.trim();
+
+        // Construct the claim key
+        String claimKey = "claim:" + eventName + ":" + claimId;
+
+        // Check if the claim exists
+        if (!redisTemplate.hasKey(claimKey)) {
+            System.out.println("Claim with ID '" + claimId + "' not found for event '" + eventName + "'.");
+            return;
+        }
+
+        // Get the current timezone from the event
+        String timezone = eventDetails.getTimezone();
+        System.out.println("\nEvent timezone: " + timezone);
+        System.out.println("Date should be entered in " + timezone + " timezone.");
+        System.out.print("Enter new expiration date and time (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        String expirationInput = reader.readLine();
+
+        if (expirationInput == null || expirationInput.trim().isEmpty()) {
+            System.out.println("Expiration date cannot be empty. Operation cancelled.");
+            return;
+        }
+
+        // Parse the expiration date
+        Instant expirationInstant = parseDateTime(expirationInput, timezone);
+        if (expirationInstant == null) {
+            System.out.println("Failed to parse expiration date. Operation cancelled.");
+            return;
+        }
+
+        Date expirationDate = Date.from(expirationInstant);
+
+        // Confirm the operation
+        System.out.println("\nYou are about to update the claim token for claim ID: " + claimId);
+        System.out.println("New expiration date (UTC): " + expirationInstant.toString());
+        System.out.println("New expiration date (" + timezone + "): " + formatDateForDisplay(expirationInstant, timezone));
+        System.out.print("Proceed with update? (yes/no): ");
+        String confirm = reader.readLine();
+
+        if (!"yes".equalsIgnoreCase(confirm)) {
+            System.out.println("Operation cancelled.");
+            return;
+        }
+
+        // Update the claim record
+        try {
+            ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+            if (claimRecord != null) {
+                // Generate a new token with the same claim ID but new expiration
+                String newToken = generateClaimToken(claimId, expirationDate);
+
+                // Update the claim record with the new token
+                claimRecord.setClaimToken(newToken);
+
+                // Save the updated record back to Redis
+                redisJsonService.set(claimKey, claimRecord);
+
+                System.out.println("\n--- Update Complete ---");
+                System.out.println("Successfully updated claim token for claim ID: " + claimId);
+            } else {
+                System.err.println("Failed to read claim record. Operation cancelled.");
+            }
+        } catch (Exception e) {
+            System.err.println("Error updating claim record: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Updates the expiration date of all claim tokens for an event.
+     * @param eventName the event name
+     * @param eventDetails the event details
+     * @throws IOException if there's an error reading input
+     */
+    private void updateAllClaimTokens(String eventName, EventDetails eventDetails) throws IOException {
+        // Get all claim keys for this event
+        String claimKeyPattern = "claim:" + eventName + ":*";
+        Set<String> claimKeys = redisTemplate.keys(claimKeyPattern);
+
+        if (claimKeys == null || claimKeys.isEmpty()) {
+            System.out.println("No claims found for event '" + eventName + "'.");
+            return;
+        }
+
+        System.out.println("Found " + claimKeys.size() + " claim(s) for event '" + eventName + "'.");
+
+        // Get the current timezone from the event
+        String timezone = eventDetails.getTimezone();
+        System.out.println("\nEvent timezone: " + timezone);
+        System.out.println("Date should be entered in " + timezone + " timezone.");
+        System.out.print("Enter new expiration date and time (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        String expirationInput = reader.readLine();
+
+        if (expirationInput == null || expirationInput.trim().isEmpty()) {
+            System.out.println("Expiration date cannot be empty. Operation cancelled.");
+            return;
+        }
+
+        // Parse the expiration date
+        Instant expirationInstant = parseDateTime(expirationInput, timezone);
+        if (expirationInstant == null) {
+            System.out.println("Failed to parse expiration date. Operation cancelled.");
+            return;
+        }
+
+        Date expirationDate = Date.from(expirationInstant);
+
+        // Confirm the operation
+        System.out.println("\nYou are about to update " + claimKeys.size() + " claim token(s).");
+        System.out.println("New expiration date (UTC): " + expirationInstant.toString());
+        System.out.println("New expiration date (" + timezone + "): " + formatDateForDisplay(expirationInstant, timezone));
+        System.out.print("Proceed with update? (yes/no): ");
+        String confirm = reader.readLine();
+
+        if (!"yes".equalsIgnoreCase(confirm)) {
+            System.out.println("Operation cancelled.");
+            return;
+        }
+
+        // Process each claim record
+        int successCount = 0;
+        int failureCount = 0;
+
+        for (String claimKey : claimKeys) {
+            try {
+                ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+                if (claimRecord != null) {
+                    // Get the claim ID from the existing token
+                    String claimId = claimRecord.getClaimId();
+
+                    if (claimId == null || claimId.isEmpty()) {
+                        System.err.println("Warning: Claim record at key '" + claimKey + "' has no claim ID. Skipping.");
+                        failureCount++;
+                        continue;
+                    }
+
+                    // Generate a new token with the same claim ID but new expiration
+                    String newToken = generateClaimToken(claimId, expirationDate);
+
+                    // Update the claim record with the new token
+                    claimRecord.setClaimToken(newToken);
+
+                    // Save the updated record back to Redis
+                    redisJsonService.set(claimKey, claimRecord);
+
+                    successCount++;
+                } else {
+                    System.err.println("Warning: Failed to read claim record at key '" + claimKey + "'. Skipping.");
+                    failureCount++;
+                }
+            } catch (Exception e) {
+                System.err.println("Error updating claim record at key '" + claimKey + "': " + e.getMessage());
+                failureCount++;
+            }
+        }
+
+        // Report results
+        System.out.println("\n--- Update Complete ---");
+        System.out.println("Successfully updated: " + successCount + " claim(s)");
+        if (failureCount > 0) {
+            System.out.println("Failed to update: " + failureCount + " claim(s)");
+        }
+    }
+
+    /**
+     * Generates a new claim token with the specified claim ID and expiration date.
+     * This is a helper method that mimics the TokenService.generateClaimToken functionality.
+     *
+     * @param claimId the claim ID to embed in the token
+     * @param expirationDate the expiration date for the token
+     * @return the generated JWT token
+     */
+    private String generateClaimToken(String claimId, Date expirationDate) {
+        if (expirationDate == null) {
+            throw new IllegalArgumentException("Expiration date cannot be null");
+        }
+
+        Date now = new Date();
+
+        // Get the shared secret from config properties
+        String sharedSecret = configProperties.getApplication().getTokens().getSharedSecret();
+        if (sharedSecret == null || sharedSecret.isEmpty()) {
+            throw new IllegalStateException("Shared secret not configured in application properties.");
+        }
+
+        SecretKey secretKey = Keys.hmacShaKeyFor(sharedSecret.getBytes(StandardCharsets.UTF_8));
+
+        return Jwts.builder()
+                .claim("claimId", claimId)
+                .issuedAt(now)
+                .expiration(expirationDate)
+                .signWith(secretKey)
+                .compact();
+    }
+
+    /**
+     * Extracts the expiration date from a JWT claim token and formats it for display.
+     *
+     * @param claimToken the JWT token to extract expiration from
+     * @param timezone the timezone to use for formatting
+     * @return formatted expiration date string or "N/A" if token is invalid
+     */
+    private String extractTokenExpiration(String claimToken, String timezone) {
+        if (claimToken == null || claimToken.isEmpty()) {
+            return "N/A";
+        }
+
+        try {
+            // Get the shared secret from config properties
+            String sharedSecret = configProperties.getApplication().getTokens().getSharedSecret();
+            if (sharedSecret == null || sharedSecret.isEmpty()) {
+                return "N/A";
+            }
+
+            SecretKey secretKey = Keys.hmacShaKeyFor(sharedSecret.getBytes(StandardCharsets.UTF_8));
+
+            // Parse the token and extract expiration
+            Date expiration = Jwts.parser()
+                    .verifyWith(secretKey)
+                    .build()
+                    .parseSignedClaims(claimToken)
+                    .getPayload()
+                    .getExpiration();
+
+            if (expiration == null) {
+                return "N/A";
+            }
+
+            // Convert Date to Instant and format
+            Instant expirationInstant = expiration.toInstant();
+            return formatDateForDisplay(expirationInstant, timezone);
+
+        } catch (Exception e) {
+            // If token parsing fails, return N/A
+            return "N/A";
         }
     }
 
