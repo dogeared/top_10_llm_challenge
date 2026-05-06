@@ -55,12 +55,14 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
     private GitHubUser fetchGitHubUser(String username) throws IOException {
         String apiPath = "/users/" + username;
         log.debug(
-            "Fetching GitHub user profile from: {}}{}",
+            "Fetching GitHub user profile from: {}{}",
             this.configProperties.getApplication().getScm().getGithub().getApiBaseUrl(), apiPath
         );
 
         try {
-            JsonNode jsonNode = apiWebClient
+            // Read as String, then parse with our Jackson 2 ObjectMapper. Spring 7's default
+            // WebClient codec uses Jackson 3, which can't deserialize Jackson 2 types like JsonNode.
+            String body = apiWebClient
                     .get()
                     .uri(apiPath)
                     .retrieve()
@@ -72,15 +74,9 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
                         }
                         return Mono.error(new IOException(message));
                     })
-                    .bodyToMono(JsonNode.class)
+                    .bodyToMono(String.class)
                     .timeout(Duration.ofSeconds(10))
                     .retryWhen(WebClientUtils.createApiRetrySpec())
-                    .doOnSuccess(result -> {
-                        if (result != null) {
-                            String createdAt = result.get("created_at").asText();
-                            log.debug("GitHub user '{}' created at: {}", username, createdAt);
-                        }
-                    })
                     .doOnError(error -> {
                         if (error instanceof WebClientResponseException) {
                             WebClientResponseException ex = (WebClientResponseException) error;
@@ -105,12 +101,14 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
                     })
                     .block();
 
-            if (jsonNode == null) {
-                // This happens when we get a 404 (user not found) or other expected null case
+            if (body == null) {
+                // 404 or other expected null case
                 return null;
             }
 
+            JsonNode jsonNode = objectMapper.readTree(body);
             String createdAt = jsonNode.get("created_at").asText();
+            log.debug("GitHub user '{}' created at: {}", username, createdAt);
             return new GitHubUser(username, createdAt);
 
         } catch (Exception e) {

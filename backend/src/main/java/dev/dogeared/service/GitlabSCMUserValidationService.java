@@ -62,7 +62,9 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
         log.debug("Fetching GitLab user profile for: {} using GraphQL query", username);
 
         try {
-            JsonNode response = graphqlWebClient
+            // Read as String, then parse with Jackson 2 ObjectMapper. Spring 7's default WebClient
+            // codec uses Jackson 3, which can't deserialize Jackson 2 types like JsonNode.
+            String body = graphqlWebClient
                     .post()
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(graphqlQuery)
@@ -75,20 +77,9 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
                         }
                         return Mono.error(new IOException(message));
                     })
-                    .bodyToMono(JsonNode.class)
+                    .bodyToMono(String.class)
                     .timeout(Duration.ofSeconds(10))
                     .retryWhen(WebClientUtils.createApiRetrySpec())
-                    .doOnSuccess(result -> {
-                        if (result != null && result.has("data") && result.get("data").has("users")) {
-                            JsonNode users = result.get("data").get("users").get("nodes");
-                            if (users.isArray() && users.size() > 0) {
-                                String createdAt = users.get(0).get("createdAt").asText();
-                                log.debug("GitLab user '{}' created at: {}", username, createdAt);
-                            } else {
-                                log.debug("GitLab user '{}' not found in GraphQL response", username);
-                            }
-                        }
-                    })
                     .doOnError(error -> {
                         if (error instanceof WebClientResponseException) {
                             WebClientResponseException ex = (WebClientResponseException) error;
@@ -99,7 +90,13 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
                     })
                     .block();
 
-            if (response == null || !response.has("data") || !response.get("data").has("users")) {
+            if (body == null) {
+                log.debug("GitLab user '{}' returned empty response", username);
+                return null;
+            }
+
+            JsonNode response = objectMapper.readTree(body);
+            if (!response.has("data") || !response.get("data").has("users")) {
                 log.debug("GitLab user '{}' not found or invalid response structure", username);
                 return null;
             }

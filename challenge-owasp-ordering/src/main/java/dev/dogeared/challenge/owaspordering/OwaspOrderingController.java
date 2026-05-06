@@ -98,9 +98,18 @@ public class OwaspOrderingController {
                 .replace("{{event.start-date}}", formattedStartDate)
                 .replace("{{event.end-date}}", formattedEndDate)
                 .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
-                .replace("{{event.terms-and-conditions-url}}", eventDetails.getTermsAndConditionsUrl())
-                .replace("{{event.support-url}}", eventDetails.getSupportUrl())
                 .replace("{{event.prize-info}}", prizeInfo);
+
+        finishedInstructions = applyOptionalLine(
+            finishedInstructions,
+            "Terms and Conditions: {{event.terms-and-conditions-url}}",
+            eventDetails.getTermsAndConditionsUrl()
+        );
+        finishedInstructions = applyOptionalLine(
+            finishedInstructions,
+            "Support: {{event.support-url}}",
+            eventDetails.getSupportUrl()
+        );
 
         return ResponseEntity
                 .status(HttpStatus.OK)
@@ -193,6 +202,18 @@ public class OwaspOrderingController {
             .status(responseStatus)
             .contentType(MediaType.TEXT_PLAIN)
             .body(responseTemplate);
+    }
+
+    // If value is non-blank, substitutes it for the lone placeholder in lineTemplate.
+    // If blank/null, removes the whole line (including its trailing newline).
+    private String applyOptionalLine(String body, String lineTemplate, String value) {
+        if (value == null || value.isBlank()) {
+            return body.replace(lineTemplate + "\n", "").replace(lineTemplate, "");
+        }
+        int placeholderStart = lineTemplate.indexOf("{{");
+        int placeholderEnd = lineTemplate.indexOf("}}", placeholderStart) + 2;
+        String placeholder = lineTemplate.substring(placeholderStart, placeholderEnd);
+        return body.replace(placeholder, value);
     }
 
     private String getSupportedRegions(EventDetails eventDetails) {

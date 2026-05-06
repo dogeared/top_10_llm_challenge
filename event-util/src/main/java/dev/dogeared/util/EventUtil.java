@@ -172,8 +172,7 @@ public class EventUtil implements CommandLineRunner {
         eventDetails.setClaimedPrizes(claimedPrizes.isEmpty() ? 0 : Integer.parseInt(claimedPrizes));
 
         // Get timezone first since it's needed to parse dates
-        System.out.print("Enter timezone (e.g., America/New_York): ");
-        String timezone = reader.readLine();
+        String timezone = readTimezone();
         eventDetails.setTimezone(timezone);
 
         System.out.println("\nAll dates should be entered in " + timezone + " timezone.");
@@ -289,11 +288,21 @@ public class EventUtil implements CommandLineRunner {
 
         // Display current timezone first since it's needed for date formatting
         String currentTimezone = eventDetails.getTimezone();
-        System.out.print("Timezone [" + currentTimezone + "]: ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setTimezone(input);
-            currentTimezone = input; // Update for date display formatting
+        while (true) {
+            System.out.print("Timezone [" + currentTimezone + "]: ");
+            input = reader.readLine();
+            if (input == null || input.trim().isEmpty()) {
+                break; // keep current
+            }
+            String trimmed = input.trim();
+            try {
+                java.time.ZoneId.of(trimmed);
+                eventDetails.setTimezone(trimmed);
+                currentTimezone = trimmed;
+                break;
+            } catch (Exception e) {
+                System.out.println("Invalid timezone '" + trimmed + "'. Try America/New_York, UTC, Europe/London, etc.");
+            }
         }
 
         System.out.println("\nAll dates should be entered in " + currentTimezone + " timezone.");
@@ -940,6 +949,27 @@ public class EventUtil implements CommandLineRunner {
      * @param timezone the timezone the datetime is in (e.g., "America/New_York")
      * @return Instant in UTC, or null if datetime is null/empty
      */
+    private String readTimezone() throws IOException {
+        while (true) {
+            System.out.print("Enter timezone (e.g., America/New_York): ");
+            String input = reader.readLine();
+            if (input == null) {
+                throw new IOException("End of input while reading timezone");
+            }
+            String trimmed = input.trim();
+            if (trimmed.isEmpty()) {
+                System.out.println("Timezone is required. Use an IANA zone like America/New_York or UTC.");
+                continue;
+            }
+            try {
+                java.time.ZoneId.of(trimmed);
+                return trimmed;
+            } catch (Exception e) {
+                System.out.println("Invalid timezone '" + trimmed + "'. Try America/New_York, UTC, Europe/London, etc.");
+            }
+        }
+    }
+
     private Instant parseDateTime(String datetime, String timezone) {
         if (datetime == null || datetime.isEmpty()) {
             return null;
