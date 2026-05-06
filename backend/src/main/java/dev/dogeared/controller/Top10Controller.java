@@ -1,0 +1,565 @@
+package dev.dogeared.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.exception.InvalidEventException;
+import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.ClaimRecord;
+import dev.dogeared.model.ClaimRequestDto;
+import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.KeyStorePrefix;
+import dev.dogeared.model.LeaderboardEntry;
+import dev.dogeared.model.egifter.EGifterOrdersRequest;
+import dev.dogeared.model.egifter.EGifterOrdersResponse;
+import dev.dogeared.service.AliasUtils;
+import dev.dogeared.service.DateFormatter;
+import dev.dogeared.service.EGifterService;
+import dev.dogeared.service.EventService;
+import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.RedisJsonService;
+import dev.dogeared.service.SCMUserValidation;
+import dev.dogeared.service.TokenService;
+import dev.dogeared.service.WebClientUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.InputStream;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+public class Top10Controller {
+
+    private final TokenService tokenService;
+    private final EGifterService egifterService;
+    private final ConfigProperties configProperties;
+    private final EventService eventService;
+    private final ObjectMapper objectMapper;
+    private final RedisJsonService redisJsonService;
+
+    private final String leaderboardHtmlTemplate;
+    private final String leaderboardCssTemplate;
+    private final String leaderboardEntryTemplate;
+    private final String proofTemplate;
+    private final String claimTemplate;
+
+    private static final String qrCodeBaseUrl = "https://api.qrserver.com/v1/create-qr-code/?" +
+            "color=ffffff&bgcolor=000000&size=100x100&data=";
+
+    private final Logger log = LoggerFactory.getLogger(Top10Controller.class);
+
+    public Top10Controller(
+        TokenService tokenService, EGifterService egifterService,
+        ConfigProperties configProperties,
+        EventService eventService, ObjectMapper objectMapper,
+        RedisJsonService redisJsonService
+    ) {
+        this.tokenService = tokenService;
+        this.egifterService = egifterService;
+        this.configProperties = configProperties;
+        this.eventService = eventService;
+        this.objectMapper = objectMapper;
+        this.redisJsonService = redisJsonService;
+
+        this.leaderboardHtmlTemplate = loadTemplate("templates/leaderboard.html");
+        this.leaderboardCssTemplate = loadTemplate("templates/leaderboard.css");
+        this.leaderboardEntryTemplate = loadTemplate("templates/leaderboard-entry.html");
+        this.proofTemplate = loadTemplate("templates/proof.tmplt.txt");
+        this.claimTemplate = loadTemplate("templates/claim.tmplt.txt");
+    }
+
+    private String loadTemplate(String path) {
+        InputStream is = getClass().getClassLoader().getResourceAsStream(path);
+        if (is == null) {
+            throw new IllegalStateException("Template not found: " + path);
+        }
+        try {
+            return new String(is.readAllBytes());
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to load template: " + path, e);
+        }
+    }
+
+    @PostMapping("/api/proof")
+    public ResponseEntity<String> proof(
+        HttpServletRequest request,
+        @RequestBody CompleteSubmissionRequest completeSubmissionRequest
+    ) {
+        // Get event details - may throw InvalidEventException handled by GlobalExceptionHandler
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
+        // Step 1: Validate the request URL
+        String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
+
+        // Step 2: Determine and validate the SCM provider (GitHub/GitLab)
+        SCMValidationContext context = validateSCMProvider(verifyUrl);
+
+        // Step 3: Extract the username from the URL
+        String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(verifyUrl);
+
+        // Step 4: Check if the user has already won a prize (prevent duplicates)
+        String completionKey = EventUtils.getCompletionKey(
+            request,
+            KeyStorePrefix.COMPLETE.toString(),
+            context.scm().name(), scmUsername
+        );
+        validateUserHasNotWonPrize(completionKey);
+
+        // Step 4b: Check if the user has already submitted proof (check for CLAIM records)
+        String eventName = EventUtils.getEventName(request);
+        String claimKeyPattern = KeyStorePrefix.CLAIM + ":" + eventName + ":*";
+        List<ClaimRecord> existingClaims = tokenService.getClaimsByPattern(claimKeyPattern, 1000);
+        for (ClaimRecord claim : existingClaims) {
+            if (claim.getVerifyUrl().equals(verifyUrl)) {
+                throw new VerificationException("You have already submitted proof. Each user can only submit proof once.");
+            }
+        }
+
+        // Step 5: Validate that the SCM account meets minimum age requirements
+        validateAccountAge(context.scmUserValidationService(), scmUsername);
+
+        // Step 6: Fetch and validate the content from the provided URL
+        String content = fetchAndValidateContent(context.scmUserValidationService(), verifyUrl);
+
+        // Step 7: Parse the content as JSON and extract both completion token and completion ID
+        CompletionRecord completionRecord = parseAndExtractCompletionToken(content);
+
+        // Step 8: Validate currency is configured in EventDetails
+        validateCurrency(completionRecord, eventDetails);
+
+        // Step 9: Validate the completion token (JWT signature and expiration)
+        validateCompletionToken(completionRecord.completionToken());
+
+        // Step 10: Verify the completion token matches Redis and validate JWT
+        verifyTokenInRedis(completionRecord);
+
+        // Generate new claimId and claimToken
+        String claimId = tokenService.generateUniqueClaimId();
+
+        if (eventDetails.getPrizeClaimEndDate() == null) {
+            log.error("Prize claim end date is not configured for event");
+            throw new IllegalStateException("Prize claim end date is not configured for this event");
+        }
+
+        String claimToken = tokenService.generateClaimToken(
+            claimId,
+            Date.from(eventDetails.getPrizeClaimEndDate())
+        );
+
+        // Store claim record in Redis with key: claim:<event>:<claimId>
+        String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId;
+        ClaimRecord claimRecord = new ClaimRecord(
+            claimId,
+            Instant.now().toString(),
+            claimToken,
+            completionRecord.currency(),
+            verifyUrl
+        );
+        redisJsonService.set(claimKey, claimRecord);
+
+        // Remove the ordered record from Redis since it's been successfully used
+        tokenService.removeCompletionToken(completionRecord.completionId());
+
+        // After step 10: Reduce available prizes by 1
+        try {
+            eventService.claimPrize(eventName);
+        } catch (Exception e) {
+            log.error("Order succeeded but failed to update prize count.", e);
+        }
+
+        String response = proofTemplate
+            .replace("{{alias}}", AliasUtils.generateAlias(claimId))
+            .replaceAll("\\{\\{claim-id\\}\\}", claimId)
+            .replaceAll("\\{\\{claim-token\\}\\}", claimToken)
+            .replace("{{currency}}", completionRecord.currency())
+            .replace("{{event.claim-start}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone()))
+            .replace("{{event.claim-end}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone()));
+
+        return ResponseEntity
+            .status(HttpStatus.OK)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(response);
+    }
+
+    @PostMapping("/api/claim")
+    public ResponseEntity<String> claim(
+        HttpServletRequest request,
+        @RequestBody ClaimRequestDto claimRequestDto
+    ) {
+        // Get event details - may throw InvalidEventException handled by GlobalExceptionHandler
+        EventDetails eventDetails = eventService.getEventDetails(EventUtils.getEventName(request));
+
+        if (claimRequestDto.getClaimId() == null || claimRequestDto.getClaimId().trim().isEmpty()) {
+            throw new VerificationException("claimId is required");
+        }
+        if (claimRequestDto.getClaimToken() == null || claimRequestDto.getClaimToken().trim().isEmpty()) {
+            throw new VerificationException("claimToken is required");
+        }
+
+        if (!tokenService.isTokenValid(claimRequestDto.getClaimToken())) {
+            throw new VerificationException("Invalid or expired claim token");
+        }
+
+        String eventName = EventUtils.getEventName(request);
+        String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimRequestDto.getClaimId();
+        ClaimRecord claimRecord = redisJsonService.get(claimKey, ClaimRecord.class);
+
+        if (claimRecord == null) {
+            throw new VerificationException("Claim record not found");
+        }
+
+        if (!claimRecord.getClaimToken().equals(claimRequestDto.getClaimToken())) {
+            throw new VerificationException("Claim token mismatch");
+        }
+
+        Instant now = Instant.now();
+        if (eventDetails.getPrizeClaimStartDate() == null || eventDetails.getPrizeClaimEndDate() == null) {
+            throw new VerificationException("Prize claim dates are not configured for this event");
+        }
+        if (now.isBefore(eventDetails.getPrizeClaimStartDate())) {
+            String formattedStartDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone());
+            throw new VerificationException("Prize claiming has not started yet. Please try again after " + formattedStartDate);
+        }
+        if (now.isAfter(eventDetails.getPrizeClaimEndDate())) {
+            String formattedEndDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone());
+            throw new VerificationException("Prize claiming has ended. The deadline was " + formattedEndDate);
+        }
+
+        SCMValidationContext context = validateSCMProvider(claimRecord.getVerifyUrl());
+        String scmUsername = context.scmUserValidationService().extractUsernameFromUrl(claimRecord.getVerifyUrl());
+
+        String completionKey = EventUtils.getCompletionKey(
+            KeyStorePrefix.COMPLETE.toString(), eventName, context.scm().name(), scmUsername
+        );
+        if (tokenService.hasUserAlreadyWonPrize(completionKey)) {
+            throw new VerificationException("You have already claimed your prize. Each user can only claim once.");
+        }
+
+        CompletionRecord completionRecord = new CompletionRecord(
+            claimRequestDto.getClaimId(),
+            claimRequestDto.getClaimToken(),
+            claimRecord.getCurrency()
+        );
+        EGifterOrdersResponse egifterResponse = orderEGiftCard(request, eventDetails, completionRecord);
+
+        completeVerification(
+            completionKey, claimRecord.getVerifyUrl(), claimRequestDto.getClaimId(), egifterResponse
+        );
+
+        EGifterOrdersResponse.ClaimData claimData =
+            egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
+        String response = claimTemplate
+            .replace("{{claim-link}}", claimData.getClaimLink())
+            .replace("{{challenge-token}}", claimData.getClaimLinkChallengeAnswer())
+            .replace("{{claim-id}}", claimRecord.getClaimId())
+            .replace("{{po-number}}", egifterResponse.getPoNumber());
+
+        return ResponseEntity
+            .status(HttpStatus.OK)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(response);
+    }
+
+    @GetMapping("/leaderboard")
+    public ResponseEntity<String> getLeaderboard(HttpServletRequest request) {
+        try {
+            String eventName = EventUtils.getEventName(request);
+            EventDetails eventDetails = eventService.getEventDetails(eventName);
+
+            String keyPattern = KeyStorePrefix.CLAIM + ":" + eventName + ":*";
+
+            int numLeaderboard = configProperties.getApplication().getNumLeaderboard();
+            List<ClaimRecord> claimRecords = tokenService.getClaimsByPattern(keyPattern, numLeaderboard);
+
+            List<LeaderboardEntry> leaderboardEntries = new ArrayList<>(claimRecords.stream()
+                .map(claimRecord -> new LeaderboardEntry(
+                    AliasUtils.generateAlias(claimRecord.getClaimId()),
+                    claimRecord.getTimestamp()
+                ))
+                .toList());
+
+            int actualWinners = leaderboardEntries.size();
+            if (actualWinners < numLeaderboard) {
+                String currentTime = Instant.now().toString();
+                for (int i = actualWinners; i < numLeaderboard; i++) {
+                    leaderboardEntries.add(new LeaderboardEntry("No winner yet - " + (i + 1), currentTime));
+                }
+            }
+
+            StringBuilder entriesHtml = new StringBuilder();
+            int rank = 1;
+
+            for (LeaderboardEntry entry : leaderboardEntries) {
+                ConfigProperties.RoboHash robohash = configProperties.getRoboHash();
+                String robohashUrl = robohash.getBaseUrl() +
+                    "/set_" + robohash.getSet() +
+                    "/bgset_" + robohash.getBgset() +
+                    "/size_" + robohash.getSize()  +
+                    "/" + entry.getId() + ".png";
+
+                String formattedTimestamp = DateFormatter.formatInstant(
+                    entry.getTimestamp(), eventDetails.getTimezone()
+                );
+
+                String entryHtml = leaderboardEntryTemplate
+                    .replace("{{RANK}}", String.valueOf(rank++))
+                    .replace("{{AVATAR_URL}}", robohashUrl)
+                    .replace("{{COMPLETION_ID}}", entry.getId())
+                    .replace("{{TIMESTAMP}}", formattedTimestamp);
+
+                entriesHtml.append(entryHtml);
+            }
+
+            String formattedStartDate =
+                DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
+            String formattedEndDate =
+                DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
+
+            String eventDetailsHtml = String.format(
+                "<div class=\"event-info-row\">" +
+                "<span class=\"event-info-item\"><strong>Start:</strong> %s</span>" +
+                "<span class=\"event-info-item\"><strong>Total Prizes:</strong> %d</span>" +
+                "</div>" +
+                "<div class=\"event-info-row\">" +
+                "<span class=\"event-info-item\"><strong>End:</strong> %s</span>" +
+                "<span class=\"event-info-item\"><strong>Claimed Prizes:</strong> %d</span>" +
+                "</div>",
+                formattedStartDate,
+                eventDetails.getMaxPrizes(),
+                formattedEndDate,
+                eventDetails.getClaimedPrizes()
+            );
+
+            String encodedBaseUrl = WebClientUtils.getBaseUrl(request);
+            String qrCodeURL = qrCodeBaseUrl + encodedBaseUrl;
+
+            String html = leaderboardHtmlTemplate
+                .replace("{{CSS_CONTENT}}", leaderboardCssTemplate)
+                .replace("{{EVENT_DETAILS}}", eventDetailsHtml)
+                .replace("{{LEADERBOARD_ENTRIES}}", entriesHtml.toString());
+
+            Boolean showQrCode = eventDetails.getLeaderboardQrCode();
+            if (showQrCode == null || showQrCode) {
+                html = html.replace("{{EVENT_QR_CODE_URL}}", qrCodeURL);
+            } else {
+                html = html.replaceAll(
+                    "(?s)\\s*<div class=\"qr-code\">.*?<img[^>]*>.*?</div>\\s*",
+                    ""
+                );
+            }
+
+            Integer refreshInterval = eventDetails.getLeaderboardRefresh();
+            if (refreshInterval != null && refreshInterval > 0) {
+                String metaRefresh = "<meta http-equiv=\"refresh\" content=\"" + refreshInterval + "\">";
+                html = html.replace("{{META_REFRESH}}", metaRefresh);
+            } else {
+                html = html.replace("{{META_REFRESH}}", "");
+            }
+
+            return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_HTML)
+                .body(html);
+
+        } catch (InvalidEventException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Error retrieving leaderboard", e);
+            String errorHtml = "<!DOCTYPE html>\n<html>\n<head>\n    <title>Leaderboard</title>\n</head>\n<body>\n    <h1>Leaderboard</h1>\n    <p>No completions found.</p>\n</body>\n</html>";
+            return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_HTML)
+                .body(errorHtml);
+        }
+    }
+
+    private String getSupportedRegions(EventDetails eventDetails) {
+        if (eventDetails == null || eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            return "N/A";
+        }
+
+        StringBuilder regions = new StringBuilder();
+
+        eventDetails.getCurrencies().entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                regions.append(entry.getKey()).append(": ");
+
+                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
+                    List<String> sortedRegions = entry.getValue().getRegions().stream()
+                        .sorted()
+                        .toList();
+                    regions.append(String.join(", ", sortedRegions));
+                }
+
+                regions.append("\n");
+            });
+
+        return regions.toString();
+    }
+
+    private String validateAndExtractUrl(CompleteSubmissionRequest request) {
+        if (request.getVerifyUrl() == null || request.getVerifyUrl().trim().isEmpty()) {
+            throw new VerificationException("URL is required");
+        }
+        return request.getVerifyUrl().trim();
+    }
+
+    private SCMValidationContext validateSCMProvider(String verifyUrl) {
+        SCMUserValidation.SupportedSCM scm;
+        try {
+            scm = SCMUserValidation.determineSCMProvider(verifyUrl);
+        } catch (IllegalArgumentException e) {
+            throw new VerificationException("Unsupported SCM provider in URL: " + verifyUrl);
+        }
+
+        SCMUserValidation scmUserValidationService = SCMUserValidation.instances.get(scm);
+        if (scmUserValidationService == null) {
+            throw new VerificationException("Unsupported SCM provider in URL: " + verifyUrl);
+        }
+
+        return new SCMValidationContext(scm, scmUserValidationService);
+    }
+
+    private void validateUserHasNotWonPrize(String key) {
+        if (tokenService.hasUserAlreadyWonPrize(key)) {
+            throw new VerificationException("You have already won your prize. Each user can only win once.");
+        }
+    }
+
+    private void validateAccountAge(SCMUserValidation scmUserValidationService, String scmUsername) {
+        int minDays = configProperties.getApplication().getScmAccountMinDays();
+        boolean isAccountOldEnough = scmUserValidationService.isAccountOldEnough(scmUsername, minDays);
+
+        if (!isAccountOldEnough) {
+            throw new VerificationException("SCM account is not old enough (minimum " + minDays + " days required)");
+        }
+    }
+
+    private String fetchAndValidateContent(SCMUserValidation scmUserValidationService, String verifyUrl) {
+        try {
+            String content = scmUserValidationService.fetchContent(verifyUrl, configProperties.getApplication().getCompletionFileMaxSize());
+
+            if (content == null) {
+                throw new VerificationException("Failed to retrieve content from URL");
+            }
+
+            return content;
+        } catch (VerificationException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new VerificationException("Failed to process URL: " + e.getMessage());
+        }
+    }
+
+    private CompletionRecord parseAndExtractCompletionToken(String content) {
+        try {
+            JsonNode contentNode = objectMapper.readTree(content);
+
+            JsonNode completionTokenNode = contentNode.get("completionToken");
+            if (completionTokenNode == null || completionTokenNode.isNull()) {
+                throw new VerificationException("completionToken not found in content");
+            }
+
+            String completionToken = completionTokenNode.asText();
+            if (completionToken == null || completionToken.trim().isEmpty()) {
+                throw new VerificationException("completionToken is empty");
+            }
+
+            JsonNode completionIdNode = contentNode.get("completionId");
+            if (completionIdNode == null || completionIdNode.isNull()) {
+                throw new VerificationException("completionId not found in content");
+            }
+
+            String completionId = completionIdNode.asText();
+            if (completionId == null || completionId.trim().isEmpty()) {
+                throw new VerificationException("completionId is empty");
+            }
+
+            JsonNode currencyNode = contentNode.get("currency");
+            if (currencyNode == null || currencyNode.isNull()) {
+                throw new VerificationException("currency not found in content");
+            }
+
+            String currency = currencyNode.asText();
+            if (currency == null || currency.trim().isEmpty()) {
+                throw new VerificationException("currency is empty");
+            }
+
+            return new CompletionRecord(completionId, completionToken, currency);
+        } catch (VerificationException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new VerificationException("Failed to parse content as JSON: " + e.getMessage());
+        }
+    }
+
+    private void validateCurrency(CompletionRecord completionRecord, EventDetails eventDetails) {
+        if (eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            throw new VerificationException("No currencies configured for this event");
+        }
+
+        if (!eventDetails.getCurrencies().containsKey(completionRecord.currency())) {
+            throw new VerificationException("Invalid currency: " + completionRecord.currency() +
+                ". Supported currencies: " + String.join(", ", eventDetails.getCurrencies().keySet()));
+        }
+    }
+
+    private void validateCompletionToken(String completionToken) {
+        if (!tokenService.isTokenValid(completionToken)) {
+            throw new VerificationException("Invalid or expired completion token");
+        }
+    }
+
+    private void verifyTokenInRedis(CompletionRecord completionRecord) {
+        String storedToken = tokenService.getCompletionToken(completionRecord.completionId());
+        if (storedToken == null) {
+            throw new VerificationException("Completion token not found");
+        }
+
+        if (!storedToken.equals(completionRecord.completionToken())) {
+            throw new VerificationException("Completion token mismatch");
+        }
+    }
+
+    private EGifterOrdersResponse orderEGiftCard(
+        HttpServletRequest request, EventDetails eventDetails, CompletionRecord completionRecord
+    ) {
+        String poNumber = "PO-" + UUID.randomUUID().toString();
+        EGifterOrdersRequest ordersRequest =
+            EGifterOrdersRequest.oneRewardsChoiceCard(eventDetails, completionRecord.currency(), poNumber);
+
+        try {
+            return egifterService.createOrder(ordersRequest);
+        } catch (Exception e) {
+            log.error("Failed to order eGift card from eGifter", e);
+            throw new VerificationException("Failed to order eGift card: " + e.getMessage());
+        }
+    }
+
+    private void completeVerification(
+        String completionKey, String verifyUrl,
+        String completionId, EGifterOrdersResponse eGifterOrdersResponse
+    ) {
+        tokenService.storePrizeCompletion(completionKey, verifyUrl, completionId, eGifterOrdersResponse);
+        tokenService.removeCompletionToken(completionId);
+    }
+
+    private record SCMValidationContext(SCMUserValidation.SupportedSCM scm, SCMUserValidation scmUserValidationService) {}
+
+    private record CompletionRecord(String completionId, String completionToken, String currency) {}
+}
