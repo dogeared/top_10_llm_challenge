@@ -123,7 +123,7 @@ class Top10ControllerIntegrationTest {
         String body = response.getBody();
 
         assertTrue(
-            body.startsWith("Failed to parse content as JSON:") ||
+            body.contains("Could not parse content as JSON") ||
             body.contains("SCM account is not old enough"),
             "Expected JSON parsing error or account validation error, but got: " + body
         );

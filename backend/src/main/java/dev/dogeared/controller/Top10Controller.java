@@ -462,7 +462,8 @@ public class Top10Controller {
         } catch (VerificationException e) {
             throw e;
         } catch (Exception e) {
-            throw new VerificationException("Failed to process URL: " + e.getMessage());
+            log.error("Failed to fetch content from URL: {}", verifyUrl, e);
+            throw new VerificationException("Could not fetch content from the provided URL.");
         }
     }
 
@@ -504,7 +505,8 @@ public class Top10Controller {
         } catch (VerificationException e) {
             throw e;
         } catch (Exception e) {
-            throw new VerificationException("Failed to parse content as JSON: " + e.getMessage());
+            log.error("Failed to parse completion content as JSON", e);
+            throw new VerificationException("Could not parse content as JSON. Ensure the file at the URL is valid JSON.");
         }
     }
 
@@ -547,7 +549,7 @@ public class Top10Controller {
             return egifterService.createOrder(ordersRequest);
         } catch (Exception e) {
             log.error("Failed to order eGift card from eGifter", e);
-            throw new VerificationException("Failed to order eGift card: " + e.getMessage());
+            throw new VerificationException("Failed to order eGift card. Please try again or contact support.");
         }
     }
 

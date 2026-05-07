@@ -450,7 +450,7 @@ class Top10ControllerProofTest {
                 () -> controller.proof(mockRequest, request)
             );
 
-            assertTrue(exception.getMessage().contains("Failed to process URL"));
+            assertTrue(exception.getMessage().contains("Could not fetch content from the provided URL"));
         }
 
         @Test
@@ -521,7 +521,7 @@ class Top10ControllerProofTest {
                 () -> controller.proof(mockRequest, request)
             );
 
-            assertTrue(exception.getMessage().contains("Failed to parse content as JSON"));
+            assertTrue(exception.getMessage().contains("Could not parse content as JSON"));
         }
         
         @Test
