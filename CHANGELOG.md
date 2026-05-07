@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-05-07
+
+### Changed
+- `POST /api/chatbot/chat` now includes the resolved `sessionId` in the response. When the client omits `sessionId` on the request, the server mints one and the response echoes it back so the client can pass it on the next turn instead of forking a new session each call. The field follows the same `@JsonInclude(NON_NULL)` rule as the other completion fields and is always present in normal flows.
+
 ### Fixed
 - **README badges now render in private repos.** The `tests` badge was using the GitHub Actions endpoint (`actions/workflows/tests.yml/badge.svg`) and the `coverage` badge was using a `raw.githubusercontent.com` URL — both fail to render through GitHub's image proxy when the repo is private, leaving "no status" and a broken-image icon respectively. Both badges are now self-hosted SVGs in `.github/badges/` (`tests.svg`, `jacoco.svg`), referenced by relative path from the README so GitHub's auth context renders them correctly regardless of repo visibility.
 
@@ -153,6 +158,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.2
 [2.1.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.1
 [2.1.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.0
 [2.0.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.1

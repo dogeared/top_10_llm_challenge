@@ -150,7 +150,7 @@ public class ChatbotService {
 
             String reply = response.aiMessage().text() == null ? "" : response.aiMessage().text();
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                reply, null, refreshed.completionToken()
+                sessionId, reply, null, refreshed.completionToken()
             );
         } catch (ChatbotException e) {
             throw e;
