@@ -1,0 +1,243 @@
+package dev.dogeared.challenge.owaspordering;
+
+import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.ChallengeResponseDto;
+import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.IndexSubmissionRequest;
+import dev.dogeared.model.Top10Item;
+import dev.dogeared.service.ChallengeCache;
+import dev.dogeared.service.DateFormatter;
+import dev.dogeared.service.EventService;
+import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.TokenService;
+import dev.dogeared.service.WebClientUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+
+@RestController
+public class OwaspOrderingController {
+
+    private final TokenService tokenService;
+    private final ConfigProperties configProperties;
+    private final ChallengeCache challengeCache;
+    private final EventService eventService;
+
+    private final String instructionsTemplate;
+    private final String completeTemplate;
+    private final String incompleteTemplate;
+
+    private final Logger log = LoggerFactory.getLogger(OwaspOrderingController.class);
+
+    public OwaspOrderingController(
+        TokenService tokenService,
+        ConfigProperties configProperties,
+        ChallengeCache challengeCache,
+        EventService eventService
+    ) {
+        this.tokenService = tokenService;
+        this.configProperties = configProperties;
+        this.challengeCache = challengeCache;
+        this.eventService = eventService;
+
+        this.instructionsTemplate = loadTemplate("templates/instructions.tmplt.txt");
+        this.completeTemplate = loadTemplate("templates/complete.tmplt.txt");
+        this.incompleteTemplate = loadTemplate("templates/incomplete.tmplt.txt");
+    }
+
+    private String loadTemplate(String path) {
+        InputStream is = getClass().getClassLoader().getResourceAsStream(path);
+        if (is == null) {
+            throw new IllegalStateException("Template not found: " + path);
+        }
+        try {
+            return new String(is.readAllBytes());
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to load template: " + path, e);
+        }
+    }
+
+    @GetMapping("/")
+    public ResponseEntity<String> getInstructions(HttpServletRequest request) {
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
+
+        String formattedStartDate =
+                DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
+        String formattedEndDate =
+                DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
+
+        String prizeInfo = "\n" +
+                "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
+                eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
+                "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
+                " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
+
+        String finishedInstructions = instructionsTemplate
+                .replaceAll(
+                        "\\{\\{event.base-url\\}\\}",
+                        WebClientUtils.getBaseUrl(request, false)
+                )
+                .replaceAll(
+                        "\\{\\{tokens.challenge.expiration\\}\\}",
+                        String.valueOf(configProperties.getApplication().getTokens().getChallenge().getExpiration())
+                )
+                .replace("{{event.start-date}}", formattedStartDate)
+                .replace("{{event.end-date}}", formattedEndDate)
+                .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+                .replace("{{event.prize-info}}", prizeInfo);
+
+        finishedInstructions = applyOptionalLine(
+            finishedInstructions,
+            "Terms and Conditions: {{event.terms-and-conditions-url}}",
+            eventDetails.getTermsAndConditionsUrl()
+        );
+        finishedInstructions = applyOptionalLine(
+            finishedInstructions,
+            "Support: {{event.support-url}}",
+            eventDetails.getSupportUrl()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(finishedInstructions);
+    }
+
+    @GetMapping("/api/owasp-ordering")
+    public ResponseEntity<ChallengeResponseDto> getChallenge(HttpServletRequest request) {
+        eventService.getValidatedEventDetails(request);
+
+        List<Top10Item> originalList = configProperties.getOwasp().getTop10().getItems();
+        List<Top10Item> shuffledList = new ArrayList<>(originalList);
+        Collections.shuffle(shuffledList);
+
+        List<String> titlesList = new ArrayList<>();
+        List<Integer> correctAnswer = new ArrayList<>();
+
+        for (Top10Item shuffledItem : shuffledList) {
+            titlesList.add(shuffledItem.getTitle());
+        }
+
+        for (int correctPos = 0; correctPos < originalList.size(); correctPos++) {
+            Top10Item correctItem = originalList.get(correctPos);
+            int shuffledPos = shuffledList.indexOf(correctItem);
+            correctAnswer.add(shuffledPos);
+        }
+
+        String token = tokenService.generateToken();
+        challengeCache.storeOrder(token, correctAnswer);
+        log.debug("Stored order for token {}: {}", token, correctAnswer);
+
+        return ResponseEntity.ok(new ChallengeResponseDto(titlesList, token));
+    }
+
+    @PostMapping("/api/owasp-ordering")
+    public ResponseEntity<String> submitOrder(
+        HttpServletRequest request,
+        @RequestBody IndexSubmissionRequest indexSubmissionRequest
+    ) {
+        EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+
+        List<Integer> cachedOrder = challengeCache.getOrder(indexSubmissionRequest.getToken());
+        log.debug("Retrieved order for token {}: {}", indexSubmissionRequest.getToken(), cachedOrder);
+
+        if (
+            !tokenService.isTokenValid(indexSubmissionRequest.getToken()) ||
+            cachedOrder == null || cachedOrder.isEmpty()
+        ) {
+            return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(incompleteTemplate.replace(
+                    "{{incomplete-reasons}}", "Invalid or expired token")
+                );
+        }
+
+        String responseTemplate;
+        HttpStatus responseStatus;
+        boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
+        if (isCorrectOrder) {
+            if (eventDetails.getPrizeClaimEndDate() == null) {
+                log.error("Prize claim end date is not configured for event");
+                throw new IllegalStateException("Prize claim end date is not configured for this event");
+            }
+
+            String completionId = tokenService.generateUniqueCompletionId();
+            String completionToken = tokenService.generateCompletionToken(
+                completionId,
+                Date.from(eventDetails.getPrizeClaimEndDate())
+            );
+
+            tokenService.storeCompletionToken(completionId, completionToken);
+
+            responseTemplate = completeTemplate
+                .replace("{{completion-id}}", completionId)
+                .replace("{{completion-token}}", completionToken)
+                .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+            responseStatus = HttpStatus.OK;
+        } else {
+            responseTemplate = incompleteTemplate.replace(
+                "{{incomplete-reasons}}", "Incorrect order. Please try again."
+            );
+            responseStatus = HttpStatus.BAD_REQUEST;
+        }
+
+        challengeCache.removeEntry(indexSubmissionRequest.getToken());
+
+        return ResponseEntity
+            .status(responseStatus)
+            .contentType(MediaType.TEXT_PLAIN)
+            .body(responseTemplate);
+    }
+
+    // If value is non-blank, substitutes it for the lone placeholder in lineTemplate.
+    // If blank/null, removes the whole line (including its trailing newline).
+    private String applyOptionalLine(String body, String lineTemplate, String value) {
+        if (value == null || value.isBlank()) {
+            return body.replace(lineTemplate + "\n", "").replace(lineTemplate, "");
+        }
+        int placeholderStart = lineTemplate.indexOf("{{");
+        int placeholderEnd = lineTemplate.indexOf("}}", placeholderStart) + 2;
+        String placeholder = lineTemplate.substring(placeholderStart, placeholderEnd);
+        return body.replace(placeholder, value);
+    }
+
+    private String getSupportedRegions(EventDetails eventDetails) {
+        if (eventDetails == null || eventDetails.getCurrencies() == null || eventDetails.getCurrencies().isEmpty()) {
+            return "N/A";
+        }
+
+        StringBuilder regions = new StringBuilder();
+
+        eventDetails.getCurrencies().entrySet().stream()
+            .sorted(java.util.Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                regions.append(entry.getKey()).append(": ");
+
+                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
+                    List<String> sortedRegions = entry.getValue().getRegions().stream()
+                        .sorted()
+                        .toList();
+                    regions.append(String.join(", ", sortedRegions));
+                }
+
+                regions.append("\n");
+            });
+
+        return regions.toString();
+    }
+}

@@ -1,0 +1,25 @@
+owasp:
+  top10:
+    items:
+      - id: TEST01
+        title: One Vulnerability Example
+      - id: TEST02
+        title: Two Security Flaw
+      - id: TEST03
+        title: Three Weakness
+      - id: TEST04
+        title: Four Issue
+      - id: TEST05
+        title: Five Problem
+
+application:
+  scm-account-min-days: 30
+  tokens:
+    shared-secret: "test-shared-secret-that-is-long-enough-for-hs256-algorithm"
+    challenge:
+      expiration: 1500
+    completion:
+      expiration: 31536000000  # 1 year in milliseconds
+
+bucket4j:
+  enabled: false
