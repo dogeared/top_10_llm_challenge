@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-05-07
+
+Patch release: graceful error handling for the chatbot endpoint.
+
+### Fixed
+- `POST /api/chatbot/chat` no longer returns a generic 500 with no body when an upstream call fails (most commonly: missing `ANTHROPIC_API_KEY`, but also rate-limit, network, or any other Anthropic SDK exception). The endpoint now returns **HTTP 503** with `{"success": false, "message": "Chatbot is temporarily unavailable. Please try again in a few moments."}` and the controller logs the full stack trace at `ERROR` so operators can diagnose.
+
+### Added
+- `dev.dogeared.exception.ChatbotException` for chatbot-domain failures.
+- `GlobalExceptionHandler.handleChatbotException` mapping → 503.
+- `ChatbotService.chat` now catches `RuntimeException`, logs `session={} event={}` plus the full exception, and rethrows as `ChatbotException` with a clean user-facing message.
+
 ## [2.0.0] - 2026-05-06
 
 Major restructure into a multi-module Maven project, addition of a second challenge type, and platform upgrade.
@@ -101,6 +113,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.0.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.1
 [2.0.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.0
 [1.4.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/1.4.2
 [1.4.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/1.4.0
