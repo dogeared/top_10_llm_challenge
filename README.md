@@ -64,7 +64,7 @@ Each module's README has module-scoped dev/test instructions.
 
 ### Chatbot challenge
 
-1. `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`. *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
+1. `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`. The response always echoes back the resolved `sessionId` (server-minted if you omit it on the first turn — pass it on subsequent turns to keep the same conversation). *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response also carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
 
 Rate limiting: `/api/chatbot/.*` is capped at 3 req/min; the rest of `/api/.*` at 5 req/min.
 
