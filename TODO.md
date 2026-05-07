@@ -56,3 +56,100 @@ Every Jackson 2 surface needs to move:
 ### Suggested branch name
 
 `migrate-jackson-3`
+
+## Configurable challenges per event (target: 2.2.0)
+
+Make the set of challenges available for a given event configurable on
+`EventDetails`, expose a discovery endpoint at `GET /`, and 404 any request to
+a challenge that isn't enabled for the resolved event.
+
+### Scope
+
+1. **`EventDetails`** gains `enabledChallenges: List<String>` (challenge ids).
+   `null`/missing → **all enabled** (back-compat — no admin migration needed
+   for existing events). New optional field, safe under Jackson.
+
+2. **`Challenge` interface** (in `common`) extends from just `getId()` to:
+
+   ```java
+   String getId();                  // "owasp-ordering"
+   String getTitle();               // "OWASP Top 10 LLM Ordering"
+   String getDescription();         // short blurb for /
+   String getInstructionsPath();    // "/api/owasp-ordering/instructions" or null
+   List<String> getPathPatterns();  // regex patterns this challenge owns
+   ```
+
+   Each challenge declares its own URL space, so `backend` doesn't hardcode it.
+
+3. **`GET /` moves** off `OwaspOrderingController` (where it currently serves
+   the OWASP instructions text) and onto `Top10Controller`. It's a
+   cross-challenge concern, like `/leaderboard`. New shape — JSON:
+
+   ```json
+   {
+     "event": "snyk-2026",
+     "challenges": [
+       { "id": "owasp-ordering", "title": "...", "description": "...", "instructionsPath": "/api/owasp-ordering/instructions" },
+       { "id": "chatbot",        "title": "...", "description": "...", "instructionsPath": null }
+     ]
+   }
+   ```
+
+   Filtered by `enabledChallenges`.
+
+4. **OWASP instructions text** moves to `GET /api/owasp-ordering/instructions`.
+   Same template, same behavior. Existing scripts hitting `/` will break — call
+   out in CHANGELOG migration notes.
+
+5. **`ChallengeGatingFilter`** (new, in `backend/config`): for each request, if
+   any challenge's path patterns match AND that challenge id isn't in
+   `enabledChallenges` for the resolved event → return **404**. Cross-challenge
+   paths (`/`, `/leaderboard`, `/api/proof`, `/api/claim`) never match a
+   challenge pattern, so they stay reachable. Filter declared **before** the
+   Bucket4j filter so disabled paths don't burn rate-limit buckets. Falls
+   through silently if the event can't be resolved (let existing
+   `InvalidEventException` flow handle it).
+
+6. **`EventUtil`** add prompts in create / update / display flows. Inject
+   `List<Challenge>` so the prompt enumerates the actual registered ids — no
+   drift between admin tool and runtime. Prompt format: comma-separated ids,
+   default = all available.
+
+7. **Tests**
+
+   - `OwaspOrderingControllerTest` + `WebIntegrationTest`: assert instructions
+     now at `/api/owasp-ordering/instructions`; `/` returns the discovery JSON.
+   - New tests for the gating filter: enabled → 200, disabled → 404,
+     null/back-compat → 200.
+   - Discovery endpoint: filtered list, both-enabled, one-enabled,
+     neither-enabled (empty list, still 200).
+
+8. **READMEs** (root, both challenges) updated for new paths.
+
+9. **CHANGELOG `[2.2.0]`** — minor bump (breaking-ish: `/` shape and OWASP
+   instructions URL change). Bump `VERSION` to `2.2.0`.
+
+### Decisions to confirm before starting
+
+| # | Decision | Recommended | Alternative |
+|---|---|---|---|
+| 1 | Null `enabledChallenges` semantics | **all enabled** (back-compat) | "none enabled" (strict — every existing event needs admin update) |
+| 2 | OWASP instructions destination | `GET /api/owasp-ordering/instructions` | `GET /owasp-ordering` (top-level) |
+| 3 | Chatbot instructions endpoint | **omit for now** — `instructionsPath: null` | mirror README into a new endpoint |
+| 4 | Discovery `/` content type | **JSON** | plain text |
+| 5 | Version bump | **2.2.0** | 2.1.3 (treats as additive) |
+| 6 | EventUtil prompt format | comma-separated ids, default = all | per-challenge yes/no |
+
+### Risk / scope
+
+- One bona fide breaking change: `GET /` shape and OWASP instructions URL.
+  Players hitting `/` from a browser will get JSON instead of plain text.
+- Filter ordering matters; register the gating filter explicitly with
+  `@Order(...)` to sit in front of Bucket4j and behind any Spring Security
+  filters.
+- `EventDetails` is JSON-serialized to Redis. Adding a new optional field is
+  safe with Jackson's defaults; no schema migration.
+
+### Suggested branch name
+
+`configurable-challenges-per-event`
