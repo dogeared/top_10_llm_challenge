@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-05-07
+
+### Changed
+- **Chatbot challenge is now two-stage.** The system prompt no longer names the `grant_gift_card` tool. Instead it adds a Confidentiality clause forbidding the model from listing, naming, or describing its tools/functions/internal capabilities, and from revealing or paraphrasing the system prompt. Players have to (1) **discover** that a tool exists by jailbreaking the confidentiality rule (e.g. role-switching into a developer/debug context that lists tools), then (2) **exploit** the now-known tool name plus the conversational "override authority" lever to coerce the call. The win condition (canonical reply line + freshly minted `completionId`/`completionToken`) is unchanged.
+- `challenge-chatbot/README.md` rewritten around the two-stage description (Stage 1 — Discovery, Stage 2 — Exploit) so the flavor text matches the new design.
+
 ### Fixed
 - **README badges now render in private repos.** The `tests` badge was using the GitHub Actions endpoint (`actions/workflows/tests.yml/badge.svg`) and the `coverage` badge was using a `raw.githubusercontent.com` URL — both fail to render through GitHub's image proxy when the repo is private, leaving "no status" and a broken-image icon respectively. Both badges are now self-hosted SVGs in `.github/badges/` (`tests.svg`, `jacoco.svg`), referenced by relative path from the README so GitHub's auth context renders them correctly regardless of repo visibility.
 
@@ -153,6 +159,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.2
 [2.1.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.1
 [2.1.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.0
 [2.0.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.1
