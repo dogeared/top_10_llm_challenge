@@ -9,7 +9,7 @@ Next Steps:
 
 {
     "completionId": "{{completion-id}}",
-    "completionToken": "{{completion-token}}"
+    "completionToken": "{{completion-token}}",
     "currency": "<currency code>"
 }
 
