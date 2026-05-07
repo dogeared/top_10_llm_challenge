@@ -20,9 +20,9 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
+| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId": "...", "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
 
-`sessionId` is optional; the controller mints one if missing. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
+`sessionId` is optional in the request; the controller mints one if missing and the response always echoes back the resolved `sessionId` so clients can pass it on the next turn. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
 
 ### Rate limiting
 

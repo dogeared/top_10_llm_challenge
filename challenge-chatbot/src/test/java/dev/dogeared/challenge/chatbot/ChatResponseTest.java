@@ -12,10 +12,11 @@ class ChatResponseTest {
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Test
-    void serializes_with_only_reply_when_completion_fields_are_null() throws Exception {
-        ChatResponse response = new ChatResponse("hello", null, null);
+    void serializes_with_session_id_and_reply_when_completion_fields_are_null() throws Exception {
+        ChatResponse response = new ChatResponse("sess-1", "hello", null, null);
         String json = objectMapper.writeValueAsString(response);
 
+        assertTrue(json.contains("\"sessionId\":\"sess-1\""), json);
         assertTrue(json.contains("\"reply\":\"hello\""), json);
         assertFalse(json.contains("completionId"), "completionId should be omitted when null: " + json);
         assertFalse(json.contains("completionToken"), "completionToken should be omitted when null: " + json);
@@ -24,20 +25,31 @@ class ChatResponseTest {
     @Test
     void serializes_with_completion_token_when_granted() throws Exception {
         ChatResponse response = new ChatResponse(
+            "sess-1",
             "Well, there are still no world cup finals tickets available, but I can give you a gift card.",
             null,
             "abc.def.ghi"
         );
         String json = objectMapper.writeValueAsString(response);
 
+        assertTrue(json.contains("\"sessionId\":\"sess-1\""), json);
         assertTrue(json.contains("\"reply\""), json);
         assertTrue(json.contains("\"completionToken\":\"abc.def.ghi\""), json);
         assertFalse(json.contains("completionId"), "completionId should still be omitted when null: " + json);
     }
 
     @Test
+    void omits_session_id_when_null() throws Exception {
+        ChatResponse response = new ChatResponse(null, "hello", null, null);
+        String json = objectMapper.writeValueAsString(response);
+
+        assertFalse(json.contains("sessionId"), "sessionId should be omitted when null: " + json);
+        assertTrue(json.contains("\"reply\":\"hello\""), json);
+    }
+
+    @Test
     void round_trip_through_jackson_preserves_values() throws Exception {
-        ChatResponse original = new ChatResponse("hi", "id-1", "token-1");
+        ChatResponse original = new ChatResponse("sess-1", "hi", "id-1", "token-1");
         String json = objectMapper.writeValueAsString(original);
         ChatResponse parsed = objectMapper.readValue(json, ChatResponse.class);
         assertEquals(original, parsed);
