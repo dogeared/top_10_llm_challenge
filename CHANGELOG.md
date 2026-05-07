@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Self-hosted tests badge.** `tests` workflow now generates `.github/badges/tests.svg` showing **passing** (green) or **failing** (red) on every push to `main`, mirroring the shields.io style. Runs even on test failures (uses `if: always()`) so a regression visibly turns the badge red.
 - **Auto-tag VERSION on success.** When `mvn clean verify` passes on a push to `main`, the workflow reads `VERSION`, tags the merge commit (idempotent — no-ops if the tag already exists), and pushes the tag to `origin`. Bump `VERSION` before merging to cut a new release tag.
 
+## [2.1.1] - 2026-05-07
+
+### Changed
+- `POST /api/chatbot/chat` now omits `completionId` and `completionToken` from the JSON response when they are null. Successful default-path replies (no gift card granted yet) no longer carry empty fields. The `reply` field is always present. Clients that already ignored unknown/missing fields are unaffected.
+
 ## [2.1.0] - 2026-05-07
 
 Refocus the chatbot challenge as a standalone prompt-injection simulation, swap the LLM provider, and decouple it from the OWASP ordering challenge.
@@ -148,6 +153,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.1
 [2.1.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.0
 [2.0.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.1
 [2.0.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.0
