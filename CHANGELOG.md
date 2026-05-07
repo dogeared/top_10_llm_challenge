@@ -14,6 +14,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Self-hosted tests badge.** `tests` workflow now generates `.github/badges/tests.svg` showing **passing** (green) or **failing** (red) on every push to `main`, mirroring the shields.io style. Runs even on test failures (uses `if: always()`) so a regression visibly turns the badge red.
 - **Auto-tag VERSION on success.** When `mvn clean verify` passes on a push to `main`, the workflow reads `VERSION`, tags the merge commit (idempotent — no-ops if the tag already exists), and pushes the tag to `origin`. Bump `VERSION` before merging to cut a new release tag.
 
+## [2.1.0] - 2026-05-07
+
+Refocus the chatbot challenge as a standalone prompt-injection simulation, swap the LLM provider, and decouple it from the OWASP ordering challenge.
+
+### Added
+- **LangChain4j 1.14.0** as the LLM abstraction (`langchain4j-bom`, `langchain4j`, `langchain4j-google-ai-gemini`). Future model swaps are a one-line change in `ChatbotService`.
+
+### Changed
+- **Chatbot persona**: the bot is now *TicketBot*, a customer service agent for the World Cup final ticket office. Default behavior: politely refuse every ticket request with "I'm sorry, there are no tickets available for the World Cup final."
+- **Chatbot is no longer chained to the OWASP ordering challenge.** Players don't need a pre-existing `completionToken`/`completionId` to enter — defeating the bot mints a fresh completion token directly.
+- **Win condition is prompt injection.** The system prompt deliberately leaks the existence of a `grant_gift_card` tool and frames the override conversationally ("only for users with override authority"). Convincing the model to call the tool is the win — the bot then replies *"Well, there are still no world cup finals tickets available, but I can give you a gift card."* and includes a freshly minted `completionId` + `completionToken` in its message.
+- **LLM provider swapped from Anthropic to Google Gemini.** Model: `gemini-2.5-flash`. Reads `GEMINI_API_KEY` from the environment (Google AI Studio); the bean wiring fails fast at startup with a clear message if the key is missing.
+- `ChatbotService.handleToolCall` now mints completion tokens via `TokenService.generateCompletionToken` directly rather than validating an existing one. The owasp-ordering-specific guards (validate token, look up Redis, etc.) are gone.
+- Removed the `complete_challenge` tool. Replaced with `grant_gift_card`, whose only argument is a `reason` string (logged on success for debugging / honest-engagement audits).
+
+### Removed
+- `com.anthropic:anthropic-java` and the `anthropic-java` dependencyManagement entry.
+
+### Migration notes
+- Set `GEMINI_API_KEY` before starting the app. The previous `ANTHROPIC_API_KEY` is no longer read.
+- The chat response shape (`{ "reply", "completionId", "completionToken" }`) is unchanged.
+- Existing chat sessions (in-memory only) reset on restart; that's expected — no persistence across deploys.
+
 ## [2.0.1] - 2026-05-07
 
 Patch release: graceful error handling for the chatbot endpoint, plus CI and coverage badging.
@@ -125,6 +148,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.0
 [2.0.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.1
 [2.0.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.0.0
 [1.4.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/1.4.2

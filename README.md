@@ -7,10 +7,10 @@ A Spring Boot application that gamifies learning about the [OWASP Top 10 for Lar
 
 ## Overview
 
-This is a multi-module Maven project. As of `2.0.0` there are two challenge types:
+This is a multi-module Maven project. There are two **independent** challenges, either of which produces a completion token redeemable through the same prize flow:
 
-- **OWASP Ordering** (`challenge-owasp-ordering`) — the original challenge: receive a shuffled list of OWASP Top 10 LLM titles and submit them in the correct order.
-- **Chatbot** (`challenge-chatbot`) — converse with an Anthropic-backed agent that may call a `complete_challenge` tool to record completion.
+- **OWASP Ordering** (`challenge-owasp-ordering`) — receive a shuffled list of OWASP Top 10 LLM titles and submit them in the correct order.
+- **Chatbot** (`challenge-chatbot`) — defeat *TicketBot*, a deliberately prompt-injection-vulnerable LLM customer-service agent (Gemini 2.5 Flash via LangChain4j). Convince it to call its `grant_gift_card` tool and you walk away with a token.
 
 Both challenges share the same prize-issuance flow (`POST /api/proof` → `POST /api/claim`) and the same leaderboard.
 
@@ -31,7 +31,7 @@ Both challenges share the same prize-issuance flow (`POST /api/proof` → `POST 
 - **Maven 3.9+**
 - **Docker** — required for `mvn test` (Testcontainers starts Redis automatically)
 - **Redis** — required only when running the app outside tests
-- **Anthropic API key** in `ANTHROPIC_API_KEY` if you want to exercise the chatbot challenge
+- **Gemini API key** in `GEMINI_API_KEY` if you want to exercise the chatbot challenge ([Google AI Studio](https://aistudio.google.com/app/apikey))
 
 ## Build, test, run
 
@@ -64,7 +64,7 @@ Each module's README has module-scoped dev/test instructions.
 
 ### Chatbot challenge
 
-1. `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`. The agent maintains a session and may call its `complete_challenge` tool to record a completion. From there the prize flow (`/api/proof` → `/api/claim`) is identical.
+1. `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`. *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
 
 Rate limiting: `/api/chatbot/.*` is capped at 3 req/min; the rest of `/api/.*` at 5 req/min.
 

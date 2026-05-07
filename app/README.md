@@ -22,8 +22,8 @@ Output: `app/target/top10-app.jar` (Spring Boot fat jar).
 # Redis must be running
 docker run -d --name redis -p 6379:6379 redis:7-alpine
 
-# Anthropic key required for the chatbot challenge
-export ANTHROPIC_API_KEY=sk-ant-...
+# Gemini key required for the chatbot challenge (https://aistudio.google.com/app/apikey)
+export GEMINI_API_KEY=AIza...
 
 java -jar app/target/top10-app.jar
 ```
