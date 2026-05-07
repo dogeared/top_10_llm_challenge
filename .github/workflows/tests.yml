@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Need history so we can push the badge commit back to main.
+          # Need history so we can push the badge commit + tag back to main.
           fetch-depth: 0
 
       - name: Set up Java 25 (Temurin)
@@ -25,15 +25,16 @@ jobs:
           java-version: 25
           cache: maven
 
-      # Testcontainers needs a running Docker daemon — pre-installed on ubuntu-latest.
+      # Testcontainers needs a Docker daemon — preinstalled on ubuntu-latest.
 
       - name: Build, test, and produce JaCoCo aggregate report
+        id: test
         run: mvn -B --no-transfer-progress clean verify
 
-      # Generate the coverage badge from the aggregate CSV. Only on push-to-main
-      # so PR runs don't try to commit anything back.
+      # ---- Badges + tag (push to main only) ----
+
       - name: Generate coverage badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
         uses: cicirello/jacoco-badge-generator@v2
         with:
           jacoco-csv-file: coverage/target/site/jacoco-aggregate/jacoco.csv
@@ -41,15 +42,61 @@ jobs:
           coverage-badge-filename: jacoco.svg
           generate-branches-badge: false
 
-      - name: Commit badge if changed
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # Self-host the tests badge so README renders correctly even for private repos.
+      # Runs on every push to main regardless of test outcome — passing or failing.
+      - name: Generate tests badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && always()
+        run: |
+          mkdir -p .github/badges
+          if [[ "${{ steps.test.outcome }}" == "success" ]]; then
+            COLOR="#4c1"
+            TEXT="passing"
+            TEXT_LEN="490"
+            RIGHT_W="55"
+            TOTAL_W="92"
+            TEXT_X="635"
+          else
+            COLOR="#e05d44"
+            TEXT="failing"
+            TEXT_LEN="450"
+            RIGHT_W="51"
+            TOTAL_W="88"
+            TEXT_X="615"
+          fi
+          cat > .github/badges/tests.svg <<EOF
+          <svg xmlns="http://www.w3.org/2000/svg" width="${TOTAL_W}" height="20" role="img" aria-label="tests: ${TEXT}"><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="${TOTAL_W}" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="37" height="20" fill="#555"/><rect x="37" width="${RIGHT_W}" height="20" fill="${COLOR}"/><rect width="${TOTAL_W}" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="195" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="270">tests</text><text x="195" y="140" transform="scale(.1)" fill="#fff" textLength="270">tests</text><text aria-hidden="true" x="${TEXT_X}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="${TEXT_LEN}">${TEXT}</text><text x="${TEXT_X}" y="140" transform="scale(.1)" fill="#fff" textLength="${TEXT_LEN}">${TEXT}</text></g></svg>
+          EOF
+
+      - name: Commit badges if changed
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && always()
         run: |
           if [[ -n "$(git status --porcelain .github/badges/)" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add .github/badges/
-            git commit -m "chore: update coverage badge [skip ci]"
+            git commit -m "chore: update badges [skip ci]"
             git push
           else
-            echo "Badge unchanged; nothing to commit."
+            echo "Badges unchanged; nothing to commit."
+          fi
+
+      # Tag the merge commit with the current VERSION when tests pass.
+      # Idempotent: skips if the tag already exists, so re-runs and version-less
+      # commits don't fail the pipeline.
+      - name: Tag VERSION on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if [[ -z "$VERSION" ]]; then
+            echo "VERSION file is empty; skipping tag."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "$VERSION" >/dev/null 2>&1; then
+            echo "Tag $VERSION already exists; nothing to do."
+          else
+            git tag -a "$VERSION" -m "Release $VERSION"
+            git push origin "$VERSION"
+            echo "Tagged $VERSION"
           fi
