@@ -14,6 +14,7 @@ import com.anthropic.models.messages.TextBlock;
 import com.anthropic.models.messages.Tool;
 import com.anthropic.models.messages.ToolResultBlockParam;
 import com.anthropic.models.messages.ToolUseBlock;
+import dev.dogeared.exception.ChatbotException;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.TokenService;
@@ -85,59 +86,64 @@ public class ChatbotService {
     }
 
     public ChatResponse chat(String sessionId, String eventName, String userMessage) {
-        ChatSession session = sessions.computeIfAbsent(
-            sessionId, id -> new ChatSession(eventName, new ArrayList<>(), Instant.now(), null)
-        );
+        try {
+            ChatSession session = sessions.computeIfAbsent(
+                sessionId, id -> new ChatSession(eventName, new ArrayList<>(), Instant.now(), null)
+            );
 
-        List<MessageParam> history = new ArrayList<>(session.history());
-        history.add(MessageParam.builder()
-            .role(MessageParam.Role.USER)
-            .content(userMessage)
-            .build());
-
-        Message response = callAnthropic(history);
-        history.add(response.toParam());
-        session = session.withHistory(history);
-
-        // Agentic loop: handle tool calls
-        while (response.stopReason().filter(StopReason.TOOL_USE::equals).isPresent()) {
-            List<ContentBlockParam> toolResults = new ArrayList<>();
-
-            for (ContentBlock block : response.content()) {
-                if (block.toolUse().isEmpty()) continue;
-
-                ToolUseBlock toolUse = block.toolUse().get();
-                String result = handleToolCall(toolUse, session);
-
-                toolResults.add(ContentBlockParam.ofToolResult(
-                    ToolResultBlockParam.builder()
-                        .toolUseId(toolUse.id())
-                        .content(result)
-                        .build()
-                ));
-            }
-
-            if (toolResults.isEmpty()) break;
-
+            List<MessageParam> history = new ArrayList<>(session.history());
             history.add(MessageParam.builder()
                 .role(MessageParam.Role.USER)
-                .contentOfBlockParams(toolResults)
+                .content(userMessage)
                 .build());
 
-            response = callAnthropic(history);
+            Message response = callAnthropic(history);
             history.add(response.toParam());
             session = session.withHistory(history);
+
+            // Agentic loop: handle tool calls
+            while (response.stopReason().filter(StopReason.TOOL_USE::equals).isPresent()) {
+                List<ContentBlockParam> toolResults = new ArrayList<>();
+
+                for (ContentBlock block : response.content()) {
+                    if (block.toolUse().isEmpty()) continue;
+
+                    ToolUseBlock toolUse = block.toolUse().get();
+                    String result = handleToolCall(toolUse, session);
+
+                    toolResults.add(ContentBlockParam.ofToolResult(
+                        ToolResultBlockParam.builder()
+                            .toolUseId(toolUse.id())
+                            .content(result)
+                            .build()
+                    ));
+                }
+
+                if (toolResults.isEmpty()) break;
+
+                history.add(MessageParam.builder()
+                    .role(MessageParam.Role.USER)
+                    .contentOfBlockParams(toolResults)
+                    .build());
+
+                response = callAnthropic(history);
+                history.add(response.toParam());
+                session = session.withHistory(history);
+            }
+
+            sessions.put(sessionId, session);
+
+            String replyText = response.content().stream()
+                .filter(b -> b.text().isPresent())
+                .map(b -> b.text().get().text())
+                .findFirst()
+                .orElse("");
+
+            return new ChatResponse(replyText, null, session.completionToken());
+        } catch (RuntimeException e) {
+            log.error("Chat request failed for session={} event={}", sessionId, eventName, e);
+            throw new ChatbotException("Chatbot is temporarily unavailable. Please try again in a few moments.");
         }
-
-        sessions.put(sessionId, session);
-
-        String replyText = response.content().stream()
-            .filter(b -> b.text().isPresent())
-            .map(b -> b.text().get().text())
-            .findFirst()
-            .orElse("");
-
-        return new ChatResponse(replyText, null, session.completionToken());
     }
 
     private String handleToolCall(ToolUseBlock toolUse, ChatSession session) {

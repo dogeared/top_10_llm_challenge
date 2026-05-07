@@ -1,9 +1,11 @@
 package dev.dogeared.controller;
 
+import dev.dogeared.exception.ChatbotException;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.exception.VerificationException;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.DateFormatter;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -49,5 +51,13 @@ public class GlobalExceptionHandler {
         response.put("success", false);
         response.put("message", e.getMessage());
         return ResponseEntity.badRequest().body(response);
+    }
+
+    @ExceptionHandler(ChatbotException.class)
+    public ResponseEntity<Map<String, Object>> handleChatbotException(ChatbotException e) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", false);
+        response.put("message", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(response);
     }
 }
