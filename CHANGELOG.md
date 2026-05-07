@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **README badges now render in private repos.** The `tests` badge was using the GitHub Actions endpoint (`actions/workflows/tests.yml/badge.svg`) and the `coverage` badge was using a `raw.githubusercontent.com` URL — both fail to render through GitHub's image proxy when the repo is private, leaving "no status" and a broken-image icon respectively. Both badges are now self-hosted SVGs in `.github/badges/` (`tests.svg`, `jacoco.svg`), referenced by relative path from the README so GitHub's auth context renders them correctly regardless of repo visibility.
+
+### Added
+- **Self-hosted tests badge.** `tests` workflow now generates `.github/badges/tests.svg` showing **passing** (green) or **failing** (red) on every push to `main`, mirroring the shields.io style. Runs even on test failures (uses `if: always()`) so a regression visibly turns the badge red.
+- **Auto-tag VERSION on success.** When `mvn clean verify` passes on a push to `main`, the workflow reads `VERSION`, tags the merge commit (idempotent — no-ops if the tag already exists), and pushes the tag to `origin`. Bump `VERSION` before merging to cut a new release tag.
+
 ## [2.0.1] - 2026-05-07
 
 Patch release: graceful error handling for the chatbot endpoint, plus CI and coverage badging.
