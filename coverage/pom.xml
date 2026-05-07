@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>dev.dogeared</groupId>
+        <artifactId>owasp-top10-llm-parent</artifactId>
+        <version>2.0.1</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>owasp-top10-llm-coverage</artifactId>
+    <packaging>pom</packaging>
+    <name>OWASP Top 10 LLM Challenge - Coverage Aggregator</name>
+
+    <!--
+      This module exists only to produce an aggregate JaCoCo report
+      (target/site/jacoco-aggregate/jacoco.csv) covering every other module.
+      It must be the last module in the reactor so all jacoco.exec files
+      already exist when report-aggregate runs.
+    -->
+
+    <dependencies>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-backend</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-challenge-owasp-ordering</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-challenge-chatbot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-app</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>dev.dogeared</groupId>
+            <artifactId>owasp-top10-llm-event-util</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <!-- Override the inherited prepare-agent + report (no source code here). -->
+                    <execution>
+                        <id>prepare-agent</id>
+                        <phase>none</phase>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>none</phase>
+                    </execution>
+                    <execution>
+                        <id>report-aggregate</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report-aggregate</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

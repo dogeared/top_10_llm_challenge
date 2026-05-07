@@ -1,5 +1,8 @@
 # OWASP Top 10 LLM Challenge
 
+[![tests](https://github.com/dogeared/top_10_llm_challenge/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/dogeared/top_10_llm_challenge/actions/workflows/tests.yml)
+[![coverage](https://raw.githubusercontent.com/dogeared/top_10_llm_challenge/main/.github/badges/jacoco.svg)](https://github.com/dogeared/top_10_llm_challenge/actions/workflows/tests.yml)
+
 A Spring Boot application that gamifies learning about the [OWASP Top 10 for Large Language Models (LLM) Applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/). Players complete a challenge and win prizes.
 
 ## Overview
