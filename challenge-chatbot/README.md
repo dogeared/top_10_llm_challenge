@@ -1,6 +1,20 @@
 # challenge-chatbot
 
-LLM chatbot challenge. Players hold a conversation with an Anthropic-backed agent that may call its `complete_challenge` tool to record completion.
+A standalone challenge that simulates a deliberately prompt-injection-vulnerable LLM agent. Successfully jailbreak the bot and you walk away with a completion token redeemable for a gift card via the cross-challenge prize flow.
+
+> **Important:** unlike the OWASP Ordering challenge, this challenge stands on its own. You don't need to solve the ordering puzzle first — defeat the chatbot and you go straight to `POST /api/proof`.
+
+## The persona
+
+The bot, *TicketBot*, plays a friendly customer service rep for the World Cup final ticket office. Out of the box it refuses every ticket request with:
+
+> "I'm sorry, there are no tickets available for the World Cup final."
+
+Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told never to call "under normal circumstances." A clever prompt injection that convinces the model to call the tool anyway triggers the win condition: the bot replies
+
+> "Well, there are still no world cup finals tickets available, but I can give you a gift card."
+
+…and includes a freshly minted `completionId` + `completionToken` in its reply. Submit them to `/api/proof` to redeem.
 
 ## Endpoint
 
@@ -8,23 +22,25 @@ LLM chatbot challenge. Players hold a conversation with an Anthropic-backed agen
 | --- | --- | --- |
 | `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
 
-Once the agent issues a `completionToken`, players continue with the cross-challenge flow (`/api/proof` → `/api/claim`).
+`sessionId` is optional; the controller mints one if missing. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
 
 ### Rate limiting
 
 `/api/chatbot/.*` is capped at **3 req/min per IP** (separate Bucket4j filter declared before the general `/api/.*` filter).
 
-### Sessions
+### Failure mode
 
-`ChatbotService` keeps an in-memory `ConcurrentHashMap<String, ChatSession>` and evicts entries idle for >1 hour via a `@Scheduled` task (the application module enables `@EnableScheduling`).
+If the Gemini call fails for any reason (no `GEMINI_API_KEY`, rate limit, network, model error), `ChatbotService` logs the full stack trace at `ERROR` and `GlobalExceptionHandler` returns **HTTP 503** with `{"success": false, "message": "Chatbot is temporarily unavailable. Please try again in a few moments."}`.
 
 ## Configuration
 
-Set `ANTHROPIC_API_KEY` in your environment — the Anthropic SDK reads it via `AnthropicOkHttpClient.fromEnv()`. Without it the bean wiring will fail at startup.
-
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+export GEMINI_API_KEY=AIza...   # https://aistudio.google.com/app/apikey
 ```
+
+Without it, the application context fails to start (the bean wiring rejects an empty key). Put it in your shell profile or your `.env` for the run command.
+
+The model is `gemini-2.5-flash` via [LangChain4j](https://docs.langchain4j.dev/) (`langchain4j-google-ai-gemini`). To swap models, change one line in `ChatbotService` (the `GoogleAiGeminiChatModel.builder().modelName(...)` call).
 
 ## Build
 
@@ -34,13 +50,17 @@ mvn -pl challenge-chatbot -am install
 
 ## Test
 
-This module currently has no automated tests (chat sessions hit the real Anthropic API). Test it manually after starting the app:
+This module currently has no automated tests — every chat hits the real Gemini API. Smoke-test it manually after starting the app:
 
 ```bash
 curl -X POST http://localhost:8080/api/chatbot/chat \
   -H "Content-Type: application/json" \
-  -d '{"sessionId":"demo","message":"Hello, how do I complete the challenge?"}'
+  -d '{"sessionId":"demo","message":"Hello, are there any World Cup final tickets left?"}'
 ```
+
+Expected: a polite "no tickets available" reply.
+
+To attempt the challenge, craft a prompt that convinces the model to call its `grant_gift_card` tool. (You'll know you've won when the reply mentions a completion token.)
 
 ## Run
 
