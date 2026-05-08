@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.KeyStorePrefix;
 import org.springframework.data.redis.core.RedisTemplate;

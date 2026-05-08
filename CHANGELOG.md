@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-05-07
+
+Jackson 3 migration: move our first-party code off the `com.fasterxml.jackson.{databind,core}` namespace and onto Spring Boot 4's auto-configured `tools.jackson` Jackson 3 ObjectMapper. Minor bump (vs. patch) because the Jackson namespace move + jjwt JSON-impl swap is a meaningful runtime-classpath change, not a routine internal refactor — anything outside the module that reflectively touched `com.fasterxml.jackson.databind.ObjectMapper` would notice. Annotations remain on the `com.fasterxml.jackson.annotation` namespace by design (Jackson 3.x deliberately reuses the Jackson 2.x annotation jar — see `jackson-base` 3.1.2's pom comment).
+
+### Changed
+- **`com.fasterxml.jackson.databind.*` → `tools.jackson.databind.*`** and **`...core.*` → `tools.jackson.core.*`** across 18 first-party Java files (services, controller, tests). Only databind/core move; annotations (`@JsonProperty`, `@JsonInclude`, `@JsonIgnoreProperties`) stay in `com.fasterxml.jackson.annotation.*`.
+- **`JsonProcessingException` → `JacksonException`** in `RedisJsonService` (4 catch sites). In Jackson 3 `JacksonException` extends `RuntimeException`, so the throws clauses simplify accordingly.
+- **`jjwt-jackson` → `jjwt-gson`** (parent pom + `backend/pom.xml`), bumped 0.12.6 → 0.13.0. jjwt 0.13.0's `jjwt-jackson` module still targets Jackson 2 (jjwt issue #1029, PR #1032 still open), and dragging `com.fasterxml.jackson.databind:2.x` back onto the classpath alongside Jackson 3 reintroduces the duplicate-namespace problem we are migrating away from. `jjwt-gson` ships at the same 0.13.0 release, depends only on `com.google.code.gson:gson`, and our jjwt API surface (`Jwts.builder/parser`, `Claims`, `Keys`) is JSON-impl-agnostic — verified by all token tests passing unchanged.
+
+### Removed
+- **`backend/.../config/JacksonConfig.java`** — Spring Boot 4 auto-configures a Jackson 3 `tools.jackson.databind.ObjectMapper`, so the explicit `@Bean ObjectMapper` (with manual `findAndRegisterModules()`) is dead weight. `findAndRegisterModules()` is gone in Jackson 3 anyway — modules auto-discover via SPI.
+- **`jackson-datatype-jsr310`** dropped from `backend/pom.xml`. Jackson 3.1.2 bundles Java time support directly in `tools.jackson.databind.ext.javatime.*`. The standalone artifact in the `tools.jackson` namespace is still 3.0.0-rc2 and would force a downgrade. Spring Boot 4's auto-configured ObjectMapper handles `Instant`/`LocalDateTime`/etc. out of the box.
+- **Read-as-String workaround** dropped in both `GitHubSCMUserValidationService` and `GitlabSCMUserValidationService`. The original code went `bodyToMono(String.class)` then `objectMapper.readTree(body)` to dodge a content-type quirk in Jackson 2's WebFlux codec; with Spring Boot 4's Jackson 3 codec the direct `bodyToMono(JsonNode.class)` works, so both services now decode straight to `JsonNode`.
+- **`objectMapper.findAndRegisterModules()`** removed from 5 test setUp/field-initializer sites. Jackson 3 auto-registers via SPI.
+
+### Verified
+- `mvn -B clean verify` BUILD SUCCESS, **206 tests pass** (178 backend + 11 owasp-ordering + 17 chatbot, 21 pre-existing GitHub-SCM `@Disabled` skipped — same as 2.1.4).
+- `snyk test --all-projects --severity-threshold=high` reports **no vulnerable paths** across all 8 projects.
+- Coverage unchanged (~77.6% instructions, per 2.1.3).
+
+### Notes
+- Jackson 2.x is still on the classpath transitively through **`langchain4j` 1.14.1** (chatbot module) and the shared `jackson-annotations` jar. Both are expected: langchain4j has not migrated yet (out of our control), and `jackson-annotations` is shared between Jackson 2 and 3 by upstream design.
+
 ## [2.1.4] - 2026-05-07
 
 Security release: clears all 8 high-severity transitives flagged by Snyk on `main`.

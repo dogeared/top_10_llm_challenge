@@ -1,7 +1,7 @@
 package dev.dogeared.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.exception.VerificationException;

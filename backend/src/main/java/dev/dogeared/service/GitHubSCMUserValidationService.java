@@ -1,7 +1,7 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,9 +60,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
         );
 
         try {
-            // Read as String, then parse with our Jackson 2 ObjectMapper. Spring 7's default
-            // WebClient codec uses Jackson 3, which can't deserialize Jackson 2 types like JsonNode.
-            String body = apiWebClient
+            JsonNode jsonNode = apiWebClient
                     .get()
                     .uri(apiPath)
                     .retrieve()
@@ -74,7 +72,7 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
                         }
                         return Mono.error(new IOException(message));
                     })
-                    .bodyToMono(String.class)
+                    .bodyToMono(JsonNode.class)
                     .timeout(Duration.ofSeconds(10))
                     .retryWhen(WebClientUtils.createApiRetrySpec())
                     .doOnError(error -> {
@@ -101,12 +99,11 @@ public class GitHubSCMUserValidationService implements SCMUserValidation {
                     })
                     .block();
 
-            if (body == null) {
+            if (jsonNode == null) {
                 // 404 or other expected null case
                 return null;
             }
 
-            JsonNode jsonNode = objectMapper.readTree(body);
             String createdAt = jsonNode.get("created_at").asText();
             log.debug("GitHub user '{}' created at: {}", username, createdAt);
             return new GitHubUser(username, createdAt);

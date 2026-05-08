@@ -73,7 +73,7 @@ no external dependency remaining.
 
 `migrate-jackson-3`
 
-## Configurable challenges per event (target: 2.2.0)
+## Configurable challenges per event (target: 2.3.0)
 
 Make the set of challenges available for a given event configurable on
 `EventDetails`, expose a discovery endpoint at `GET /`, and 404 any request to
@@ -142,8 +142,8 @@ a challenge that isn't enabled for the resolved event.
 
 8. **READMEs** (root, both challenges) updated for new paths.
 
-9. **CHANGELOG `[2.2.0]`** — minor bump (breaking-ish: `/` shape and OWASP
-   instructions URL change). Bump `VERSION` to `2.2.0`.
+9. **CHANGELOG `[2.3.0]`** — minor bump (breaking-ish: `/` shape and OWASP
+   instructions URL change). Bump `VERSION` to `2.3.0`.
 
 ### Decisions to confirm before starting
 
@@ -153,7 +153,7 @@ a challenge that isn't enabled for the resolved event.
 | 2 | OWASP instructions destination | `GET /api/owasp-ordering/instructions` | `GET /owasp-ordering` (top-level) |
 | 3 | Chatbot instructions endpoint | **omit for now** — `instructionsPath: null` | mirror README into a new endpoint |
 | 4 | Discovery `/` content type | **JSON** | plain text |
-| 5 | Version bump | **2.2.0** | 2.1.3 (treats as additive) |
+| 5 | Version bump | **2.3.0** | additive patch (treats as additive) |
 | 6 | EventUtil prompt format | comma-separated ids, default = all | per-challenge yes/no |
 
 ### Risk / scope
