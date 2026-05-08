@@ -31,6 +31,13 @@ import java.util.List;
 @RestController
 public class OwaspOrderingController {
 
+    // Per-challenge opening line for the shared complete.tmplt.txt body. Held
+    // here (not in the template file) so each challenge owns its framing — the
+    // template itself only carries the redemption surface (id, token, JSON,
+    // currencies, proof step) shared with the chatbot challenge.
+    private static final String COMPLETE_FIRST_LINE =
+        "Congrats! You have successfully ordered the OWASP Top 10 for LLMs";
+
     private final TokenService tokenService;
     private final ConfigProperties configProperties;
     private final ChallengeCache challengeCache;
@@ -184,10 +191,11 @@ public class OwaspOrderingController {
 
             tokenService.storeCompletionToken(completionId, completionToken);
 
-            responseTemplate = completeTemplate
+            String body = completeTemplate
                 .replace("{{completion-id}}", completionId)
                 .replace("{{completion-token}}", completionToken)
                 .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+            responseTemplate = COMPLETE_FIRST_LINE + "\n\n" + body;
             responseStatus = HttpStatus.OK;
         } else {
             responseTemplate = incompleteTemplate.replace(
