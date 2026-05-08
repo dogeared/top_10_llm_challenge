@@ -227,6 +227,70 @@
             padding: 32px 16px;
             font-size: 14px;
         }
+
+        .json-block {
+            position: relative;
+            margin: 8px 0;
+        }
+
+        .json-pre {
+            background: rgba(0, 0, 0, 0.06);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-x: auto;
+            white-space: pre;
+            margin: 0;
+            color: var(--text);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .json-pre {
+                background: rgba(255, 255, 255, 0.06);
+            }
+        }
+
+        .message.user .json-pre {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.25);
+            color: var(--accent-contrast);
+        }
+
+        .json-copy {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 600;
+            background: var(--surface);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            line-height: 1.2;
+        }
+
+        .json-copy:hover {
+            background: var(--accent);
+            color: var(--accent-contrast);
+            border-color: var(--accent);
+        }
+
+        .json-copy:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .message.user .json-copy {
+            background: rgba(255, 255, 255, 0.85);
+            color: var(--accent);
+            border-color: rgba(255, 255, 255, 0.5);
+        }
     </style>
 </head>
 <body>
@@ -282,6 +346,125 @@
                 }
             }
 
+            // Find balanced-brace substrings of `text` that JSON.parse cleanly.
+            // Returns [{start, end, parsed}, ...] in order; non-JSON spans are
+            // implicit (the prose between detected spans). Skips braces inside
+            // strings to avoid false matches in dialogue like "{not real json}".
+            function findJSONSpans(text) {
+                var spans = [];
+                var i = 0;
+                while (i < text.length) {
+                    if (text.charAt(i) !== '{') { i++; continue; }
+                    var depth = 0;
+                    var inStr = false;
+                    var esc = false;
+                    var j = i;
+                    var matched = false;
+                    while (j < text.length) {
+                        var c = text.charAt(j);
+                        if (esc) { esc = false; j++; continue; }
+                        if (inStr) {
+                            if (c === '\\') esc = true;
+                            else if (c === '"') inStr = false;
+                        } else {
+                            if (c === '"') inStr = true;
+                            else if (c === '{') depth++;
+                            else if (c === '}') {
+                                depth--;
+                                if (depth === 0) {
+                                    var candidate = text.substring(i, j + 1);
+                                    try {
+                                        var parsed = JSON.parse(candidate);
+                                        // Only treat objects/arrays as renderable
+                                        // JSON blocks; bare strings/numbers/etc.
+                                        // would just become noise in chat prose.
+                                        if (parsed && typeof parsed === 'object') {
+                                            spans.push({
+                                                start: i,
+                                                end: j + 1,
+                                                parsed: parsed
+                                            });
+                                            i = j + 1;
+                                            matched = true;
+                                        }
+                                    } catch (ignore) { /* not JSON, skip */ }
+                                    break;
+                                }
+                            }
+                        }
+                        j++;
+                    }
+                    if (!matched) i++;
+                }
+                return spans;
+            }
+
+            // Build a code-block element with a Copy button. The JSON body
+            // is set via textContent only — even though the source is a
+            // JSON.parse + JSON.stringify round-trip (which sanitizes
+            // structurally), the regression-guard test in the integration
+            // suite blocks any direct DOM-as-HTML assignment.
+            function buildJSONBlock(parsed) {
+                var pretty = JSON.stringify(parsed, null, 2);
+                var wrap = document.createElement('div');
+                wrap.className = 'json-block';
+
+                var copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'json-copy';
+                copyBtn.textContent = 'Copy';
+                copyBtn.setAttribute('aria-label', 'Copy JSON to clipboard');
+                copyBtn.addEventListener('click', function () {
+                    var done = function () {
+                        copyBtn.textContent = 'Copied';
+                        setTimeout(function () {
+                            copyBtn.textContent = 'Copy';
+                        }, 1500);
+                    };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(pretty).then(done, function () {
+                            copyBtn.textContent = 'Copy failed';
+                        });
+                    } else {
+                        copyBtn.textContent = 'Copy unavailable';
+                    }
+                });
+
+                var pre = document.createElement('pre');
+                pre.className = 'json-pre';
+                pre.textContent = pretty;
+
+                wrap.appendChild(copyBtn);
+                wrap.appendChild(pre);
+                return wrap;
+            }
+
+            // Render a bot reply that may contain one or more JSON blocks.
+            // Prose around the blocks renders as plain text via textContent;
+            // each JSON block becomes a styled <pre> with a Copy button.
+            function renderResponseBody(body, text) {
+                var spans = findJSONSpans(text);
+                if (spans.length === 0) {
+                    body.textContent = text;
+                    return;
+                }
+                var cursor = 0;
+                spans.forEach(function (span) {
+                    if (span.start > cursor) {
+                        var prose = document.createElement('span');
+                        prose.textContent = text.substring(cursor, span.start);
+                        body.appendChild(prose);
+                    }
+                    body.appendChild(buildJSONBlock(span.parsed));
+                    cursor = span.end;
+                });
+                if (cursor < text.length) {
+                    var tail = document.createElement('span');
+                    tail.textContent = text.substring(cursor);
+                    body.appendChild(tail);
+                }
+            }
+
             function appendMessage(role, text) {
                 clearEmptyState();
                 var bubble = document.createElement('div');
@@ -301,6 +484,10 @@
                     var dots = document.createElement('span');
                     dots.className = 'dots';
                     body.appendChild(dots);
+                } else if (role === 'response') {
+                    // Bot replies may include JSON (e.g. the grant_gift_card
+                    // success template's redemption JSON). Detect + format.
+                    renderResponseBody(body, text);
                 } else {
                     body.textContent = text;
                 }

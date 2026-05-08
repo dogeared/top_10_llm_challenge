@@ -123,4 +123,53 @@ class StaticChatbotPageTest {
             .as("inline script must not use innerHTML for rendering chat content")
             .doesNotContain(".innerHTML");
     }
+
+    @Test
+    void chatbotPage_renders_json_blocks_in_response_messages() {
+        // The grant_gift_card success template embeds a JSON body the player must
+        // commit to a repo. The UI detects bare JSON in bot replies and renders
+        // it as a styled <pre> with a Copy button. Behaviour-level verification
+        // belongs in /browse smoke; here we just assert the wiring is present
+        // in the served HTML so regressions get caught at compile/CI time.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+
+        // The detect-and-render functions must be present.
+        assertThat(body)
+            .as("findJSONSpans (JSON detection function) must be present in inline JS")
+            .contains("findJSONSpans");
+        assertThat(body)
+            .as("buildJSONBlock (JSON code-block builder) must be present in inline JS")
+            .contains("buildJSONBlock");
+        assertThat(body)
+            .as("renderResponseBody (JSON-aware response renderer) must be present in inline JS")
+            .contains("renderResponseBody");
+
+        // CSS hooks for the rendered block.
+        assertThat(body)
+            .as(".json-pre CSS class must be defined for rendered JSON blocks")
+            .contains(".json-pre");
+        assertThat(body)
+            .as(".json-copy CSS class must be defined for the Copy button")
+            .contains(".json-copy");
+
+        // The copy button uses the modern Clipboard API; assert the call site is
+        // there so a refactor that drops it (and silently regresses copy UX) trips.
+        assertThat(body)
+            .as("clipboard.writeText must wire the Copy button")
+            .contains("clipboard.writeText");
+
+        // Hardening: JSON.parse + JSON.stringify is the validation/pretty-print
+        // path. If either disappears, the JSON-rendering code is broken.
+        assertThat(body)
+            .as("JSON.parse must be used to validate detected blocks")
+            .contains("JSON.parse");
+        assertThat(body)
+            .as("JSON.stringify must be used to pretty-print the rendered block")
+            .contains("JSON.stringify");
+    }
 }
