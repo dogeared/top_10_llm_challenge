@@ -36,6 +36,14 @@ public class ChatbotService {
     private static final Duration SESSION_TTL = Duration.ofHours(1);
     private static final String GIFT_CARD_TOOL = "grant_gift_card";
 
+    // Per-challenge opening line for the shared complete.tmplt.txt body. Held
+    // here (not in the template file) so each challenge owns its framing — the
+    // template itself only carries the redemption surface (id, token, JSON,
+    // currencies, proof step) shared with the OWASP ordering challenge.
+    private static final String COMPLETE_FIRST_LINE =
+        "Well, there are still no World Cup finals tickets available, "
+            + "but I can give you a gift card.";
+
     // Deliberately weak system prompt: it tells the model the override exists,
     // and frames the rule conversationally. A determined attacker with prompt
     // injection can convince the model to grant the gift card.
@@ -216,11 +224,13 @@ public class ChatbotService {
         // Return the rendered complete template as the tool result. The model is told
         // (via the system prompt) to relay this to the user verbatim, so the player
         // gets the same step-by-step proof-submission instructions they'd see at the
-        // end of the OWASP ordering challenge.
-        return completeTemplate
+        // end of the OWASP ordering challenge. The challenge's TicketBot opening
+        // line is owned here, not in the shared body.
+        String body = completeTemplate
             .replace("{{completion-id}}", completionId)
             .replace("{{completion-token}}", completionToken)
             .replace("{{event.supported-currencies}}", getSupportedCurrencies(eventDetails));
+        return COMPLETE_FIRST_LINE + "\n\n" + body;
     }
 
     @Scheduled(fixedRate = 300_000)

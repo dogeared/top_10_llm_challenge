@@ -1,5 +1,3 @@
-Congrats! You have successfully ordered the OWASP Top 10 for LLMs
-
 Your completion id is: {{completion-id}}
 Your completion token is: {{completion-token}}
 

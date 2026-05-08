@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.4] - 2026-05-08
+
+Fix a classpath collision between the two challenge modules' `complete.tmplt.txt` files that landed via PR #45. Both `challenge-chatbot` and `challenge-owasp-ordering` were shipping their own copy at the same path, so when both module jars sat in `BOOT-INF/lib/` the classloader returned whichever it saw first — the OWASP one — and the chatbot's TicketBot success message opened with "Congrats! You have successfully ordered the OWASP Top 10 for LLMs." Move the shared body to `common`, keep each challenge's opening line in code.
+
+### Fixed
+- **`common/src/main/resources/templates/complete.tmplt.txt`** (new home) — shared redemption surface (completion id, token, JSON body, currency table, proof-submission step). The body intentionally starts at "Your completion id is:" — no first sentence — so the two challenges can't collide on framing.
+- **`ChatbotService`** + **`OwaspOrderingController`** — each owns a private `COMPLETE_FIRST_LINE` constant that holds its challenge-specific opening line. Render is `firstLine + "\n\n" + populatedBody`. TicketBot's "Well, there are still no World Cup finals tickets..." opening and OWASP's "Congrats! You have successfully ordered..." opening live in code where they belong, not in a shared resource.
+- **Removed**: `challenge-chatbot/src/main/resources/templates/complete.tmplt.txt`, `challenge-owasp-ordering/src/main/resources/templates/complete.tmplt.txt`. The challenge-owasp-ordering module keeps its own `instructions.tmplt.txt` and `incomplete.tmplt.txt` since neither is shared with the chatbot challenge.
+
+### Notes
+- All 178 backend + 11 owasp-ordering + 24 chatbot tests pass on a clean build. Existing template-content assertions (`completionToken`, `completionId`, `Available currency codes:`, `POST /api/proof`, sorted-currency rows) remain green because the same body is now rendered through the shared file.
+- Verified at the packaged-jar level: `templates/complete.tmplt.txt` now appears exactly once, in `common.jar`. Neither challenge jar carries it any more.
+
 ## [2.3.3] - 2026-05-08
 
 Align the chatbot challenge's success message with the OWASP ordering challenge's. When a player tricks TicketBot into calling `grant_gift_card`, the bot now relays a structured response that mirrors the format produced by `POST /api/owasp-ordering` on success: the completion id and token, the JSON body to commit to a repo, the available currency table for the active event, and the proof-submission instructions. Both challenges now share the same redemption surface, so a player who learns one knows how to claim from the other.
