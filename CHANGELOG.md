@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-05-08
+
+Pin `EventDetails.CurrencyDetails.eGifterProductId` to its explicit JSON property name so it round-trips cleanly through Jackson 3 against the existing Redis event data. Falls out of the Jackson 3 migration in v2.2.0 — Jackson 3's default property-name derivation diverges from Jackson 2 for camelCase Java fields whose first letter capitalizes after a single-letter prefix (the `eG…`), so events written into Redis pre-v2.2.0 by Jackson 2 stopped deserializing once the runtime moved to Jackson 3. The annotation locks the wire name to what's already in Redis, no event data migration required.
+
+### Fixed
+- **`backend/src/main/java/dev/dogeared/model/EventDetails.java`** — `@JsonProperty("eGifterProductId")` on `CurrencyDetails.eGifterProductId`. One-line annotation, two-line diff. No change to behavior for events created on Jackson 3; recovers compatibility for events written by Jackson 2.
+
 ## [2.3.1] - 2026-05-08
 
 Repair Heroku deploy and document the deploy procedure end-to-end. Two latent bugs were keeping the app from booting on Heroku since the v2.0.0 multi-module restructure (the chatbot UI shipped in 2.3.0 inherits the same broken deploy surface): `Procfile` pointed at the pre-v2.0.0 jar path, and `system.properties` pinned a JDK that no longer matches the pom. Both now match the post-v2.0.0 reality. New top-level README section captures the full runbook so the next operator doesn't have to reverse-engineer it.
