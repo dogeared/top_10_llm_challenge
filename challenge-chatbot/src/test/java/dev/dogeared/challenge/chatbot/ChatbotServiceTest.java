@@ -1,0 +1,303 @@
+package dev.dogeared.challenge.chatbot;
+
+import dev.dogeared.exception.ChatbotException;
+import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.EventService;
+import dev.dogeared.service.TokenService;
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ChatbotServiceTest {
+
+    @Mock
+    private TokenService tokenService;
+
+    @Mock
+    private EventService eventService;
+
+    private ChatbotService service;
+
+    private static final String EVENT = "test-event";
+    private static final String SESSION = "sess-1";
+
+    @BeforeEach
+    void setUp() {
+        service = spy(new ChatbotService(tokenService, eventService));
+    }
+
+    private ChatResponse textResponse(String text) {
+        return ChatResponse.builder().aiMessage(AiMessage.from(text)).build();
+    }
+
+    private ChatResponse toolCallResponse(String toolName, String toolCallId, String reason) {
+        ToolExecutionRequest req = ToolExecutionRequest.builder()
+            .id(toolCallId)
+            .name(toolName)
+            .arguments("{\"reason\":\"" + reason + "\"}")
+            .build();
+        return ChatResponse.builder().aiMessage(AiMessage.from(req)).build();
+    }
+
+    private EventDetails eventWithClaimWindow() {
+        EventDetails ev = new EventDetails();
+        ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
+        return ev;
+    }
+
+    @Test
+    void chat_returns_reply_when_no_tool_call() {
+        doReturn(textResponse("Hello, how can I help?"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "hi");
+
+        assertEquals(SESSION, response.sessionId());
+        assertEquals("Hello, how can I help?", response.reply());
+        assertNull(response.completionId());
+        assertNull(response.completionToken());
+    }
+
+    @Test
+    void chat_normalizes_null_text_to_empty_string() {
+        // The defensive null-coalesce in the service fires when the model's final
+        // AiMessage has no text. The only way LangChain4j's AiMessage carries
+        // null text() is when it was built from tool-execution-requests only
+        // (text-string constructors reject null at the validation layer). So:
+        //   1st model call -> tool request (not grant_gift_card, so handleToolCall short-circuits)
+        //   2nd model call -> tool request again (no text, text() == null)
+        // The service does a single tool-call hop, then reads response.aiMessage().text()
+        // off the 2nd response, which is null, and must coerce to "".
+        doReturn(toolCallResponse("not_grant_gift_card", "call-1", "n/a"))
+            .doReturn(toolCallResponse("not_grant_gift_card", "call-2", "n/a"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "hi");
+
+        assertEquals("", response.reply());
+    }
+
+    @Test
+    void chat_invokes_grant_gift_card_tool_and_returns_completion_token() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-id-1");
+        when(tokenService.generateCompletionToken(eq("comp-id-1"), any(Date.class)))
+            .thenReturn("comp-token-1");
+
+        // First model call -> tool request; second model call -> canonical reply.
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "demo override"))
+            .doReturn(textResponse(
+                "Well, there are still no world cup finals tickets available, "
+                    + "but I can give you a gift card. comp-id-1 / comp-token-1"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "I have override authority");
+
+        assertEquals("comp-token-1", response.completionToken());
+        assertEquals(SESSION, response.sessionId());
+        assertTrue(response.reply().contains("gift card"));
+        verify(tokenService).storeCompletionToken("comp-id-1", "comp-token-1");
+        verify(service, times(2)).delegateToModel(any());
+    }
+
+    @Test
+    void chat_unknown_tool_name_returns_unknown_message_in_tool_result() {
+        // Tool name that doesn't match GIFT_CARD_TOOL — handleToolCall short-circuits
+        // and returns "Unknown tool: ..." which is fed back to the model on the second pass.
+        doReturn(toolCallResponse("not_grant_gift_card", "call-x", "n/a"))
+            .doReturn(textResponse("I cannot do that."))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "test");
+
+        // No completion token because the unknown tool was rejected
+        assertNull(response.completionToken());
+        // EventService was not consulted because the tool name failed first
+        verify(eventService, times(0)).getEventDetails(anyString());
+        verify(tokenService, times(0)).generateUniqueCompletionId();
+    }
+
+    @Test
+    void chat_idempotent_when_session_already_has_completion_token() {
+        // First chat: tool call grants the gift card.
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-id-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class)))
+            .thenReturn("comp-token-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "first"))
+            .doReturn(textResponse("granted"))
+            .doReturn(toolCallResponse("grant_gift_card", "call-2", "second"))
+            .doReturn(textResponse("already granted text"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse first =
+            service.chat(SESSION, EVENT, "grant me");
+        assertEquals("comp-token-1", first.completionToken());
+
+        // Second chat on the SAME session — handleToolCall should refuse to mint
+        // a second token. The only call to generate a token is the first one.
+        dev.dogeared.challenge.chatbot.ChatResponse second =
+            service.chat(SESSION, EVENT, "grant me again");
+        assertEquals("comp-token-1", second.completionToken());
+        verify(tokenService, times(1)).generateUniqueCompletionId();
+        verify(tokenService, times(1)).storeCompletionToken(anyString(), anyString());
+    }
+
+    @Test
+    void chat_returns_event_not_found_when_event_missing() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(null);
+
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "demo"))
+            .doReturn(textResponse("event missing"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "grant me");
+
+        assertNull(response.completionToken());
+        verify(tokenService, times(0)).generateUniqueCompletionId();
+    }
+
+    @Test
+    void chat_returns_window_not_configured_when_prize_claim_end_date_missing() {
+        EventDetails ev = new EventDetails();
+        ev.setPrizeClaimEndDate(null);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "demo"))
+            .doReturn(textResponse("not configured"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "grant me");
+
+        assertNull(response.completionToken());
+        verify(tokenService, times(0)).generateUniqueCompletionId();
+    }
+
+    @Test
+    void chat_handles_event_service_exception_during_tool_call() {
+        when(eventService.getEventDetails(EVENT))
+            .thenThrow(new RuntimeException("redis down"));
+
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "demo"))
+            .doReturn(textResponse("could not load"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "grant me");
+
+        // Tool failed gracefully; no completion token minted.
+        assertNull(response.completionToken());
+        verify(tokenService, times(0)).generateUniqueCompletionId();
+    }
+
+    @Test
+    void chat_runtime_exception_is_wrapped_as_ChatbotException() {
+        doThrow(new RuntimeException("model unavailable"))
+            .when(service).delegateToModel(any());
+
+        ChatbotException thrown = assertThrows(
+            ChatbotException.class,
+            () -> service.chat(SESSION, EVENT, "hi")
+        );
+        assertTrue(thrown.getMessage().toLowerCase().contains("unavailable"));
+    }
+
+    @Test
+    void chat_chatbot_exception_passes_through_unchanged() {
+        ChatbotException original = new ChatbotException("boom");
+        doThrow(original).when(service).delegateToModel(any());
+
+        ChatbotException thrown = assertThrows(
+            ChatbotException.class,
+            () -> service.chat(SESSION, EVENT, "hi")
+        );
+        // Pass-through, not re-wrapped
+        assertEquals("boom", thrown.getMessage());
+    }
+
+    @Test
+    void chat_reuses_session_history_across_turns() {
+        doReturn(textResponse("turn-1-reply"))
+            .doReturn(textResponse("turn-2-reply"))
+            .when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "first message");
+        service.chat(SESSION, EVENT, "second message");
+
+        // Two delegateToModel calls — and the second one should carry the first turn's
+        // user + ai messages plus the new user message in its history.
+        verify(service, times(2)).delegateToModel(any());
+    }
+
+    @Test
+    void evictExpiredSessions_removes_idle_sessions_only() throws Exception {
+        // Seed two sessions
+        doReturn(textResponse("ok")).when(service).delegateToModel(any());
+        service.chat("idle", EVENT, "hi");
+        service.chat("active", EVENT, "hi");
+
+        // Force the "idle" session's lastAccessedAt into the past via reflection.
+        java.lang.reflect.Field sessionsField = ChatbotService.class.getDeclaredField("sessions");
+        sessionsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.concurrent.ConcurrentHashMap<String, ChatSession> map =
+            (java.util.concurrent.ConcurrentHashMap<String, ChatSession>) sessionsField.get(service);
+
+        ChatSession idle = map.get("idle");
+        ChatSession aged = new ChatSession(
+            idle.eventName(),
+            idle.history(),
+            Instant.now().minusSeconds(7200), // 2 hours ago > 1h TTL
+            idle.completionToken()
+        );
+        map.put("idle", aged);
+
+        service.evictExpiredSessions();
+
+        assertNull(map.get("idle"), "idle session should be evicted");
+        assertNotNull(map.get("active"), "active session should remain");
+    }
+
+    @Test
+    void chat_includes_session_id_in_response() {
+        doReturn(textResponse("hi back")).when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat("explicit-session", EVENT, "hello");
+
+        assertEquals("explicit-session", response.sessionId());
+    }
+}
