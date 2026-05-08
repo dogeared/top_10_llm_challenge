@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.2] - 2026-05-07
+## [2.1.3] - 2026-05-07
+
+Coverage push: aggregate instruction coverage 56.2% → **77.6%**, well above the 70% goal.
+
+### Added
+- **`ChatbotServiceTest`** — 13 unit tests covering the chatbot's session lifecycle, single-tool-call hop, gift-card grant path, idempotent re-grant on the same session, unknown-tool short-circuit, missing event / missing prize-claim window paths, exception wrapping (`RuntimeException` → `ChatbotException`, pass-through of existing `ChatbotException`), session-history reuse across turns, sessionId echo-back, null-text coercion, and TTL-based session eviction. Mockito `@Spy` stubs `delegateToModel(...)` so the suite never hits the live Gemini API.
+- **`GlobalExceptionHandlerTest`** — 5 unit tests covering `InvalidEventException` (with and without `EventDetails`, including the null-optional-fields path), `VerificationException` → 400, and `ChatbotException` → 503.
+- **`ClaimRecordTest`** + **`CompletionTest`** — record/POJO coverage for `ClaimRecord`, `Completion`, and `Completion.PrizeInfo` (constructors and accessors). 9 tests total.
+
+### Changed
+- **`coverage` aggregator now excludes `event-util`** from the JaCoCo aggregate report. `event-util` is interactive operator tooling (BufferedReader/stdin-driven), packaged as its own fat jar, never in the deployed web app, with no test code by design (its own README states this). Counting its 2,675 instructions against the deployable surface drowned the signal from controllers and services that actually run in production. Removing it from `coverage/pom.xml`'s `<dependencies>` is enough — `report-aggregate` only includes modules it sees as deps.
+
+### Notes
+- Snyk scan still reports 8 high-severity transitives (netty 4.2.12, opennlp 2.5.4) on `main`. Pre-existing, unchanged by this PR. Tracking separately for a dep-bump PR.
+
+
 
 ### Changed
 - `POST /api/chatbot/chat` now includes the resolved `sessionId` in the response. When the client omits `sessionId` on the request, the server mints one and the response echoes it back so the client can pass it on the next turn instead of forking a new session each call. The field follows the same `@JsonInclude(NON_NULL)` rule as the other completion fields and is always present in normal flows.
@@ -158,6 +173,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.3]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.3
 [2.1.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.2
 [2.1.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.1
 [2.1.0]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.0
