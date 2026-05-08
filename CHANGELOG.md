@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.3] - 2026-05-07
+## [2.1.4] - 2026-05-07
+
+Security release: clears all 8 high-severity transitives flagged by Snyk on `main`.
+
+### Security
+- **`langchain4j-bom` 1.14.0 → 1.14.1.** Snyk-recommended fix path; bumps the transitive `org.apache.opennlp:opennlp-tools` past the affected 2.5.4. Clears 2 high-severity findings: SNYK-JAVA-ORGAPACHEOPENNLP-16419373 (Unsafe Reflection) and SNYK-JAVA-ORGAPACHEOPENNLP-16419377 (XXE Injection).
+- **`netty-bom` pinned to 4.2.13.Final.** Spring Boot 4.0.6's `spring-boot-starter-data-redis` pulls `lettuce-core 6.8.2`, which transitively brings `io.netty:* 4.2.12.Final`. Adding `netty-bom 4.2.13.Final` to `dependencyManagement` (declared after `langchain4j-bom`) overrides the transitive across every `io.netty:*` artifact. Clears 6 high-severity findings: SNYK-JAVA-IONETTY-16438323 (resource limits), -16438931 (data amplification, codec-compression), -16438929 (data amplification, codec-http2), -16438936 (resource lifetime, transport-classes-epoll), -16438938 (poison null byte, codec-dns), -16438978 (memory allocation, codec-http3).
+
+### Verified
+- `mvn -B clean verify` green (206 tests, 21 skipped — pre-existing GitHub SCM `@Disabled`).
+- `snyk test --all-projects --severity-threshold=high` reports no vulnerable paths across all 8 projects.
+- Coverage unchanged (77.6% instructions, per 2.1.3).
+
+
 
 Coverage push: aggregate instruction coverage 56.2% → **77.6%**, well above the 70% goal.
 
@@ -173,6 +186,7 @@ Major restructure into a multi-module Maven project, addition of a second challe
 - Bucket4j rate limiting on the public API.
 - Plain-text instructions endpoint at `GET /`.
 
+[2.1.4]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.4
 [2.1.3]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.3
 [2.1.2]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.2
 [2.1.1]: https://github.com/dogeared/top_10_llm_challenge/releases/tag/2.1.1
