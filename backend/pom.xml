@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.dogeared</groupId>
         <artifactId>owasp-top10-llm-parent</artifactId>
-        <version>2.1.4</version>
+        <version>2.1.5</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -65,13 +65,16 @@
         </dependency>
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-jackson</artifactId>
+            <artifactId>jjwt-gson</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jsr310</artifactId>
-        </dependency>
+        <!--
+          jackson-datatype-jsr310 is intentionally NOT declared. Jackson 3.1.2
+          bundles Java time support directly in tools.jackson.databind.ext.javatime.*,
+          and the standalone jackson-datatype-jsr310 in the tools.jackson namespace
+          is still 3.0.0-rc2. Spring Boot 4's auto-configured Jackson 3 ObjectMapper
+          handles Instant, LocalDateTime, etc. out of the box.
+        -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>

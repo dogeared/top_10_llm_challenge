@@ -1,7 +1,7 @@
 package dev.dogeared.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.VerificationException;
 import dev.dogeared.model.CompleteSubmissionRequest;
@@ -93,9 +93,9 @@ class Top10ControllerProofTest {
 
     @BeforeEach
     void setUp() {
-        // Initialize real ObjectMapper for JSON parsing
+        // Initialize real ObjectMapper for JSON parsing.
+        // Jackson 3 auto-registers modules via SPI; no findAndRegisterModules() needed.
         objectMapper = new ObjectMapper();
-        objectMapper.findAndRegisterModules();
 
         // Setup mock configuration for constructor
         lenient().when(configProperties.getApplication()).thenReturn(applicationConfig);

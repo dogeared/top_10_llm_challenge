@@ -1,7 +1,7 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -48,9 +48,10 @@ class GitHubSCMUserValidationServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
 
-        // Initialize real ObjectMapper
+        // Initialize real ObjectMapper. Jackson 3 auto-discovers modules via SPI
+        // and bundles javatime support directly in databind, so no explicit
+        // findAndRegisterModules() call is needed.
         objectMapper = new ObjectMapper();
-        objectMapper.findAndRegisterModules();
 
         // Set up the mock configuration chain
         when(mockConfigProperties.getApplication()).thenReturn(mockApplication);

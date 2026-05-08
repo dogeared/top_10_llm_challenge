@@ -1,6 +1,6 @@
 package dev.dogeared.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.VerificationException;
 import dev.dogeared.model.ClaimRecord;
@@ -73,9 +73,9 @@ class Top10ControllerClaimTest {
 
     @BeforeEach
     void setUp() {
-        // Initialize real ObjectMapper for JSON parsing
+        // Initialize real ObjectMapper for JSON parsing.
+        // Jackson 3 auto-registers modules via SPI; no findAndRegisterModules() needed.
         objectMapper = new ObjectMapper();
-        objectMapper.findAndRegisterModules();
 
         controller = new Top10Controller(
             tokenService,

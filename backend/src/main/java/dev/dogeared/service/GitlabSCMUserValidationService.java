@@ -1,7 +1,7 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,9 +62,7 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
         log.debug("Fetching GitLab user profile for: {} using GraphQL query", username);
 
         try {
-            // Read as String, then parse with Jackson 2 ObjectMapper. Spring 7's default WebClient
-            // codec uses Jackson 3, which can't deserialize Jackson 2 types like JsonNode.
-            String body = graphqlWebClient
+            JsonNode response = graphqlWebClient
                     .post()
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(graphqlQuery)
@@ -77,7 +75,7 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
                         }
                         return Mono.error(new IOException(message));
                     })
-                    .bodyToMono(String.class)
+                    .bodyToMono(JsonNode.class)
                     .timeout(Duration.ofSeconds(10))
                     .retryWhen(WebClientUtils.createApiRetrySpec())
                     .doOnError(error -> {
@@ -90,12 +88,11 @@ public class GitlabSCMUserValidationService implements SCMUserValidation {
                     })
                     .block();
 
-            if (body == null) {
+            if (response == null) {
                 log.debug("GitLab user '{}' returned empty response", username);
                 return null;
             }
 
-            JsonNode response = objectMapper.readTree(body);
             if (!response.has("data") || !response.get("data").has("users")) {
                 log.debug("GitLab user '{}' not found or invalid response structure", username);
                 return null;

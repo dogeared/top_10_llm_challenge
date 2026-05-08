@@ -1,6 +1,6 @@
 package dev.dogeared.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import dev.dogeared.config.ConfigProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class, dev.dogeared.config.JacksonConfig.class, RedisJsonService.class, dev.dogeared.config.RedisTestContainerConfig.class})
+@SpringBootTest(classes = {ConfigProperties.class, ChallengeCache.class, RedisJsonService.class, dev.dogeared.config.RedisTestContainerConfig.class})
 @ActiveProfiles("test")
 @EnableConfigurationProperties(ConfigProperties.class)
 class ChallengeCacheTest {
