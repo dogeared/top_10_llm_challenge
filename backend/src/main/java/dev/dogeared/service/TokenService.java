@@ -78,16 +78,22 @@ public class TokenService {
         if (token == null) {
             return false;
         }
-        
+
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(secretKey)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            
+
             return claims.getExpiration().after(new Date());
         } catch (Exception e) {
+            // Without this, the caller — usually Top10Controller.validateCompletionToken —
+            // raises a generic "Invalid or expired completion token" with no signal about
+            // whether the cause was a bad signature, malformed JWT, expiration, or
+            // something else. Logging the underlying exception class + message is the
+            // minimum needed to triage.
+            log.warn("isTokenValid rejected a token: {}: {}", e.getClass().getSimpleName(), e.getMessage());
             return false;
         }
     }
@@ -96,16 +102,17 @@ public class TokenService {
         if (token == null) {
             return null;
         }
-        
+
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(secretKey)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            
+
             return claims.get("completionId", String.class);
         } catch (Exception e) {
+            log.warn("getCompletionIdFromToken failed: {}: {}", e.getClass().getSimpleName(), e.getMessage());
             return null;
         }
     }

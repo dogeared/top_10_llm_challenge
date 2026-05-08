@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.7] - 2026-05-08
+
+Surface the underlying exception when JWT validation fails. `TokenService.isTokenValid` and `TokenService.getCompletionIdFromToken` were both swallowing exceptions silently — the caller (typically `Top10Controller.validateCompletionToken`) raised a generic "Invalid or expired completion token" with zero signal about whether the cause was a bad signature, a malformed JWT, an expired token, or something else. That made the v2.3.6-era chatbot proof-submission bug very hard to triage. This release replaces the silent swallow with a `log.warn` that includes the exception class and message.
+
+### Changed
+- **`backend/src/main/java/dev/dogeared/service/TokenService.java`** — `isTokenValid` and `getCompletionIdFromToken` now log the rejected-token cause via `log.warn(... e.getClass().getSimpleName(), e.getMessage())`. Behavior is otherwise unchanged: same return values, same exception swallowing (callers still get a clean boolean / null). Stack trace deliberately omitted from the warn line — class name + message is enough to tell `SignatureException` from `MalformedJwtException` from `ExpiredJwtException` without dumping full traces into prod logs on every failed claim attempt.
+
+### Notes
+- This is a defensive observability fix, not a behavior change. No tests regress (181 backend + 11 owasp-ordering + 24 chatbot all pass).
+
 ## [2.3.6] - 2026-05-08
 
 Close the test gap that allowed the silent `eGifterProductId` data corruption to ship in v2.2.0. The existing `EventServiceTest.claimPrize_*` cases mock `redisJsonService` directly and never go through actual Jackson serialization — that's why a Jackson 3 introspection change (it doesn't recognize `geteGifterProductId()` as a JavaBean getter because of the lowercase `e` after `get`) shipped silently and wiped productIds on every prize-claim during the four-week pre-v2.3.2 window. The v2.3.2 `@JsonProperty` pin fixed the recurrence; this release adds the test coverage that would have caught it on day one.
