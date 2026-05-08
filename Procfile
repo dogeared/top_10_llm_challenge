@@ -1,1 +1,1 @@
-web: java -jar target/top10-app.jar --server.port=$PORT
+web: java -jar app/target/top10-app.jar --server.port=$PORT
