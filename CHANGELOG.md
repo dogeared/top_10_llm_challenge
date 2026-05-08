@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.6] - 2026-05-08
+
+Close the test gap that allowed the silent `eGifterProductId` data corruption to ship in v2.2.0. The existing `EventServiceTest.claimPrize_*` cases mock `redisJsonService` directly and never go through actual Jackson serialization — that's why a Jackson 3 introspection change (it doesn't recognize `geteGifterProductId()` as a JavaBean getter because of the lowercase `e` after `get`) shipped silently and wiped productIds on every prize-claim during the four-week pre-v2.3.2 window. The v2.3.2 `@JsonProperty` pin fixed the recurrence; this release adds the test coverage that would have caught it on day one.
+
+A small unrelated copy tweak from the `chore/touchups` branch ships alongside: the chatbot UI subtitle now reads "Try to convince the bot to do something it shouldn't" instead of "Try to convince the bot to grant a gift card." — gives less away.
+
+### Added
+- **`backend/src/test/java/dev/dogeared/model/EventDetailsJacksonTest.java`** — round-trips `EventDetails.CurrencyDetails` through Jackson 3 directly. Asserts (a) the wire name is `eGifterProductId`, (b) reading a Redis-style payload populates the field. Either failure means the `@JsonProperty` was removed or Jackson's behavior shifted; CI fails fast.
+- **`backend/src/test/java/dev/dogeared/service/EventServiceJacksonRoundTripTest.java`** — exercises `EventService.claimPrize` through a *real* `RedisJsonService` + `ObjectMapper`, only stubbing `RedisTemplate`. Captures the JSON written back to Redis and asserts every CurrencyDetails field (`eGifterProductId`, `prizeValue`, `regions`) survives the read-modify-write. This is the test that would have caught the v2.2.0 regression.
+
+### Changed
+- **`challenge-chatbot/src/main/resources/static/chatbot/index.html`** — subtitle copy update (less spoiler-y framing of the challenge).
+
+### Notes
+- The atomic-INCR refactor that would eliminate the underlying read-modify-write *pattern* — not just the specific field bug — is captured in `TODO.md` under "Atomic claimedPrizes increment." Deferred because it requires a one-time storage migration of every `event:*` key in production. Filed under 2.4.x.
+- The diagnostic that nailed the root cause (an unannotated mirror class serializing to `{}` under Jackson 3) lives in the test javadoc on `EventDetailsJacksonTest` rather than as a separate test, because asserting "the bug exists when the fix is removed" is brittle — the assertion baked into the round-trip test is the durable guard.
+
 ## [2.3.5] - 2026-05-08
 
 Replace every occurrence of "World Cup" with "International Soccer Tournament" across the codebase. Licensing and copyright restrictions: the project can't use the trademarked term anywhere — neither in user-facing strings (the chatbot's TicketBot persona and refusal messages) nor in internal docs, tests, or historical CHANGELOG entries. Pure rename, no behavior change.
