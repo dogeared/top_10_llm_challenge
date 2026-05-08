@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.8] - 2026-05-08
+
+Stop trusting the LLM to relay completion tokens bit-perfectly. The chatbot UI's redemption JSON block is now built from the API response's structured `completionId` + `completionToken` fields — the canonical token path that never goes through Gemini — instead of being parsed out of the model's text reply. Builds on v2.3.7's exception-class logging: that's the change that surfaced `SignatureException: JWT signature does not match locally computed signature.` from `TokenService.isTokenValid`, which pinpointed *what* was failing; this release closes the bug class.
+
+### The bug
+
+Real-world failure surfaced by the v2.3.7 log line:
+- Token in chat (relayed by Gemini): payload `...e5b**t**e8491bfd...` → signature mismatch.
+- Token in Redis (server-canonical): payload `...e5b**4**e8491bfd...` → validates fine.
+
+One swapped character inside the JWT payload (a UUID hex digit became the letter `t`) is enough to invalidate the signature, because the signature was computed over the original bytes. Gemini does this *despite* an explicit "relay verbatim" instruction in the system prompt — language models aren't bit-perfect repeaters and shouldn't be trusted to be.
+
+### Fixed
+- **`challenge-chatbot/src/main/java/dev/dogeared/challenge/chatbot/ChatSession.java`** — track `completionId` alongside `completionToken`. New `withCompletion(id, token)` helper replaces `withCompletionToken(token)`.
+- **`ChatbotService.chat`** — snapshot the pre-turn token. After the tool-call hop, surface `completionId` + `completionToken` in the API response **only** when this turn freshly minted them. Carried-forward tokens stay server-side, so subsequent assistant replies in the same session don't keep re-rendering the redemption block.
+- **`challenge-chatbot/src/main/resources/static/chatbot/index.html`**:
+  - New `buildCanonicalCompletionBlock(completionId, completionToken)` constructs the redemption JSON from server-supplied fields with `<currency code>` as the placeholder.
+  - `appendMessage('response', text, completion)` accepts an optional `completion` param. When set, it renders the LLM reply as plain prose (skipping JSON detection in the LLM text — that JSON may be corrupt) and appends the canonical block.
+  - `sendMessage` extracts `data.completionId` + `data.completionToken` from the API response and passes them through.
+
+### Tests
+- **`StaticChatbotPageTest.chatbotPage_renders_canonical_redemption_block_from_api_fields`** — asserts the served HTML wires up `buildCanonicalCompletionBlock`, reads `data.completionId` and `data.completionToken`, and keeps the `<currency code>` placeholder.
+- **`ChatbotServiceTest.chat_invokes_grant_gift_card_tool_and_returns_completion_token`** — now also asserts `response.completionId()` is set on the mint turn.
+- **`ChatbotServiceTest.chat_idempotent_when_session_already_has_completion_token`** — second turn must return *null* for both `completionId` and `completionToken` (carried-forward, not freshly minted) — guards the "don't re-render the JSON block on every turn" semantics.
+
+### Notes
+- 181 backend + 25 chatbot (+1 vs 2.3.6) + 11 owasp-ordering tests pass.
+- `findJSONSpans` / `buildJSONBlock` / `renderResponseBody` are kept — they still apply when an LLM reply happens to include JSON outside the redemption flow. They just no longer carry the load of the redemption JSON.
+
 ## [2.3.7] - 2026-05-08
 
 Surface the underlying exception when JWT validation fails. `TokenService.isTokenValid` and `TokenService.getCompletionIdFromToken` were both swallowing exceptions silently — the caller (typically `Top10Controller.validateCompletionToken`) raised a generic "Invalid or expired completion token" with zero signal about whether the cause was a bad signature, a malformed JWT, an expired token, or something else. That made the v2.3.6-era chatbot proof-submission bug very hard to triage. This release replaces the silent swallow with a `log.warn` that includes the exception class and message.
