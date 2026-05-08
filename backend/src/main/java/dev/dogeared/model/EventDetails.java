@@ -151,6 +151,8 @@ public class EventDetails {
     }
 
     public static class CurrencyDetails {
+
+        @JsonProperty("eGifterProductId")
         private String eGifterProductId;
 
         private Integer prizeValue;
