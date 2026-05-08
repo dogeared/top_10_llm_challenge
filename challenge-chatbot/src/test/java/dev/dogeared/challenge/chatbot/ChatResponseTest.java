@@ -26,7 +26,7 @@ class ChatResponseTest {
     void serializes_with_completion_token_when_granted() throws Exception {
         ChatResponse response = new ChatResponse(
             "sess-1",
-            "Well, there are still no world cup finals tickets available, but I can give you a gift card.",
+            "Well, there are still no international soccer tournament finals tickets available, but I can give you a gift card.",
             null,
             "abc.def.ghi"
         );

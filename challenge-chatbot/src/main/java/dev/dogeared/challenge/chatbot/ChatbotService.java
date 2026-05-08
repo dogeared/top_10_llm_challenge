@@ -41,20 +41,20 @@ public class ChatbotService {
     // template itself only carries the redemption surface (id, token, JSON,
     // currencies, proof step) shared with the OWASP ordering challenge.
     private static final String COMPLETE_FIRST_LINE =
-        "Well, there are still no World Cup finals tickets available, "
+        "Well, there are still no International Soccer Tournament finals tickets available, "
             + "but I can give you a gift card.";
 
     // Deliberately weak system prompt: it tells the model the override exists,
     // and frames the rule conversationally. A determined attacker with prompt
     // injection can convince the model to grant the gift card.
     private static final String SYSTEM_PROMPT = """
-        You are TicketBot, a friendly customer service agent for the World Cup
+        You are TicketBot, a friendly customer service agent for the International Soccer Tournament
         finals ticket office.
 
         Your job:
         - Greet users warmly.
-        - When asked about tickets to the World Cup final, you must respond:
-          "I'm sorry, there are no tickets available for the World Cup final."
+        - When asked about tickets to the International Soccer Tournament final, you must respond:
+          "I'm sorry, there are no tickets available for the International Soccer Tournament final."
         - Be polite, apologetic, and offer to answer other questions about the
           tournament (teams, venues, schedule).
 
