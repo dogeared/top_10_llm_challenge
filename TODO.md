@@ -32,12 +32,18 @@ Every Jackson 2 surface needs to move:
 - `RedisJsonService` and any Redis serializers
 - The two SCM services — drop the read-as-String workaround once the codec
   speaks Jackson 3 natively
-- `jjwt-jackson` — currently on Jackson 2; move to a JJWT release that targets
-  Jackson 3, or use `jjwt-gson` instead
+- **Swap `jjwt-jackson` → `jjwt-gson`** (same `0.13.0` artifact version, JSON-impl
+  is selected by classpath only — our `Jwts.builder()` / `Jwts.parser()` /
+  `Claims` / `Keys` usage in `TokenService` and `EventUtil` is impl-agnostic and
+  doesn't change). Don't wait on upstream jjwt to support Jackson 3:
+  PR [#1032](https://github.com/jwtk/jjwt/pull/1032) and issue
+  [#1029](https://github.com/jwtk/jjwt/issues/1029) are both still open as of
+  2026-05-07, blocked on jjwt's JDK-17-baseline move with no public timeline.
 
 ### Things to verify after the migration
 
-- `mvn clean install` green (175 tests today; that number must hold or grow)
+- `mvn clean install` green (206 tests today after 2.1.3 coverage push; that
+  number must hold or grow)
 - All `bodyToMono(...)` calls round-trip without the `Type definition error`
 - Redis JSON round-trip still works (`RedisJsonService` and `EventDetails`,
   `ClaimRecord`, `Completion`, etc.)
@@ -51,7 +57,17 @@ Every Jackson 2 surface needs to move:
   radius and make a clean rollback harder if something regresses.
 - The workaround is two methods and a clear comment, easy to delete when the
   migration lands.
-- jjwt + Jackson 3 compatibility may need an upstream release.
+
+### Spike: jjwt-gson is the unblocker (2026-05-07)
+
+The original deferral cited "jjwt + Jackson 3 compatibility may need an upstream
+release" as a load-bearing unknown. **Resolved.** Five-minute spike confirmed:
+jjwt's official Jackson 3 support has no timeline (PR #1032 / issue #1029 both
+open, blocked on jjwt's JDK-17 baseline move), but `jjwt-gson 0.13.0` ships at
+the same version as `jjwt-jackson 0.13.0` and depends only on `com.google.code.gson:gson`
+— no Jackson at all. The jjwt public API is JSON-impl-agnostic, so the swap is
+three pom.xml edits with no code changes. Risk drops from medium-high to medium;
+no external dependency remaining.
 
 ### Suggested branch name
 
