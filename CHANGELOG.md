@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-05-08
+
+Align the chatbot challenge's success message with the OWASP ordering challenge's. When a player tricks TicketBot into calling `grant_gift_card`, the bot now relays a structured response that mirrors the format produced by `POST /api/owasp-ordering` on success: the completion id and token, the JSON body to commit to a repo, the available currency table for the active event, and the proof-submission instructions. Both challenges now share the same redemption surface, so a player who learns one knows how to claim from the other.
+
+### Changed
+- **`challenge-chatbot/src/main/resources/templates/complete.tmplt.txt`** (new) — chatbot success template, identical structure to `challenge-owasp-ordering/.../complete.tmplt.txt` with TicketBot's "still no World Cup finals tickets, but I can give you a gift card" framing on the first line.
+- **`ChatbotService`** — loads the template at construction (mirroring `OwaspOrderingController.loadTemplate`), substitutes `{{completion-id}}`, `{{completion-token}}`, and `{{event.supported-currencies}}` from the live event, and returns the rendered text as the `grant_gift_card` tool result. The model is told (via a new line in the system prompt) to relay the tool result verbatim — players need every line of the redemption instructions, not a paraphrase.
+- **`ChatbotServiceTest`** — two new tests (`grant_gift_card_tool_result_carries_rendered_complete_template`, `grant_gift_card_with_no_currencies_renders_template_with_NA`) capture the second `delegateToModel` invocation's argument and assert the appended `ToolExecutionResultMessage` carries the rendered template, including alphabetically-sorted currencies and the `POST /api/proof` step. Existing 13 tests unchanged.
+
+### Notes
+- The `getSupportedCurrencies` rendering helper (alphabetical key sort, comma-joined sorted regions per key, `N/A` when currencies missing) is a small duplicate of the equivalent helper on `OwaspOrderingController`. Keeping both modules independent rather than extracting a shared utility — the duplication is ~20 lines and the modules have stayed cleanly decoupled since v2.0.0.
+
 ## [2.3.2] - 2026-05-08
 
 Pin `EventDetails.CurrencyDetails.eGifterProductId` to its explicit JSON property name so it round-trips cleanly through Jackson 3 against the existing Redis event data. Falls out of the Jackson 3 migration in v2.2.0 — Jackson 3's default property-name derivation diverges from Jackson 2 for camelCase Java fields whose first letter capitalizes after a single-letter prefix (the `eG…`), so events written into Redis pre-v2.2.0 by Jackson 2 stopped deserializing once the runtime moved to Jackson 3. The annotation locks the wire name to what's already in Redis, no event data migration required.
