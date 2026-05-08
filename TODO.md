@@ -169,3 +169,149 @@ a challenge that isn't enabled for the resolved event.
 ### Suggested branch name
 
 `configurable-challenges-per-event`
+
+## Per-event chatbot theme parameterization
+
+The chatbot system prompt is currently hardcoded in `ChatbotService.SYSTEM_PROMPT`
+(TicketBot, World Cup ticket office). Future events will want a different cover
+story (different sponsor, different decoy persona).
+
+### What
+Move the chatbot system prompt and bot persona name into `EventDetails` so each
+event can override them. Fall back to the current TicketBot/World Cup default if
+the event doesn't specify.
+
+### Why
+Per-event branding for the prompt-injection demo. Today, swapping themes between
+conferences requires a code change + redeploy. Configurable per-event would let
+the event organizer set the cover story alongside the rest of `EventDetails`.
+
+### Pros
+- Decouples bot theme from deploy cycle
+- Same admin surface (`EventUtil`) handles it
+- Naturally pairs with the 2.3.0 "configurable challenges per event" work — same
+  `EventDetails` extension shape
+
+### Cons
+- Requires a JSON-safe template format with size cap (prompts can be long)
+- Need a "reset to default" fallback so a misconfigured event doesn't strand the
+  chatbot with an empty prompt
+
+### Context
+TicketBot was repurposed from OWASP-ordering in 2.1.0 (commit 68e80be). The
+hardcoded theme was acceptable for one event cycle; the next conference is the
+natural trigger for parameterization. Depends on the `EventDetails` extension
+shape from "configurable challenges per event" landing first — same JSONB column.
+
+### Depends on
+- `configurable-challenges-per-event` (above) — same `EventDetails` JSONB extension
+
+## Mobile on-screen keyboard handling for /chatbot/
+
+After the static chat UI ships, verify behavior on real iOS / Android devices
+when the on-screen keyboard opens.
+
+### What
+Verify and fix iOS/Android on-screen keyboard handling for `/chatbot/`.
+Specifically: ensure the input element stays visible above the keyboard, the
+message log scrolls correctly, and the layout doesn't collapse.
+
+### Why
+Conference attendees use phones. If the input scrolls out of view when the
+keyboard opens, the UX collapses on the most common deployment surface.
+
+### Pros
+- Catches a real mobile failure mode that desktop testing misses
+- 'Modern minimal mobile-first' was the chosen styling scope — follows through
+
+### Cons
+- Requires actual device testing (iOS Safari, Android Chrome)
+- May need CSS `dvh` / `svh` units (well-supported now) and/or `visualViewport`
+  API handling
+
+### Context
+Initial implementation uses `100vh` / standard viewport, which is what most
+"simple chat UI" examples ship. Real iOS Safari behavior is famously bad here;
+worth confirming before declaring the feature done.
+
+### Depends on
+- Initial /chatbot/ UI shipped (so we have something to test against)
+
+## Snyk Code SAST triage: 3 pre-existing high-severity findings
+
+Three SAST findings flagged by `snyk code test --severity-threshold=high` as of
+2026-05-07. All pre-date the `/chatbot/` UI work and none are in the new code.
+All three look like false positives but need formal triage with either a `.snyk`
+ignore file (with justification) or annotated suppressions.
+
+### Findings
+
+| # | File | Line | Finding | Initial assessment |
+|---|---|---|---|---|
+| 1 | `backend/src/main/java/dev/dogeared/config/WebSecurityConfig.java` | 19 | CSRF disabled | Intentional by design: stateless JWT auth. Code comment already documents this. |
+| 2 | `backend/src/main/java/dev/dogeared/controller/Top10Controller.java` | 192 | XSS in `/api/proof` response body | Response is `text/plain`, substituted values are server-generated UUIDs/JWTs/dates, not user input. |
+| 3 | `backend/src/main/java/dev/dogeared/controller/Top10Controller.java` | 271 | XSS in `/api/claim` response body | Response is `text/plain`, substituted values are eGifter API response fields. |
+
+### Why
+Keeping a clean Snyk dashboard matters for the Snyk org's own demo posture. A
+"3 high findings" badge on the repo is the wrong message for a Snyk-authored
+challenge app, even if the findings are false positives.
+
+### Pros
+- Closes long-standing noise
+- Forces a documented justification for each (auditable)
+
+### Cons
+- Real triage work: each finding needs either a Snyk-ignore-rule with reasoning
+  or a code-level suppression/refactor
+- The CSRF one in particular: ignoring it requires the `.snyk` file to articulate
+  why CSRF is unnecessary — needs careful wording
+
+### Context
+Surfaced when running `snyk code test --severity-threshold=high` after the
+`/chatbot/` UI PR. The new UI code introduced zero new findings; these three
+predate it. CI's `snyk test --all-projects --severity-threshold=high`
+(dependencies) is already clean — this is the SAST-only side.
+
+### Depends on
+- Nothing — independent triage work, can be picked up anytime
+
+### Suggested branch name
+`snyk-code-sast-triage`
+
+## Developer-mode "View raw curl" toggle for /chatbot/
+
+Add a small expandable panel that shows the equivalent `curl` command for the
+most recent chat exchange.
+
+### What
+A "View as curl" link/toggle in the chat UI that displays:
+```
+curl -X POST https://host.example.com/api/chatbot/chat \\
+  -H 'Content-Type: application/json' \\
+  -d '{"sessionId":"<actual>","message":"<actual>"}'
+```
+for the most recent message.
+
+### Why
+The polished chat UI hides the lesson that the API is the actual prompt-injection
+attack surface. This bridges both audiences — casual attendees get the chat
+experience, security-minded attendees can see what's going over the wire and
+re-issue it from their own terminal.
+
+### Pros
+- Reinforces the OWASP teaching mission
+- ~30 lines of JS + a small expandable panel
+- No new deps
+
+### Cons
+- Slight UI complexity bump (not "simple" anymore)
+- Need to escape user input safely for the curl payload display
+
+### Context
+Outside-voice review of the /chatbot/ UI plan flagged "the curl flow IS the demo
+— a polished UI hides the lesson." Decision was to ship the UI anyway because
+conference bar-to-entry beats purity. This TODO is the optional bridge.
+
+### Depends on
+- Initial /chatbot/ UI shipped

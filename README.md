@@ -21,7 +21,7 @@ Both challenges share the same prize-issuance flow (`POST /api/proof` → `POST 
 | [`common`](common/README.md) | Shared `Challenge` interface | no |
 | [`backend`](backend/README.md) | Cross-cutting services, models, exception handling, prize flow (`/api/proof`, `/api/claim`, `/leaderboard`) | no |
 | [`challenge-owasp-ordering`](challenge-owasp-ordering/README.md) | `GET /`, `GET/POST /api/owasp-ordering` | no |
-| [`challenge-chatbot`](challenge-chatbot/README.md) | `POST /api/chatbot/chat` | no |
+| [`challenge-chatbot`](challenge-chatbot/README.md) | `GET /chatbot/`, `POST /api/chatbot/chat` | no |
 | [`app`](app/README.md) | `main()` entry point — assembles the runnable web jar | **yes** (`top10-app.jar`) |
 | [`event-util`](event-util/README.md) | Interactive Redis admin tool for events, claims, and reports | **yes** (`event-util-app.jar`) |
 
@@ -64,7 +64,10 @@ Each module's README has module-scoped dev/test instructions.
 
 ### Chatbot challenge
 
-1. `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`. *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
+1. **Browser:** open `GET /chatbot/` (the canonical URL — `/chatbot` without the trailing slash 302-redirects to `/chatbot/`). The page is a static chat UI that calls the same JSON endpoint behind the scenes.
+2. **Or programmatic:** `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`.
+
+Either way: *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
 
 Rate limiting: `/api/chatbot/.*` is capped at 3 req/min; the rest of `/api/.*` at 5 req/min.
 
