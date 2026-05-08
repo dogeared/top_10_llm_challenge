@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-05-08
+
+Static chat UI for the chatbot challenge. Conference attendees can now interact with TicketBot in a browser at `/chatbot/` instead of needing `curl`. The page is a single static HTML file (vanilla JS, no framework, no build step, ~400 lines including inline styles + script) that calls the existing `POST /api/chatbot/chat` endpoint behind the scenes — protocol unchanged. Designed mobile-first, light/dark via `prefers-color-scheme`, Snyk-purple accent. All chat content renders via `Element.textContent` (LLM output is treated as untrusted, prompt-injectable surface) and there's a regression-guard test that fails if any future edit reintroduces `.innerHTML` for chat content.
+
+### Added
+- **`GET /chatbot/`** — new static chat page served from `challenge-chatbot/src/main/resources/static/chatbot/index.html`. Read-only message log above a sanitized text input; user messages right-aligned ("user"), bot replies left-aligned ("response"), errors centered ("system"). "Thinking…" indicator while waiting for the model. `aria-live="polite"` on the log, `<label>` on the input, viewport meta, 44px touch targets — passes the basic a11y / mobile checklist out of the box.
+- **`GET /chatbot`** (no trailing slash) — 302 redirect to `/chatbot/` so both URLs reach the page. Wired in `ChatbotWebConfig`, a tiny `WebMvcConfigurer` in the `challenge-chatbot` module (one new file, two view-controller registrations).
+- **`StaticChatbotPageTest`** — new Spring `@SpringBootTest` integration test that boots a minimal `ChatbotTestApplication`, GETs `/chatbot/`, and asserts the served HTML's DOM via Jsoup (form, input, message-log with `aria-live`, viewport meta, label-for, no `.innerHTML` regression). Test starts in ~1s — `ChatbotTestApplication` narrows component scanning to the chatbot's `config` package and excludes the autoconfigurations whose infra (Redis, Spring Security, JWT, Bucket4j) the static-page test doesn't need.
+- **TODO.md follow-ups** — three deferred enhancements captured: per-event chatbot theme parameterization (currently TicketBot/World Cup is hardcoded), mobile on-screen keyboard handling, developer-mode "view raw curl" toggle. Plus a tracking entry for three pre-existing high-severity Snyk SAST findings in `backend/` (out of scope for this PR; needs `.snyk` triage in a follow-up).
+
+### Changed
+- **Parent + module pom versions: 2.1.5 → 2.3.0.** They had drifted from VERSION (which already moved through 2.1.5/2.2.0 without pom bumps). Resyncing now so Maven artifact coordinates match the published version going forward.
+- **`challenge-chatbot/pom.xml`** — adds `org.jsoup:jsoup:1.22.2` at test scope. No new runtime deps.
+- **README + `challenge-chatbot/README`** — module table and Chatbot Challenge sections updated for the new `/chatbot/` URL and the redirect behavior.
+
 ## [2.2.0] - 2026-05-07
 
 Jackson 3 migration: move our first-party code off the `com.fasterxml.jackson.{databind,core}` namespace and onto Spring Boot 4's auto-configured `tools.jackson` Jackson 3 ObjectMapper. Minor bump (vs. patch) because the Jackson namespace move + jjwt JSON-impl swap is a meaningful runtime-classpath change, not a routine internal refactor — anything outside the module that reflectively touched `com.fasterxml.jackson.databind.ObjectMapper` would notice. Annotations remain on the `com.fasterxml.jackson.annotation` namespace by design (Jackson 3.x deliberately reuses the Jackson 2.x annotation jar — see `jackson-base` 3.1.2's pom comment).

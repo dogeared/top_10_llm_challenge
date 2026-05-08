@@ -73,7 +73,7 @@ no external dependency remaining.
 
 `migrate-jackson-3`
 
-## Configurable challenges per event (target: 2.3.0)
+## Configurable challenges per event (target: 2.4.0)
 
 Make the set of challenges available for a given event configurable on
 `EventDetails`, expose a discovery endpoint at `GET /`, and 404 any request to
