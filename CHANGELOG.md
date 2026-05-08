@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-05-08
+
+Repair Heroku deploy and document the deploy procedure end-to-end. Two latent bugs were keeping the app from booting on Heroku since the v2.0.0 multi-module restructure (the chatbot UI shipped in 2.3.0 inherits the same broken deploy surface): `Procfile` pointed at the pre-v2.0.0 jar path, and `system.properties` pinned a JDK that no longer matches the pom. Both now match the post-v2.0.0 reality. New top-level README section captures the full runbook so the next operator doesn't have to reverse-engineer it.
+
+### Fixed
+- **`Procfile`** — `target/top10-app.jar` → `app/target/top10-app.jar`. The fat jar moved into the `app` module in v2.0.0 and the Procfile was never updated; `heroku ps` would loop on "no such file" until the dyno was killed.
+- **`system.properties`** — `java.runtime.version=21` → `25`. The pom's `<java.version>` is 25; Heroku's Java buildpack honors `system.properties` over the pom for JDK selection, so the build was failing on Java-25-only language features (records, switch patterns) until this lined up.
+
+### Added
+- **`## Deploy to Heroku` section in the top-level README** — one-time setup (heroku-24 stack, `heroku-redis:mini`, the `SPRING_DATA_REDIS_URL=$REDIS_URL` bridge that Spring Boot 4 needs because it doesn't read `REDIS_URL` natively, every required env var with the env-var-to-application.yml mapping spelled out), `git push heroku main`, the **mandatory** `event-util` step to seed the Redis event row matching the app's hostname (without it `EventUtils.getEventName()` resolves to a hostname with no Redis row and every challenge throws `InvalidEventException`), multi-domain hosting (one dyno, many event subdomains), and operator hygiene (config-rotation gotcha, the `heroku_config_to_yaml` config-diff workflow).
+
 ## [2.3.0] - 2026-05-08
 
 Static chat UI for the chatbot challenge. Conference attendees can now interact with TicketBot in a browser at `/chatbot/` instead of needing `curl`. The page is a single static HTML file (vanilla JS, no framework, no build step, ~400 lines including inline styles + script) that calls the existing `POST /api/chatbot/chat` endpoint behind the scenes — protocol unchanged. Designed mobile-first, light/dark via `prefers-color-scheme`, Snyk-purple accent. All chat content renders via `Element.textContent` (LLM output is treated as untrusted, prompt-injectable surface) and there's a regression-guard test that fails if any future edit reintroduces `.innerHTML` for chat content.

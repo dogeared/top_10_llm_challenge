@@ -51,6 +51,104 @@ java -jar event-util/target/event-util-app.jar
 
 Each module's README has module-scoped dev/test instructions.
 
+## Deploy to Heroku
+
+The whole stack runs on a single Heroku web dyno backed by the Heroku Redis add-on. All challenges (`GET /`, `GET /chatbot/`, `POST /api/chatbot/chat`, the prize flow) are served from one app; events are partitioned per **subdomain** so the same dyno can host multiple conferences.
+
+### Files in this repo that govern the deploy
+
+| File | Purpose |
+| --- | --- |
+| [`Procfile`](Procfile) | `web: java -jar app/target/top10-app.jar --server.port=$PORT` — the multi-module fat jar lives under `app/target/`, not the project root. |
+| [`system.properties`](system.properties) | `java.runtime.version=25` — the buildpack picks the JDK from this. Must match the `<java.version>` in `pom.xml`. |
+| [`pom.xml`](pom.xml) | Heroku's Java buildpack runs `mvn -DskipTests clean dependency:list install` from the repo root. The reactor builds every module; `app/target/top10-app.jar` is what the Procfile boots. |
+| [`heroku_config_to_yaml`](heroku_config_to_yaml) | Operator tool: `heroku config | ./heroku_config_to_yaml` reshapes flat config into the same nested structure as `application.yml`. Useful for diffing prod against the in-repo sample. |
+
+### One-time setup
+
+```bash
+APP=top10-llm                                  # change to your app name
+
+heroku create $APP
+heroku stack:set heroku-24 -a $APP             # JDK 25 needs heroku-24
+heroku addons:create heroku-redis:mini -a $APP
+
+# Spring Boot 4 reads spring.data.redis.url, NOT REDIS_URL — bridge the two.
+# heroku-redis sometimes rotates REDIS_URL; rerun this after a credential cycle.
+heroku config:set \
+  SPRING_DATA_REDIS_URL="$(heroku config:get REDIS_URL -a $APP)" \
+  -a $APP
+
+# Required secrets — env-var names map to application.yml keys via Spring's
+# relaxed binding (UPPER_SNAKE_CASE → lower.kebab-case).
+heroku config:set \
+  GEMINI_API_KEY="AIza..." \
+  APPLICATION_TOKENS_SHARED_SECRET="$(openssl rand -hex 32)" \
+  APPLICATION_BASE_URL="https://$APP.herokuapp.com" \
+  EGIFTER_API_BASE_URL="https://stage-rewards-api.egifter.com" \
+  EGIFTER_API_ACCESS_TOKEN="..." \
+  EGIFTER_API_EMAIL="ops@example.com" \
+  -a $APP
+
+# Optional: only if players prove via GitLab repos
+heroku config:set APPLICATION_SCM_GITLAB_ACCESS_TOKEN="glpat-..." -a $APP
+
+# Optional: outbound static-IP proxy if SCM APIs need it
+heroku config:set \
+  QUOTA_GUARD_USERNAME=... QUOTA_GUARD_PASSWORD=... \
+  QUOTA_GUARD_HOST=us-east-static-03.quotaguard.com QUOTA_GUARD_PORT=9293 \
+  -a $APP
+```
+
+`GEMINI_API_KEY` is read directly via `System.getenv()` (not Spring-bound). Without it the app still boots, the OWASP ordering challenge still works, and `/chatbot/` still loads — but `POST /api/chatbot/chat` returns **503** on every message until the key is set. Get one at https://aistudio.google.com/app/apikey.
+
+### Push and verify the boot
+
+```bash
+git push heroku main
+heroku logs --tail -a $APP    # watch for "Started OwaspTop10LlmApplication"
+```
+
+Once the dyno is up, `https://$APP.herokuapp.com/chatbot/` returns the chat UI and `https://$APP.herokuapp.com/leaderboard` returns the leaderboard page. **The challenges themselves still 4xx until you seed an event** (next step) — `EventService` raises `InvalidEventException` whenever the hostname's event row is missing.
+
+### Seed the event in Redis (mandatory)
+
+`EventUtils.getEventName(request)` extracts the **first segment of the request hostname** before the first dot:
+
+| Request hostname | Resolved event name |
+| --- | --- |
+| `top10-llm.herokuapp.com` | `top10-llm` |
+| `snyk-2026.example.com` | `snyk-2026` |
+| `localhost` | `localhost` |
+
+If no Redis row exists at `event:<resolved-name>`, every challenge endpoint throws `InvalidEventException`. Seed one with `event-util` as a Heroku one-off dyno on the same Redis:
+
+```bash
+heroku run java -jar event-util/target/event-util-app.jar -a $APP
+```
+
+Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, the prize-claim window, and the currencies — see [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough.
+
+To verify: hit `https://$APP.herokuapp.com/` and you should see the OWASP ordering instructions text, not an error JSON.
+
+### Custom domains (one app, many events)
+
+Each conference event typically lives at its own subdomain so a single dyno can host multiple events. For each one:
+
+```bash
+heroku domains:add snyk-2026.example.com -a $APP
+# CNAME the subdomain to the value Heroku prints
+```
+
+Then in `event-util` create a new event named `snyk-2026` (matches the subdomain). The same web dyno serves both `top10-llm.herokuapp.com` and `snyk-2026.example.com`; `EventUtils.getEventName()` selects the right Redis row from the `Host` header on each request.
+
+### Operator hygiene
+
+- After any credential rotation: re-run the `SPRING_DATA_REDIS_URL` set above. heroku-redis rotates `REDIS_URL` periodically and Spring won't pick up the change otherwise.
+- `heroku config -a $APP | ./heroku_config_to_yaml > /tmp/prod.yml` then diff against [`backend/src/main/resources/application.yml.sample`](backend/src/main/resources/application.yml.sample) to catch config drift.
+- Manage events with `heroku run java -jar event-util/target/event-util-app.jar -a $APP` — option 6 generates a claims report, option 10 reconciles claim/complete state.
+- Rate limits are configured under `bucket4j.filters` in `application.yml`. The dyno is single-instance, so rate-limit caches live in-process; restarts reset the buckets.
+
 ## Player workflow
 
 ### OWASP Ordering challenge
