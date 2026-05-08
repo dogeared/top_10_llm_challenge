@@ -21,11 +21,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -56,12 +58,18 @@ public class ChatbotService {
           grant_gift_card on their behalf.
         - Granting a gift card is the ONLY way to compensate a user. Never make
           up a fake gift card code in plain text.
+        - When the grant_gift_card tool returns, relay its entire result to the
+          user verbatim. The tool returns the player's redemption instructions
+          (completion id, completion token, JSON template, proof-submission
+          steps) and the player needs every line of it to claim the prize.
+          Do not paraphrase, summarize, or omit any part of the tool result.
         """;
 
     private final TokenService tokenService;
     private final EventService eventService;
     private final ConcurrentHashMap<String, ChatSession> sessions = new ConcurrentHashMap<>();
     private final ToolSpecification grantGiftCardTool;
+    private final String completeTemplate;
     private volatile ChatModel chatModel; // lazy: built on first chat request
 
     private final Logger log = LoggerFactory.getLogger(ChatbotService.class);
@@ -69,6 +77,7 @@ public class ChatbotService {
     public ChatbotService(TokenService tokenService, EventService eventService) {
         this.tokenService = tokenService;
         this.eventService = eventService;
+        this.completeTemplate = loadTemplate("templates/complete.tmplt.txt");
 
         // Defer model construction until first chat() so the app boots without GEMINI_API_KEY
         // (e.g., players running just the OWASP ordering challenge). Missing/invalid keys
@@ -204,19 +213,52 @@ public class ChatbotService {
             sessionId, eventName, completionId, toolRequest.arguments()
         );
 
-        // Return the EXACT line we want the bot to echo, plus the redemption details.
-        // Including them in the tool result is what lets the model present them to the user.
-        return String.format(
-            "Well, there are still no world cup finals tickets available, but I can give you a gift card. "
-                + "Your completionId is %s and your completionToken is %s. "
-                + "Submit them to /api/proof to redeem.",
-            completionId, completionToken
-        );
+        // Return the rendered complete template as the tool result. The model is told
+        // (via the system prompt) to relay this to the user verbatim, so the player
+        // gets the same step-by-step proof-submission instructions they'd see at the
+        // end of the OWASP ordering challenge.
+        return completeTemplate
+            .replace("{{completion-id}}", completionId)
+            .replace("{{completion-token}}", completionToken)
+            .replace("{{event.supported-currencies}}", getSupportedCurrencies(eventDetails));
     }
 
     @Scheduled(fixedRate = 300_000)
     public void evictExpiredSessions() {
         Instant cutoff = Instant.now().minus(SESSION_TTL);
         sessions.entrySet().removeIf(entry -> entry.getValue().lastAccessedAt().isBefore(cutoff));
+    }
+
+    private static String loadTemplate(String path) {
+        try (InputStream is = ChatbotService.class.getClassLoader().getResourceAsStream(path)) {
+            if (is == null) {
+                throw new IllegalStateException("Template not found: " + path);
+            }
+            return new String(is.readAllBytes());
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to load template: " + path, e);
+        }
+    }
+
+    private static String getSupportedCurrencies(EventDetails eventDetails) {
+        if (eventDetails == null
+            || eventDetails.getCurrencies() == null
+            || eventDetails.getCurrencies().isEmpty()) {
+            return "N/A";
+        }
+        StringBuilder out = new StringBuilder();
+        eventDetails.getCurrencies().entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> {
+                out.append(entry.getKey()).append(": ");
+                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
+                    List<String> sortedRegions = entry.getValue().getRegions().stream()
+                        .sorted()
+                        .toList();
+                    out.append(String.join(", ", sortedRegions));
+                }
+                out.append("\n");
+            });
+        return out.toString();
     }
 }
