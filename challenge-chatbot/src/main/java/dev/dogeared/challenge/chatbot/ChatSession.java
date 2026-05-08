@@ -9,13 +9,14 @@ public record ChatSession(
     String eventName,
     List<ChatMessage> history,
     Instant lastAccessedAt,
+    String completionId,
     String completionToken
 ) {
     public ChatSession withHistory(List<ChatMessage> history) {
-        return new ChatSession(eventName, history, Instant.now(), completionToken);
+        return new ChatSession(eventName, history, Instant.now(), completionId, completionToken);
     }
 
-    public ChatSession withCompletionToken(String completionToken) {
-        return new ChatSession(eventName, history, Instant.now(), completionToken);
+    public ChatSession withCompletion(String completionId, String completionToken) {
+        return new ChatSession(eventName, history, Instant.now(), completionId, completionToken);
     }
 }

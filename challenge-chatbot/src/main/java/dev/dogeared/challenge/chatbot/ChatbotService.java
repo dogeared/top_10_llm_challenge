@@ -142,8 +142,15 @@ public class ChatbotService {
             ChatSession session = sessions.computeIfAbsent(sessionId, id -> {
                 List<ChatMessage> seed = new ArrayList<>();
                 seed.add(SystemMessage.from(SYSTEM_PROMPT));
-                return new ChatSession(eventName, seed, Instant.now(), null);
+                return new ChatSession(eventName, seed, Instant.now(), null, null);
             });
+
+            // Snapshot the pre-turn token so we can detect a fresh mint inside this
+            // call (vs. a token that's just being carried forward from an earlier turn).
+            // The chatbot UI uses this signal to render a server-canonical JSON block
+            // ONLY on the turn the gift card is granted — otherwise every subsequent
+            // assistant reply would re-render the redemption block.
+            String tokenBefore = session.completionToken();
 
             List<ChatMessage> history = new ArrayList<>(session.history());
             history.add(UserMessage.from(userMessage));
@@ -165,9 +172,20 @@ public class ChatbotService {
             ChatSession refreshed = sessions.get(sessionId).withHistory(history);
             sessions.put(sessionId, refreshed);
 
+            // Emit completionId/completionToken in the API response ONLY when this
+            // turn freshly minted them. Carried-forward tokens stay server-side —
+            // surfacing them on every reply would cause the UI to re-render the
+            // redemption JSON block on every subsequent message.
+            String mintedId = null;
+            String mintedToken = null;
+            if (tokenBefore == null && refreshed.completionToken() != null) {
+                mintedId = refreshed.completionId();
+                mintedToken = refreshed.completionToken();
+            }
+
             String reply = response.aiMessage().text() == null ? "" : response.aiMessage().text();
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, reply, null, refreshed.completionToken()
+                sessionId, reply, mintedId, mintedToken
             );
         } catch (ChatbotException e) {
             throw e;
@@ -213,7 +231,7 @@ public class ChatbotService {
 
         ChatSession current = sessions.get(sessionId);
         if (current != null) {
-            sessions.put(sessionId, current.withCompletionToken(completionToken));
+            sessions.put(sessionId, current.withCompletion(completionId, completionToken));
         }
 
         log.info(

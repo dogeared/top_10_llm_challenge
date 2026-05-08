@@ -172,4 +172,42 @@ class StaticChatbotPageTest {
             .as("JSON.stringify must be used to pretty-print the rendered block")
             .contains("JSON.stringify");
     }
+
+    @Test
+    void chatbotPage_renders_canonical_redemption_block_from_api_fields() {
+        // Regression guard for v2.3.8. The grant_gift_card redemption JSON must
+        // be rendered from server-supplied completionId + completionToken in
+        // the API response, NOT from JSON parsed out of the LLM's text reply.
+        // Gemini does not relay tool results bit-perfectly even when told to;
+        // a single substituted character in the JWT payload (observed in v2.3.6:
+        // '...e5bte8491bfd' chat vs '...e5b4e8491bfd' Redis) invalidates the
+        // signature and breaks /api/proof. Routing through the structured
+        // fields closes the bug class.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+
+        // The canonical-block builder must be wired up.
+        assertThat(body)
+            .as("buildCanonicalCompletionBlock must be present in inline JS")
+            .contains("buildCanonicalCompletionBlock");
+
+        // The API-response fields must be consumed (not the LLM text) for the
+        // fresh-mint case. Both names must appear in the inline JS.
+        assertThat(body)
+            .as("data.completionId must be read from the API response")
+            .contains("data.completionId");
+        assertThat(body)
+            .as("data.completionToken must be read from the API response")
+            .contains("data.completionToken");
+
+        // The placeholder the player edits before pushing to a repo. If this
+        // disappears, the redemption block lost its currency field.
+        assertThat(body)
+            .as("currency placeholder must be present in canonical block")
+            .contains("<currency code>");
+    }
 }

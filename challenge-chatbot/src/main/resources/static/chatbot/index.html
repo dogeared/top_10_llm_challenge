@@ -465,7 +465,27 @@
                 }
             }
 
-            function appendMessage(role, text) {
+            // Build a canonical redemption JSON block from server-provided
+            // completionId + completionToken (and a <currency code> placeholder
+            // the player fills in). Used INSTEAD of parsing the LLM's text
+            // when the API response includes a freshly-minted completion.
+            //
+            // Why: Gemini does not relay tool results bit-perfectly even when
+            // told to. Real-world failure observed in v2.3.6: a UUID inside
+            // the JWT payload came through as `...e5bte8491bfd` (chat) vs
+            // `...e5b4e8491bfd` (Redis). One swapped char invalidates the
+            // signature. Bypassing the LLM channel for the redemption JSON
+            // closes the bug class — the canonical token never goes through
+            // the model.
+            function buildCanonicalCompletionBlock(completionId, completionToken) {
+                return buildJSONBlock({
+                    completionId: completionId,
+                    completionToken: completionToken,
+                    currency: '<currency code>'
+                });
+            }
+
+            function appendMessage(role, text, completion) {
                 clearEmptyState();
                 var bubble = document.createElement('div');
                 bubble.className = 'message ' + role;
@@ -485,9 +505,19 @@
                     dots.className = 'dots';
                     body.appendChild(dots);
                 } else if (role === 'response') {
-                    // Bot replies may include JSON (e.g. the grant_gift_card
-                    // success template's redemption JSON). Detect + format.
-                    renderResponseBody(body, text);
+                    if (completion && completion.completionId && completion.completionToken) {
+                        // Fresh mint this turn. Render the LLM's text as plain
+                        // prose (its embedded JSON may have been mangled in relay)
+                        // and append a server-canonical redemption block.
+                        body.textContent = text;
+                        body.appendChild(buildCanonicalCompletionBlock(
+                            completion.completionId, completion.completionToken
+                        ));
+                    } else {
+                        // No fresh mint. Bot reply may still include JSON
+                        // (general case); detect + format.
+                        renderResponseBody(body, text);
+                    }
                 } else {
                     body.textContent = text;
                 }
@@ -555,8 +585,14 @@
                     sessionId = data.sessionId;
                 }
                 var reply = (data && data.reply) ? data.reply : '';
+                // The API surfaces completionId + completionToken ONLY on the turn
+                // they were freshly minted (server-side guard in ChatbotService.chat).
+                // When present, we bypass the LLM-relayed JSON entirely.
+                var completion = (data && data.completionId && data.completionToken)
+                    ? { completionId: data.completionId, completionToken: data.completionToken }
+                    : null;
                 if (reply) {
-                    appendMessage('response', reply);
+                    appendMessage('response', reply, completion);
                 } else {
                     showError('Empty reply received.');
                 }
