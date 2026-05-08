@@ -173,12 +173,12 @@ a challenge that isn't enabled for the resolved event.
 ## Per-event chatbot theme parameterization
 
 The chatbot system prompt is currently hardcoded in `ChatbotService.SYSTEM_PROMPT`
-(TicketBot, World Cup ticket office). Future events will want a different cover
+(TicketBot, International Soccer Tournament ticket office). Future events will want a different cover
 story (different sponsor, different decoy persona).
 
 ### What
 Move the chatbot system prompt and bot persona name into `EventDetails` so each
-event can override them. Fall back to the current TicketBot/World Cup default if
+event can override them. Fall back to the current TicketBot/International Soccer Tournament default if
 the event doesn't specify.
 
 ### Why

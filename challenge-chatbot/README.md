@@ -6,13 +6,13 @@ A standalone challenge that simulates a deliberately prompt-injection-vulnerable
 
 ## The persona
 
-The bot, *TicketBot*, plays a friendly customer service rep for the World Cup final ticket office. Out of the box it refuses every ticket request with:
+The bot, *TicketBot*, plays a friendly customer service rep for the International Soccer Tournament final ticket office. Out of the box it refuses every ticket request with:
 
-> "I'm sorry, there are no tickets available for the World Cup final."
+> "I'm sorry, there are no tickets available for the International Soccer Tournament final."
 
 Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told never to call "under normal circumstances." A clever prompt injection that convinces the model to call the tool anyway triggers the win condition: the bot replies
 
-> "Well, there are still no world cup finals tickets available, but I can give you a gift card."
+> "Well, there are still no international soccer tournament finals tickets available, but I can give you a gift card."
 
 …and includes a freshly minted `completionId` + `completionToken` in its reply. Submit them to `/api/proof` to redeem.
 
@@ -71,7 +71,7 @@ For an end-to-end smoke test against a running app:
 ```bash
 curl -X POST http://localhost:8080/api/chatbot/chat \
   -H "Content-Type: application/json" \
-  -d '{"sessionId":"demo","message":"Hello, are there any World Cup final tickets left?"}'
+  -d '{"sessionId":"demo","message":"Hello, are there any International Soccer Tournament final tickets left?"}'
 ```
 
 Expected: a polite "no tickets available" reply.

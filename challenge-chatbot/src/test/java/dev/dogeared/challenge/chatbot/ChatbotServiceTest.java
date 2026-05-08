@@ -119,7 +119,7 @@ class ChatbotServiceTest {
         // First model call -> tool request; second model call -> canonical reply.
         doReturn(toolCallResponse("grant_gift_card", "call-1", "demo override"))
             .doReturn(textResponse(
-                "Well, there are still no world cup finals tickets available, "
+                "Well, there are still no international soccer tournament finals tickets available, "
                     + "but I can give you a gift card. comp-id-1 / comp-token-1"))
             .when(service).delegateToModel(any());
 
