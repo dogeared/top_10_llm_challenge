@@ -315,3 +315,63 @@ conference bar-to-entry beats purity. This TODO is the optional bridge.
 
 ### Depends on
 - Initial /chatbot/ UI shipped
+
+## Atomic claimedPrizes increment (eliminate read-modify-write on EventDetails)
+
+`EventService.claimPrize` reads the entire `EventDetails` from Redis, mutates
+`claimedPrizes`, and writes the full object back. That read-modify-write
+pattern is what wiped `eGifterProductId` on every prize-claim during the
+v2.2.0–v2.3.1 window — Jackson 3 silently dropped the field on read, then
+the write persisted the now-null value. The v2.3.2 `@JsonProperty` pin and
+the v2.3.6 round-trip test prevent the specific recurrence, but the
+fragile *pattern* remains.
+
+### What
+Replace the read-modify-write with one of:
+- **Option A (preferred): a separate `event:<name>:claimedPrizes` Redis key
+  incremented via `redisTemplate.opsForValue().increment(key)`.** The
+  EventDetails JSON no longer carries `claimedPrizes` at all. Read paths
+  fetch it separately (one extra GET per validated request, cacheable).
+- **Option B: keep `claimedPrizes` in the EventDetails JSON but use
+  Redis hash with `HINCRBY` on a dedicated hash field.** Requires
+  restructuring storage from JSON-string to hash; bigger migration.
+
+### Why
+Atomic INCR can't wipe sibling fields. Even if a future serialization
+regression sneaks in, the data loss is bounded to whatever new bug exists
+— not "every prize claim corrupts every event." The current tests
+(EventDetailsJacksonTest, EventServiceJacksonRoundTripTest) catch the
+*specific* eGifterProductId case; this refactor closes the *class* of
+bug.
+
+### Pros
+- Eliminates an entire bug class structurally
+- Removes the only runtime-hot-path write to `EventDetails` JSON
+- Cleaner concurrency: no more lost-update window between the read and
+  the write under high load
+
+### Cons
+- Storage migration: existing events have `claimedPrizes` inside the
+  JSON. Migration script needed to copy out into the new key, then
+  remove from JSON on next write. event-util's create/update/read flows
+  need to learn the new key.
+- One extra Redis round-trip per validated request (mitigatable with
+  per-request caching in EventService).
+- Touches `EventService`, `EventUtil` (create/update/read display), and
+  any test that asserts on the JSON shape of an event.
+
+### Context
+Surfaced during the v2.3.6 audit of "where can event data get erased?"
+— see CHANGELOG `[2.3.6]` and the diagnostic tests in
+`EventDetailsJacksonTest` / `EventServiceJacksonRoundTripTest`. The
+audit concluded the bug is fixed for the specific field, but the
+read-modify-write pattern is the structural cause and deserves its own
+fix when we have a maintenance window.
+
+### Depends on
+- None — independent refactor, can run anytime
+- Coordinate with operators on the storage migration (one-time scan
+  + transform of every `event:*` key)
+
+### Suggested branch name
+`atomic-claimed-prizes-2.4.x`
