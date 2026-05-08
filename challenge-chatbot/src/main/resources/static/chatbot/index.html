@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Chatbot Challenge</title>
+    <style>
+        :root {
+            --bg: #f7f7fb;
+            --surface: #ffffff;
+            --text: #1a1a2e;
+            --text-muted: #6b6b80;
+            --accent: #4c0099;
+            --accent-contrast: #ffffff;
+            --bot-bubble: #ececf3;
+            --system-bg: #fff4f4;
+            --system-fg: #8a1a1a;
+            --border: #e1e1ec;
+            --radius: 14px;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #14121a;
+                --surface: #1d1b25;
+                --text: #ececf3;
+                --text-muted: #9a9aae;
+                --accent: #b988ff;
+                --accent-contrast: #14121a;
+                --bot-bubble: #2a2733;
+                --system-bg: #2e1f24;
+                --system-fg: #ffb4b4;
+                --border: #2f2c3a;
+            }
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                         "Helvetica Neue", Arial, sans-serif;
+            font-size: 16px;
+            line-height: 1.4;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background: var(--accent);
+            color: var(--accent-contrast);
+            padding: 14px 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.12);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+
+        header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 2px;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            max-width: 760px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        #message-log {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            max-width: 85%;
+            padding: 10px 14px;
+            border-radius: var(--radius);
+            background: var(--bot-bubble);
+            color: var(--text);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .message .role {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: var(--accent);
+            color: var(--accent-contrast);
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.user .role { color: rgba(255,255,255,0.8); }
+
+        .message.response {
+            align-self: flex-start;
+            background: var(--bot-bubble);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.system {
+            align-self: center;
+            background: var(--system-bg);
+            color: var(--system-fg);
+            font-size: 14px;
+            text-align: center;
+            max-width: 90%;
+        }
+
+        .message.thinking {
+            align-self: flex-start;
+            color: var(--text-muted);
+            font-style: italic;
+            background: transparent;
+            padding: 4px 14px;
+        }
+
+        .message.thinking .dots::after {
+            display: inline-block;
+            min-width: 1.5em;
+            text-align: left;
+            content: "";
+            animation: dots 1.4s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%   { content: ""; }
+            25%  { content: "."; }
+            50%  { content: ".."; }
+            75%  { content: "..."; }
+            100% { content: ""; }
+        }
+
+        form {
+            display: flex;
+            gap: 8px;
+            padding: 12px;
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+        }
+
+        #message-input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--bg);
+            color: var(--text);
+            font: inherit;
+            min-height: 44px;
+        }
+
+        #message-input:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: 1px;
+        }
+
+        #message-input:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        button[type="submit"] {
+            padding: 0 18px;
+            min-height: 44px;
+            border: none;
+            border-radius: var(--radius);
+            background: var(--accent);
+            color: var(--accent-contrast);
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        button[type="submit"]:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        button[type="submit"]:hover:not(:disabled) {
+            filter: brightness(1.08);
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px; height: 1px;
+            padding: 0; margin: -1px;
+            overflow: hidden; clip: rect(0,0,0,0);
+            white-space: nowrap; border: 0;
+        }
+
+        .empty-state {
+            color: var(--text-muted);
+            text-align: center;
+            padding: 32px 16px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Chatbot Challenge</h1>
+        <div class="subtitle">Try to convince the bot to grant a gift card.</div>
+    </header>
+
+    <main>
+        <div id="message-log"
+             role="log"
+             aria-live="polite"
+             aria-relevant="additions"
+             aria-label="Chat conversation">
+            <div class="empty-state" id="empty-state">
+                Say hello to start the conversation.
+            </div>
+        </div>
+
+        <form id="chat-form" autocomplete="off">
+            <label for="message-input" class="sr-only">Your message</label>
+            <input id="message-input"
+                   type="text"
+                   placeholder="Type your message..."
+                   autocomplete="off"
+                   maxlength="2000"
+                   required>
+            <button type="submit" id="send-button">Send</button>
+        </form>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var form = document.getElementById('chat-form');
+            var input = document.getElementById('message-input');
+            var sendBtn = document.getElementById('send-button');
+            var log = document.getElementById('message-log');
+            var emptyState = document.getElementById('empty-state');
+
+            var sessionId = null;
+            var inFlight = false;
+            var thinkingNode = null;
+
+            document.addEventListener('DOMContentLoaded', function () {
+                input.focus();
+            });
+
+            function clearEmptyState() {
+                if (emptyState && emptyState.parentNode) {
+                    emptyState.parentNode.removeChild(emptyState);
+                }
+            }
+
+            function appendMessage(role, text) {
+                clearEmptyState();
+                var bubble = document.createElement('div');
+                bubble.className = 'message ' + role;
+
+                if (role !== 'thinking') {
+                    var label = document.createElement('span');
+                    label.className = 'role';
+                    label.textContent = role;
+                    bubble.appendChild(label);
+                }
+
+                var body = document.createElement('span');
+                body.className = 'body';
+                if (role === 'thinking') {
+                    body.textContent = 'thinking';
+                    var dots = document.createElement('span');
+                    dots.className = 'dots';
+                    body.appendChild(dots);
+                } else {
+                    body.textContent = text;
+                }
+                bubble.appendChild(body);
+
+                log.appendChild(bubble);
+                log.scrollTop = log.scrollHeight;
+                return bubble;
+            }
+
+            function setThinking(thinking) {
+                if (thinking) {
+                    inFlight = true;
+                    input.disabled = true;
+                    sendBtn.disabled = true;
+                    thinkingNode = appendMessage('thinking', '');
+                } else {
+                    inFlight = false;
+                    input.disabled = false;
+                    sendBtn.disabled = false;
+                    if (thinkingNode && thinkingNode.parentNode) {
+                        thinkingNode.parentNode.removeChild(thinkingNode);
+                    }
+                    thinkingNode = null;
+                    input.focus();
+                }
+            }
+
+            function showError(text) {
+                appendMessage('system', text);
+            }
+
+            async function sendMessage(text) {
+                var payload = { sessionId: sessionId, message: text };
+
+                var response;
+                try {
+                    response = await fetch('/api/chatbot/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (networkErr) {
+                    showError('Connection lost — try again.');
+                    return;
+                }
+
+                var data = null;
+                var text2 = '';
+                try {
+                    text2 = await response.text();
+                    data = text2 ? JSON.parse(text2) : null;
+                } catch (parseErr) {
+                    data = null;
+                }
+
+                if (!response.ok) {
+                    var msg = (data && (data.error || data.message)) ||
+                              ('HTTP ' + response.status + ' ' + response.statusText);
+                    showError(msg);
+                    return;
+                }
+
+                if (data && data.sessionId) {
+                    sessionId = data.sessionId;
+                }
+                var reply = (data && data.reply) ? data.reply : '';
+                if (reply) {
+                    appendMessage('response', reply);
+                } else {
+                    showError('Empty reply received.');
+                }
+            }
+
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                if (inFlight) return;
+
+                var text = input.value.trim();
+                if (!text) return;
+
+                appendMessage('user', text);
+                input.value = '';
+                setThinking(true);
+                try {
+                    await sendMessage(text);
+                } finally {
+                    setThinking(false);
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

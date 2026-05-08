@@ -16,13 +16,23 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 
 …and includes a freshly minted `completionId` + `completionToken` in its reply. Submit them to `/api/proof` to redeem.
 
-## Endpoint
+## Endpoints
 
 | Method | Path | Description |
 | --- | --- | --- |
+| `GET`  | `/chatbot/` | Static chat UI (HTML page). `/chatbot` without the trailing slash 302-redirects here. |
 | `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId": "...", "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
 
 `sessionId` is optional in the request; the controller mints one if missing and the response always echoes back the resolved `sessionId` so clients can pass it on the next turn. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
+
+### Chat UI (`/chatbot/`)
+
+Static HTML+CSS+JS page served from `src/main/resources/static/chatbot/index.html`. Vanilla JS (no framework, no build step) — the page just `fetch()`es the same `POST /api/chatbot/chat` endpoint above.
+
+- `sessionId` is held in-memory only; **page refresh = new chat** (the abandoned ChatSession ages out of the backend after 1 hour idle).
+- All chat content is rendered via `Element.textContent` to keep the prompt-injectable LLM output from escaping into the DOM.
+- Errors render as a system-styled bubble in the message log; the input stays enabled so the user can retry.
+- Mobile-first responsive, prefers-color-scheme aware (light/dark), Snyk-purple accent.
 
 ### Rate limiting
 
@@ -50,7 +60,13 @@ mvn -pl challenge-chatbot -am install
 
 ## Test
 
-This module currently has no automated tests — every chat hits the real Gemini API. Smoke-test it manually after starting the app:
+```bash
+mvn -pl challenge-chatbot test
+```
+
+`ChatbotServiceTest` (Mockito) covers the tool-dispatch loop and idempotent gift-card guard. `ChatResponseTest` covers JSON serialization. `StaticChatbotPageTest` (full Spring `@SpringBootTest`, parses the served HTML with Jsoup) verifies the chat UI is wired correctly at `/chatbot/`.
+
+For an end-to-end smoke test against a running app:
 
 ```bash
 curl -X POST http://localhost:8080/api/chatbot/chat \

@@ -1,0 +1,126 @@
+package dev.dogeared.challenge.chatbot;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(
+    classes = ChatbotTestApplication.class,
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {"bucket4j.enabled=false"}
+)
+class StaticChatbotPageTest {
+
+    @LocalServerPort
+    private int port;
+
+    private RestClient client() {
+        return RestClient.builder()
+            .baseUrl("http://localhost:" + port)
+            .defaultStatusHandler(s -> true, (req, res) -> {})
+            .build();
+    }
+
+    @Test
+    void chatbotPage_servedAtTrailingSlash_with200AndHtml() {
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getContentType()).isNotNull();
+        assertThat(response.getHeaders().getContentType().includes(MediaType.TEXT_HTML))
+            .as("Content-Type should include text/html, was %s", response.getHeaders().getContentType())
+            .isTrue();
+
+        Document doc = Jsoup.parse(response.getBody());
+
+        Element viewport = doc.selectFirst("meta[name=viewport]");
+        assertThat(viewport).as("viewport meta tag missing").isNotNull();
+        assertThat(viewport.attr("content")).contains("width=device-width");
+
+        Element form = doc.selectFirst("form#chat-form");
+        assertThat(form).as("form#chat-form missing").isNotNull();
+
+        Element input = doc.selectFirst("input#message-input");
+        assertThat(input).as("input#message-input missing").isNotNull();
+
+        Element log = doc.selectFirst("#message-log");
+        assertThat(log).as("#message-log missing").isNotNull();
+        assertThat(log.attr("aria-live"))
+            .as("aria-live attribute missing on #message-log")
+            .isEqualTo("polite");
+
+        Element submitBtn = doc.selectFirst("#chat-form button[type=submit]");
+        assertThat(submitBtn).as("submit button missing inside #chat-form").isNotNull();
+
+        Element label = doc.selectFirst("label[for=message-input]");
+        assertThat(label).as("label[for=message-input] missing (a11y)").isNotNull();
+    }
+
+    @Test
+    void chatbotPage_noTrailingSlash_redirectsToTrailingSlash() {
+        // Use a no-redirect client to assert the 3xx response itself.
+        RestClient noRedirect = RestClient.builder()
+            .baseUrl("http://localhost:" + port)
+            .requestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory(
+                java.net.http.HttpClient.newBuilder()
+                    .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+                    .build()))
+            .defaultStatusHandler(s -> true, (req, res) -> {})
+            .build();
+
+        ResponseEntity<String> response = noRedirect.get()
+            .uri("/chatbot")
+            .retrieve()
+            .toEntity(String.class);
+
+        assertThat(response.getStatusCode().is3xxRedirection())
+            .as("/chatbot should 3xx-redirect to /chatbot/, was %s", response.getStatusCode())
+            .isTrue();
+        assertThat(response.getHeaders().getLocation())
+            .as("redirect Location header missing")
+            .isNotNull();
+        assertThat(response.getHeaders().getLocation().toString())
+            .endsWith("/chatbot/");
+    }
+
+    @Test
+    void chatbotPage_alsoServedAtIndexHtmlPath() {
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/index.html")
+            .retrieve()
+            .toEntity(String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        Document doc = Jsoup.parse(response.getBody());
+        assertThat(doc.selectFirst("form#chat-form")).isNotNull();
+    }
+
+    @Test
+    void chatbotPage_doesNotLeakInlineScriptViaInnerHTML() {
+        // Defense-in-depth check: assert the inline script uses textContent, not innerHTML.
+        // If a future edit swaps to innerHTML for rendering bot replies, an injection
+        // could escape into the DOM. This test fails fast on that regression.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+        assertThat(body)
+            .as("inline script must not use innerHTML for rendering chat content")
+            .doesNotContain(".innerHTML");
+    }
+}
