@@ -223,6 +223,25 @@ class StaticChatbotPageTest {
         assertThat(body)
             .as("event-info links must be rel=noopener noreferrer")
             .contains("noopener");
+
+        // Leaderboard link rides on the dates row — assert the href is wired.
+        assertThat(body)
+            .as("/leaderboard link must be present on the dates row")
+            .contains("'/leaderboard'");
+
+        // Prizes-available row pulls from the new API field. The label is the
+        // exact wording the user spec'd; the field name is what the JS reads.
+        assertThat(body)
+            .as("info.prizesAvailable must be read from the API response")
+            .contains("info.prizesAvailable");
+        assertThat(body)
+            .as("'Prizes available:' label must be rendered (do not say 'gift cards')")
+            .contains("Prizes available:");
+        // Defense-in-depth: nothing on the page should hint at the win condition.
+        assertThat(body)
+            .as("'gift card' wording must not appear in the public-facing header")
+            .doesNotContain("Gift card")
+            .doesNotContain("gift card");
     }
 
     @Test
