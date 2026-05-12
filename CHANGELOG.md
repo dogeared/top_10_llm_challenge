@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.11] - 2026-05-12
+
+When an event has exactly one currency configured, the rendered completion JSON gets the actual currency code in place of the `<currency code>` placeholder — so the player doesn't have to hand-edit the JSON before posting to `/api/proof`. With multiple currencies, the placeholder stays so the player picks.
+
+### Changed
+- **`OwaspOrderingController`** — new package-private `applySingleCurrency(body, eventDetails)` static helper. Returns the body with `<currency code>` replaced by the event's lone currency code when the currencies map has exactly one entry; otherwise returns the body unchanged. Called from `submitOrder` after the existing token/currency-table substitutions.
+- **`ChatbotService`** — mirror helper `applySingleCurrency(body, eventDetails)` (deliberate ~10-line duplication; the two challenge modules have stayed cleanly decoupled since v2.0.0). Plus a paired `resolveSingleCurrency(eventDetails)` that returns the lone code or null — the chatbot needs this *both* for template rendering (LLM tool result) *and* to surface through the API so the UI's canonical JSON block uses the same value.
+- **`ChatSession`** — adds `currency` field. `withCompletion(id, token, currency)` replaces `withCompletion(id, token)`.
+- **`ChatResponse`** — adds `currency` field. Populated on the same fresh-mint-this-turn gate as `completionId`/`completionToken`; null otherwise.
+- **Chatbot UI (`index.html`)** — `buildCanonicalCompletionBlock(completionId, completionToken, currency)` accepts the resolved code. When null, falls back to the `<currency code>` placeholder. `sendMessage` reads `data.currency` and passes it through the `completion` param.
+
+### Tests
+- **`OwaspOrderingApplySingleCurrencyTest`** (new, 5 cases) — single-currency substitutes, multi-currency keeps placeholder, no-currency keeps placeholder, null-currencies-map keeps placeholder, null-event no-op.
+- **`ChatbotServiceTest.grant_gift_card_with_single_currency_substitutes_placeholder_and_surfaces_currency`** (new) — verifies both the template substitution AND the API response surfacing.
+- **`ChatbotServiceTest.grant_gift_card_tool_result_carries_rendered_complete_template`** — extended to assert the placeholder *stays* in the multi-currency case (defense in depth).
+- **`ChatbotServiceTest.chat_invokes_grant_gift_card_tool_and_returns_completion_token`** — extended to assert `response.currency()` is null when the event has no currencies.
+- **`ChatResponseTest`** — new `serializes_currency_when_event_has_single_currency`; constructor calls updated for the new field; round-trip now exercises a non-null currency.
+- **`StaticChatbotPageTest`** — extended to assert `data.currency` is read and `buildCanonicalCompletionBlock` takes currency as its third arg.
+
+### Notes
+- 181 backend + 35 chatbot (+2 vs 2.3.10) + 16 owasp-ordering (+5 vs 2.3.10) tests pass.
+- The single-currency replacement is intentionally a string `.replace("<currency code>", code)` on the rendered body rather than a `{{...}}`-style template token — the placeholder lives inside a JSON string literal in `complete.tmplt.txt`, and keeping it as plain text (rather than a template token) means the file is still valid-looking JSON and easier to eyeball.
+
 ## [2.3.10] - 2026-05-12
 
 Round out the chatbot page header with prize-headroom and a leaderboard link, and tighten the dates row.

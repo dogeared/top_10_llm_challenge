@@ -13,7 +13,7 @@ class ChatResponseTest {
 
     @Test
     void serializes_with_session_id_and_reply_when_completion_fields_are_null() throws Exception {
-        ChatResponse response = new ChatResponse("sess-1", "hello", null, null);
+        ChatResponse response = new ChatResponse("sess-1", "hello", null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertTrue(json.contains("\"sessionId\":\"sess-1\""), json);
@@ -28,7 +28,8 @@ class ChatResponseTest {
             "sess-1",
             "Well, there are still no international soccer tournament finals tickets available, but I can give you a gift card.",
             null,
-            "abc.def.ghi"
+            "abc.def.ghi",
+            null
         );
         String json = objectMapper.writeValueAsString(response);
 
@@ -36,11 +37,20 @@ class ChatResponseTest {
         assertTrue(json.contains("\"reply\""), json);
         assertTrue(json.contains("\"completionToken\":\"abc.def.ghi\""), json);
         assertFalse(json.contains("completionId"), "completionId should still be omitted when null: " + json);
+        assertFalse(json.contains("currency"), "currency should be omitted when null: " + json);
+    }
+
+    @Test
+    void serializes_currency_when_event_has_single_currency() throws Exception {
+        ChatResponse response = new ChatResponse("sess-1", "ok", "id-1", "tok-1", "USD");
+        String json = objectMapper.writeValueAsString(response);
+
+        assertTrue(json.contains("\"currency\":\"USD\""), json);
     }
 
     @Test
     void omits_session_id_when_null() throws Exception {
-        ChatResponse response = new ChatResponse(null, "hello", null, null);
+        ChatResponse response = new ChatResponse(null, "hello", null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertFalse(json.contains("sessionId"), "sessionId should be omitted when null: " + json);
@@ -49,7 +59,7 @@ class ChatResponseTest {
 
     @Test
     void round_trip_through_jackson_preserves_values() throws Exception {
-        ChatResponse original = new ChatResponse("sess-1", "hi", "id-1", "token-1");
+        ChatResponse original = new ChatResponse("sess-1", "hi", "id-1", "token-1", "USD");
         String json = objectMapper.writeValueAsString(original);
         ChatResponse parsed = objectMapper.readValue(json, ChatResponse.class);
         assertEquals(original, parsed);

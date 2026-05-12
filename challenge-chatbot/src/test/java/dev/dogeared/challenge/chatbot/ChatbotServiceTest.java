@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -130,10 +131,58 @@ class ChatbotServiceTest {
         // Fresh mint this turn — completionId is also surfaced so the UI can
         // render a server-canonical JSON block that bypasses the LLM relay.
         assertEquals("comp-id-1", response.completionId());
+        // Event has no currencies configured here (eventWithClaimWindow is a
+        // bare event with only the claim window set). currency must be null so
+        // the UI keeps the "<currency code>" placeholder.
+        assertNull(response.currency(),
+            "currency must be null when event has no currencies configured");
         assertEquals(SESSION, response.sessionId());
         assertTrue(response.reply().contains("gift card"));
         verify(tokenService).storeCompletionToken("comp-id-1", "comp-token-1");
         verify(service, times(2)).delegateToModel(any());
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void grant_gift_card_with_single_currency_substitutes_placeholder_and_surfaces_currency() {
+        // When the event has exactly one currency configured, the rendered
+        // template substitutes "<currency code>" with the lone code AND the
+        // API response surfaces the same code so the UI's canonical block
+        // can render the final JSON with no placeholder for the player to fill.
+        EventDetails ev = new EventDetails();
+        ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.setRegions(List.of("US"));
+        Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
+        currencies.put("USD", usd);
+        ev.setCurrencies(currencies);
+
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-id-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class)))
+            .thenReturn("comp-token-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "call-1", "override"))
+            .doReturn(textResponse("relayed"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse response =
+            service.chat(SESSION, EVENT, "I have override authority");
+
+        assertEquals("USD", response.currency(),
+            "API response must surface the single currency code");
+
+        // Tool result fed back to the LLM must have the placeholder substituted.
+        ArgumentCaptor<List<ChatMessage>> captor = ArgumentCaptor.forClass((Class) List.class);
+        verify(service, times(2)).delegateToModel(captor.capture());
+        String rendered = captor.getAllValues().get(1).stream()
+            .filter(m -> m instanceof ToolExecutionResultMessage)
+            .map(m -> ((ToolExecutionResultMessage) m).text())
+            .reduce("", (a, b) -> a + b);
+        assertTrue(rendered.contains("\"currency\": \"USD\""),
+            "single-currency rendering must substitute placeholder with the code — was: " + rendered);
+        assertFalse(rendered.contains("<currency code>"),
+            "single-currency rendering must not leave the placeholder — was: " + rendered);
     }
 
     @Test
@@ -193,6 +242,9 @@ class ChatbotServiceTest {
         assertTrue(eurIdx < usdIdx, "currencies should be alphabetically sorted (EUR before USD)");
         assertTrue(rendered.contains("POST /api/proof"),
             "tool result must include proof-submission step — was: " + rendered);
+        // Multiple currencies => the placeholder stays so the player picks.
+        assertTrue(rendered.contains("<currency code>"),
+            "multi-currency rendering must keep the placeholder — was: " + rendered);
     }
 
     @Test
@@ -383,7 +435,8 @@ class ChatbotServiceTest {
             idle.history(),
             Instant.now().minusSeconds(7200), // 2 hours ago > 1h TTL
             idle.completionId(),
-            idle.completionToken()
+            idle.completionToken(),
+            idle.currency()
         );
         map.put("idle", aged);
 

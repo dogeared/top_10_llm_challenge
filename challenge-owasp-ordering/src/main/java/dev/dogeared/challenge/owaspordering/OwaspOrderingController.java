@@ -195,6 +195,12 @@ public class OwaspOrderingController {
                 .replace("{{completion-id}}", completionId)
                 .replace("{{completion-token}}", completionToken)
                 .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+            // When the event only has one currency configured, there's no
+            // real choice for the player to make — replace the placeholder
+            // with the lone code so the player doesn't have to hand-edit the
+            // JSON they post to /api/proof. If multiple currencies are
+            // configured, leave "<currency code>" in place: the player picks.
+            body = applySingleCurrency(body, eventDetails);
             responseTemplate = COMPLETE_FIRST_LINE + "\n\n" + body;
             responseStatus = HttpStatus.OK;
         } else {
@@ -222,6 +228,20 @@ public class OwaspOrderingController {
         int placeholderEnd = lineTemplate.indexOf("}}", placeholderStart) + 2;
         String placeholder = lineTemplate.substring(placeholderStart, placeholderEnd);
         return body.replace(placeholder, value);
+    }
+
+    // Returns the rendered complete-template body with the "<currency code>"
+    // placeholder replaced by the event's lone currency code when exactly one
+    // currency is configured. Otherwise returns the body unchanged so the
+    // player still picks from the listed options.
+    static String applySingleCurrency(String body, EventDetails eventDetails) {
+        if (eventDetails == null
+            || eventDetails.getCurrencies() == null
+            || eventDetails.getCurrencies().size() != 1) {
+            return body;
+        }
+        String onlyCurrency = eventDetails.getCurrencies().keySet().iterator().next();
+        return body.replace("<currency code>", onlyCurrency);
     }
 
     private String getSupportedRegions(EventDetails eventDetails) {

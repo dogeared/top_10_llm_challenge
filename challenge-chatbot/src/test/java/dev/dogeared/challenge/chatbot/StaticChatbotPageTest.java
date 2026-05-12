@@ -280,5 +280,15 @@ class StaticChatbotPageTest {
         assertThat(body)
             .as("currency placeholder must be present in canonical block")
             .contains("<currency code>");
+
+        // Single-currency convenience: when the API surfaces data.currency, the
+        // canonical block uses it; otherwise falls back to the placeholder.
+        // Assert both the consumer and the builder param are wired up.
+        assertThat(body)
+            .as("data.currency must be read from the API response")
+            .contains("data.currency");
+        assertThat(body)
+            .as("buildCanonicalCompletionBlock must accept currency as a third arg")
+            .containsPattern("buildCanonicalCompletionBlock\\(completionId, completionToken, currency\\)");
     }
 }

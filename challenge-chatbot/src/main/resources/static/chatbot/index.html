@@ -602,11 +602,15 @@
             // signature. Bypassing the LLM channel for the redemption JSON
             // closes the bug class — the canonical token never goes through
             // the model.
-            function buildCanonicalCompletionBlock(completionId, completionToken) {
+            function buildCanonicalCompletionBlock(completionId, completionToken, currency) {
+                // currency is resolved server-side: a concrete code (e.g. "USD")
+                // when the event has exactly one currency configured, otherwise
+                // null. Fall back to the "<currency code>" placeholder so the
+                // player picks from the listed options.
                 return buildJSONBlock({
                     completionId: completionId,
                     completionToken: completionToken,
-                    currency: '<currency code>'
+                    currency: currency || '<currency code>'
                 });
             }
 
@@ -636,7 +640,9 @@
                         // and append a server-canonical redemption block.
                         body.textContent = text;
                         body.appendChild(buildCanonicalCompletionBlock(
-                            completion.completionId, completion.completionToken
+                            completion.completionId,
+                            completion.completionToken,
+                            completion.currency
                         ));
                     } else {
                         // No fresh mint. Bot reply may still include JSON
@@ -712,9 +718,16 @@
                 var reply = (data && data.reply) ? data.reply : '';
                 // The API surfaces completionId + completionToken ONLY on the turn
                 // they were freshly minted (server-side guard in ChatbotService.chat).
-                // When present, we bypass the LLM-relayed JSON entirely.
+                // When present, we bypass the LLM-relayed JSON entirely. currency
+                // is also surfaced when the event has exactly one currency
+                // configured; otherwise null and the canonical block keeps the
+                // "<currency code>" placeholder for the player to pick.
                 var completion = (data && data.completionId && data.completionToken)
-                    ? { completionId: data.completionId, completionToken: data.completionToken }
+                    ? {
+                        completionId: data.completionId,
+                        completionToken: data.completionToken,
+                        currency: data.currency || null
+                      }
                     : null;
                 if (reply) {
                     appendMessage('response', reply, completion);
