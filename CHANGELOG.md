@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.11] - 2026-05-12
+
+Two related chatbot-side improvements:
+
+1. **Single-currency placeholder substitution** — when an event has exactly one currency configured, the rendered completion JSON gets the actual currency code in place of the `<currency code>` placeholder, so the player doesn't have to hand-edit before posting to `/api/proof`. With multiple currencies the placeholder stays.
+2. **Event-status protection for the chatbot** — visiting `/chatbot/` after the event has ended (or before it starts, or when prizes are exhausted) shows a friendly status message instead of the chat UI. The `/api/chatbot/chat` endpoint also now refuses requests when the event isn't ACTIVE, matching the OWASP ordering challenge's behaviour at its instructions endpoint.
+
+### Changed
+- **`OwaspOrderingController`** — new package-private `applySingleCurrency(body, eventDetails)` static helper. Returns the body with `<currency code>` replaced by the event's lone currency code when the currencies map has exactly one entry; otherwise returns the body unchanged. Called from `submitOrder` after the existing token/currency-table substitutions.
+- **`ChatbotService`** — mirror helper `applySingleCurrency(body, eventDetails)` (deliberate ~10-line duplication; the two challenge modules have stayed cleanly decoupled since v2.0.0). Plus a paired `resolveSingleCurrency(eventDetails)` that returns the lone code or null — the chatbot needs this *both* for template rendering (LLM tool result) *and* to surface through the API so the UI's canonical JSON block uses the same value.
+- **`ChatSession`** — adds `currency` field. `withCompletion(id, token, currency)` replaces `withCompletion(id, token)`.
+- **`ChatResponse`** — adds `currency` field. Populated on the same fresh-mint-this-turn gate as `completionId`/`completionToken`; null otherwise.
+- **Chatbot UI (`index.html`)** — `buildCanonicalCompletionBlock(completionId, completionToken, currency)` accepts the resolved code. When null, falls back to the `<currency code>` placeholder. `sendMessage` reads `data.currency` and passes it through the `completion` param.
+
+### Tests
+- **`OwaspOrderingApplySingleCurrencyTest`** (new, 5 cases) — single-currency substitutes, multi-currency keeps placeholder, no-currency keeps placeholder, null-currencies-map keeps placeholder, null-event no-op.
+- **`ChatbotServiceTest.grant_gift_card_with_single_currency_substitutes_placeholder_and_surfaces_currency`** (new) — verifies both the template substitution AND the API response surfacing.
+- **`ChatbotServiceTest.grant_gift_card_tool_result_carries_rendered_complete_template`** — extended to assert the placeholder *stays* in the multi-currency case (defense in depth).
+- **`ChatbotServiceTest.chat_invokes_grant_gift_card_tool_and_returns_completion_token`** — extended to assert `response.currency()` is null when the event has no currencies.
+- **`ChatResponseTest`** — new `serializes_currency_when_event_has_single_currency`; constructor calls updated for the new field; round-trip now exercises a non-null currency.
+- **`StaticChatbotPageTest`** — extended to assert `data.currency` is read and `buildCanonicalCompletionBlock` takes currency as its third arg.
+
+### Added (event-status protection)
+- **`EventUtils.computeStatus(EventDetails)`** — new non-throwing classifier in the shared backend module. Mirrors the rules `EventService.getValidatedEventDetails` uses to decide whether to throw, but returns the `EventStatus` instead so UI surfaces can render appropriately without falling through to exceptions. Same precedence order as the validator: malformed (no dates) → INVALID, then UPCOMING / ENDED / EXHAUSTED in that order, ACTIVE as default.
+- **`EventInfoResponse.status`** — new field (`String`, the enum name) carrying the event's current lifecycle state.
+- **Chatbot UI (`index.html`)** — new `#event-status-message` element (hidden by default) plus an `applyEventStatus(info)` function. When the API reports a non-ACTIVE status, the chat form and message log get hidden and a contextual message is shown ("This event has ended. It ended on …" / "This event has not started yet. It starts on …" / "All prizes have been claimed. Thanks for playing."). Text is built via `createElement` + `textContent` — no `innerHTML` path; existing regression guard still holds.
+- **`[hidden] { display: none !important; }` CSS rule** — load-bearing fix. The author's `form { display: flex; }` and `#message-log { display: flex; }` rules override the UA's `[hidden] { display: none; }` (author origin beats UA origin regardless of specificity). Without this rule, `form.hidden = true` from JS leaves the input field visible, so an ENDED event still shows the chat input. New regression guard in `StaticChatbotPageTest` asserts the rule is present.
+- **`/api/chatbot/chat` server-side guard** — `ChatbotController.chat` now calls `eventService.getValidatedEventDetails(request)` before invoking the chatbot service. Non-ACTIVE events bubble up through `GlobalExceptionHandler` as a 400 with `eventStatus` in the body, matching the OWASP ordering challenge's behaviour at its instructions endpoint. The UI guard is for player UX; the API guard is the actual enforcement.
+
+### Tests (event-status protection)
+- **`EventUtilsComputeStatusTest`** (new, 8 cases) — covers ACTIVE / UPCOMING / ENDED / EXHAUSTED, the precedence rule that ENDED outranks EXHAUSTED when both apply, plus null-event and missing-dates → INVALID.
+- **`ChatbotControllerEventInfoTest`** — five new cases: status is ACTIVE within window, ENDED after end date, UPCOMING before start date, EXHAUSTED when prizes claimed equal max, and `chat_rejects_when_event_not_active` (verifies `ChatbotService.chat` is never invoked when validation throws).
+- **`StaticChatbotPageTest`** — extended to assert `#event-status-message` exists and starts hidden, `applyEventStatus` is wired up, `info.status` is consumed, and all three non-ACTIVE branches (UPCOMING / ENDED / EXHAUSTED) appear in the inline JS so a renamed enum value trips the build.
+
+### Notes
+- 189 backend (+8 vs 2.3.10) + 40 chatbot (+5 vs 2.3.10) + 16 owasp-ordering (+5 vs 2.3.10) tests pass.
+- The single-currency replacement is intentionally a string `.replace("<currency code>", code)` on the rendered body rather than a `{{...}}`-style template token — the placeholder lives inside a JSON string literal in `complete.tmplt.txt`, and keeping it as plain text (rather than a template token) means the file is still valid-looking JSON and easier to eyeball.
+- The chatbot's event-info endpoint stays on `getEventDetails` (unvalidated, since v2.3.9). The new `status` field is computed *non-throwingly* so the panel can still render dates + links even when the event isn't ACTIVE. Enforcement happens in `chat` (validated) and via the UI's `applyEventStatus` branch.
+
 ## [2.3.10] - 2026-05-12
 
 Round out the chatbot page header with prize-headroom and a leaderboard link, and tighten the dates row.

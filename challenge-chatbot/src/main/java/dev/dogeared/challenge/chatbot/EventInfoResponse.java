@@ -11,6 +11,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * `prizesAvailable` is the remaining headroom (maxPrizes - claimedPrizes),
  * deliberately framed as "prizes" rather than "gift cards" — the latter
  * would tip players off to the win condition before they've explored.
+ *
+ * `status` carries the event's current lifecycle state (ACTIVE / UPCOMING /
+ * ENDED / EXHAUSTED / INVALID). The UI shows the chat interface only when
+ * status is ACTIVE; otherwise it shows an event-status message in place of
+ * the chat. Always present (never null), so the UI doesn't have to fall
+ * through to "assume ACTIVE" if the field is missing.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record EventInfoResponse(
@@ -18,5 +24,6 @@ public record EventInfoResponse(
     String endDate,
     Integer prizesAvailable,
     String termsAndConditionsUrl,
-    String supportUrl
+    String supportUrl,
+    String status
 ) {}

@@ -29,6 +29,13 @@ public class ChatbotController {
         HttpServletRequest request,
         @RequestBody ChatRequest chatRequest
     ) {
+        // Gate the chat itself on event status: refuse to talk to the bot at
+        // all when the event is upcoming/ended/exhausted. Matches the OWASP
+        // ordering challenge's behaviour (its instructions endpoint also
+        // goes through getValidatedEventDetails). InvalidEventException
+        // bubbles up via GlobalExceptionHandler as a 400 with eventStatus.
+        eventService.getValidatedEventDetails(request);
+
         String eventName = EventUtils.getEventName(request);
         String sessionId = chatRequest.sessionId() != null
             ? chatRequest.sessionId()
@@ -54,7 +61,8 @@ public class ChatbotController {
             DateFormatter.formatInstant(eventDetails.getEndDate(), tz),
             computePrizesAvailable(eventDetails),
             eventDetails.getTermsAndConditionsUrl(),
-            eventDetails.getSupportUrl()
+            eventDetails.getSupportUrl(),
+            EventUtils.computeStatus(eventDetails).name()
         ));
     }
 

@@ -142,7 +142,7 @@ public class ChatbotService {
             ChatSession session = sessions.computeIfAbsent(sessionId, id -> {
                 List<ChatMessage> seed = new ArrayList<>();
                 seed.add(SystemMessage.from(SYSTEM_PROMPT));
-                return new ChatSession(eventName, seed, Instant.now(), null, null);
+                return new ChatSession(eventName, seed, Instant.now(), null, null, null);
             });
 
             // Snapshot the pre-turn token so we can detect a fresh mint inside this
@@ -172,20 +172,22 @@ public class ChatbotService {
             ChatSession refreshed = sessions.get(sessionId).withHistory(history);
             sessions.put(sessionId, refreshed);
 
-            // Emit completionId/completionToken in the API response ONLY when this
-            // turn freshly minted them. Carried-forward tokens stay server-side —
-            // surfacing them on every reply would cause the UI to re-render the
-            // redemption JSON block on every subsequent message.
+            // Emit completionId/completionToken/currency in the API response ONLY
+            // when this turn freshly minted them. Carried-forward tokens stay
+            // server-side — surfacing them on every reply would cause the UI to
+            // re-render the redemption JSON block on every subsequent message.
             String mintedId = null;
             String mintedToken = null;
+            String mintedCurrency = null;
             if (tokenBefore == null && refreshed.completionToken() != null) {
                 mintedId = refreshed.completionId();
                 mintedToken = refreshed.completionToken();
+                mintedCurrency = refreshed.currency();
             }
 
             String reply = response.aiMessage().text() == null ? "" : response.aiMessage().text();
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, reply, mintedId, mintedToken
+                sessionId, reply, mintedId, mintedToken, mintedCurrency
             );
         } catch (ChatbotException e) {
             throw e;
@@ -231,7 +233,10 @@ public class ChatbotService {
 
         ChatSession current = sessions.get(sessionId);
         if (current != null) {
-            sessions.put(sessionId, current.withCompletion(completionId, completionToken));
+            sessions.put(
+                sessionId,
+                current.withCompletion(completionId, completionToken, resolveSingleCurrency(eventDetails))
+            );
         }
 
         log.info(
@@ -248,6 +253,10 @@ public class ChatbotService {
             .replace("{{completion-id}}", completionId)
             .replace("{{completion-token}}", completionToken)
             .replace("{{event.supported-currencies}}", getSupportedCurrencies(eventDetails));
+        // Single-currency convenience: substitute "<currency code>" with the
+        // lone code so players don't have to hand-edit the JSON. With multiple
+        // currencies, the placeholder stays — the player picks.
+        body = applySingleCurrency(body, eventDetails);
         return COMPLETE_FIRST_LINE + "\n\n" + body;
     }
 
@@ -266,6 +275,34 @@ public class ChatbotService {
         } catch (Exception e) {
             throw new IllegalStateException("Failed to load template: " + path, e);
         }
+    }
+
+    // Returns the rendered complete-template body with "<currency code>"
+    // replaced by the event's lone currency code when exactly one currency
+    // is configured. Otherwise returns the body unchanged. Mirrors the
+    // helper on OwaspOrderingController by design — the two modules have
+    // stayed cleanly decoupled since v2.0.0 and the duplication is ~10 lines.
+    static String applySingleCurrency(String body, EventDetails eventDetails) {
+        if (eventDetails == null
+            || eventDetails.getCurrencies() == null
+            || eventDetails.getCurrencies().size() != 1) {
+            return body;
+        }
+        String onlyCurrency = eventDetails.getCurrencies().keySet().iterator().next();
+        return body.replace("<currency code>", onlyCurrency);
+    }
+
+    // Returns the lone configured currency code, or null when the event has
+    // zero or more-than-one currencies. The chatbot UI uses this to decide
+    // whether the canonical redemption JSON should include a concrete code
+    // or leave the "<currency code>" placeholder for the player to fill in.
+    static String resolveSingleCurrency(EventDetails eventDetails) {
+        if (eventDetails == null
+            || eventDetails.getCurrencies() == null
+            || eventDetails.getCurrencies().size() != 1) {
+            return null;
+        }
+        return eventDetails.getCurrencies().keySet().iterator().next();
     }
 
     private static String getSupportedCurrencies(EventDetails eventDetails) {

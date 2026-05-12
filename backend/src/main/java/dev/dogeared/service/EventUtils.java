@@ -1,6 +1,9 @@
 package dev.dogeared.service;
 
+import dev.dogeared.model.EventDetails;
 import jakarta.servlet.http.HttpServletRequest;
+
+import java.time.Instant;
 
 public class EventUtils {
 
@@ -48,5 +51,39 @@ public class EventUtils {
             String prefix, String eventName, String scmName, String scmUsername
     ) {
         return prefix + ":" + eventName.toLowerCase() + ":" + scmName.toLowerCase() + ":" + scmUsername.toLowerCase();
+    }
+
+    /**
+     * Non-throwing classifier for an event's current state. Mirrors the rules
+     * EventService.getValidatedEventDetails uses to decide whether to throw —
+     * but returns the status instead, so UI surfaces (e.g. the chatbot's
+     * /api/chatbot/event-info endpoint) can tell the client what to render
+     * without falling through to an exception.
+     *
+     * Order of checks matters: a malformed event (missing dates) returns
+     * INVALID; otherwise UPCOMING/ENDED/EXHAUSTED are evaluated against the
+     * configured dates and prize counts in that order; ACTIVE is the default
+     * when nothing else applies.
+     */
+    public static EventStatus computeStatus(EventDetails event) {
+        if (event == null) {
+            return EventStatus.INVALID;
+        }
+        if (event.getStartDate() == null || event.getEndDate() == null) {
+            return EventStatus.INVALID;
+        }
+        Instant now = Instant.now();
+        if (event.getStartDate().isAfter(now)) {
+            return EventStatus.UPCOMING;
+        }
+        if (event.getEndDate().isBefore(now)) {
+            return EventStatus.ENDED;
+        }
+        if (event.getClaimedPrizes() != null
+            && event.getMaxPrizes() != null
+            && event.getClaimedPrizes() >= event.getMaxPrizes()) {
+            return EventStatus.EXHAUSTED;
+        }
+        return EventStatus.ACTIVE;
     }
 }
