@@ -1,8 +1,12 @@
 package dev.dogeared.challenge.chatbot;
 
+import dev.dogeared.model.EventDetails;
+import dev.dogeared.service.DateFormatter;
+import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,9 +17,11 @@ import java.util.UUID;
 public class ChatbotController {
 
     private final ChatbotService chatbotService;
+    private final EventService eventService;
 
-    public ChatbotController(ChatbotService chatbotService) {
+    public ChatbotController(ChatbotService chatbotService, EventService eventService) {
         this.chatbotService = chatbotService;
+        this.eventService = eventService;
     }
 
     @PostMapping("/api/chatbot/chat")
@@ -30,5 +36,24 @@ public class ChatbotController {
 
         ChatResponse response = chatbotService.chat(sessionId, eventName, chatRequest.message());
         return ResponseEntity.ok(response);
+    }
+
+    // Lightweight read of public event metadata for the chatbot page header.
+    // Uses getEventDetails (not getValidatedEventDetails) so the page still
+    // renders dates/links for events that are upcoming, ended, or exhausted —
+    // those states are conveyed via the dates themselves, not by hiding the
+    // panel. InvalidEventException (no event configured for this host) bubbles
+    // up via GlobalExceptionHandler, and the UI hides the panel on fetch error.
+    @GetMapping("/api/chatbot/event-info")
+    public ResponseEntity<EventInfoResponse> eventInfo(HttpServletRequest request) {
+        String eventName = EventUtils.getEventName(request);
+        EventDetails eventDetails = eventService.getEventDetails(eventName);
+        String tz = eventDetails.getTimezone();
+        return ResponseEntity.ok(new EventInfoResponse(
+            DateFormatter.formatInstant(eventDetails.getStartDate(), tz),
+            DateFormatter.formatInstant(eventDetails.getEndDate(), tz),
+            eventDetails.getTermsAndConditionsUrl(),
+            eventDetails.getSupportUrl()
+        ));
     }
 }

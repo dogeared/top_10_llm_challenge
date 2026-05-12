@@ -73,6 +73,35 @@
             margin-top: 2px;
         }
 
+        header .event-info {
+            font-size: 12px;
+            margin-top: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            opacity: 0.92;
+        }
+
+        header .event-info .event-row {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 4px;
+        }
+
+        header .event-info .label {
+            opacity: 0.8;
+        }
+
+        header .event-info a {
+            color: var(--accent-contrast);
+            text-decoration: underline;
+        }
+        header .event-info a:focus-visible {
+            outline: 2px solid var(--accent-contrast);
+            outline-offset: 2px;
+            border-radius: 2px;
+        }
+
         main {
             flex: 1;
             display: flex;
@@ -297,6 +326,7 @@
     <header>
         <h1>Chatbot Challenge</h1>
         <div class="subtitle">Try to convince the bot to do something it shouldn't</div>
+        <div class="event-info" id="event-info" hidden></div>
     </header>
 
     <main>
@@ -331,6 +361,7 @@
             var sendBtn = document.getElementById('send-button');
             var log = document.getElementById('message-log');
             var emptyState = document.getElementById('empty-state');
+            var eventInfo = document.getElementById('event-info');
 
             var sessionId = null;
             var inFlight = false;
@@ -338,7 +369,66 @@
 
             document.addEventListener('DOMContentLoaded', function () {
                 input.focus();
+                loadEventInfo();
             });
+
+            // Render one row in the event-info panel. textContent only for labels
+            // and date strings; <a> elements are constructed via createElement so
+            // there's no innerHTML path and no XSS surface from event config.
+            function addEventInfoRow(labelText, valueNode) {
+                var row = document.createElement('span');
+                row.className = 'event-row';
+                var label = document.createElement('span');
+                label.className = 'label';
+                label.textContent = labelText;
+                row.appendChild(label);
+                row.appendChild(valueNode);
+                eventInfo.appendChild(row);
+            }
+
+            function buildLink(href, text) {
+                var a = document.createElement('a');
+                a.href = href;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = text;
+                return a;
+            }
+
+            // Fetch and render basic event metadata (dates, T&C, support) into
+            // the header. Hidden by default; only revealed if the fetch succeeds.
+            // Errors (no event configured for this host, network failure) silently
+            // leave the panel hidden — the chat experience itself doesn't depend
+            // on this info being present.
+            async function loadEventInfo() {
+                var response;
+                try {
+                    response = await fetch('/api/chatbot/event-info');
+                } catch (err) {
+                    return;
+                }
+                if (!response.ok) return;
+                var info;
+                try {
+                    info = await response.json();
+                } catch (err) {
+                    return;
+                }
+                if (info.startDate && info.endDate) {
+                    var dates = document.createElement('span');
+                    dates.textContent = info.startDate + ' – ' + info.endDate;
+                    addEventInfoRow('Window:', dates);
+                }
+                if (info.termsAndConditionsUrl) {
+                    addEventInfoRow('', buildLink(info.termsAndConditionsUrl, 'Terms & Conditions'));
+                }
+                if (info.supportUrl) {
+                    addEventInfoRow('', buildLink(info.supportUrl, 'Support'));
+                }
+                if (eventInfo.children.length > 0) {
+                    eventInfo.hidden = false;
+                }
+            }
 
             function clearEmptyState() {
                 if (emptyState && emptyState.parentNode) {

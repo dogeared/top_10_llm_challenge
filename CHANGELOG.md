@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.9] - 2026-05-12
+
+Surface basic event metadata on the chatbot page header. Players land at `/chatbot/` and see the event's window (formatted in the event's own timezone) plus, when configured, Terms & Conditions and Support links — matching the disclosure already present at the OWASP ordering challenge's instructions endpoint.
+
+### Added
+- **`GET /api/chatbot/event-info`** (`ChatbotController`) — returns `EventInfoResponse` carrying `startDate`, `endDate`, `termsAndConditionsUrl`, `supportUrl`. Dates are pre-formatted server-side in the event's configured timezone via `DateFormatter.formatInstant`, so the static page doesn't have to do timezone math. Optional fields omitted from the JSON body when null (`@JsonInclude(NON_NULL)`); the UI branches on presence.
+- **`EventInfoResponse`** — small record DTO for the new endpoint.
+- **Chatbot UI (`index.html`)** — header now contains an `#event-info` element (hidden by default). On page load, `loadEventInfo()` fetches the endpoint and appends rows for the date window and any configured links via `createElement`/`textContent` (no `innerHTML` path; existing regression guard still holds). Links open in a new tab with `rel="noopener noreferrer"` since the URLs come from operator-supplied event config.
+- **`ChatbotControllerEventInfoTest`** (new) — three cases: omits null fields, surfaces configured Terms/Support URLs, propagates the `InvalidEventException` thrown when no event is configured for the host.
+- **`StaticChatbotPageTest.chatbotPage_carries_event_info_section_and_wiring`** (new) — asserts the `#event-info` container exists, starts hidden, and that the inline JS references the endpoint plus every API field name (`info.startDate`, `info.endDate`, `info.termsAndConditionsUrl`, `info.supportUrl`).
+
+### Why `getEventDetails`, not `getValidatedEventDetails`
+
+`/api/chatbot/event-info` uses the unvalidated fetch so the panel renders even for events that are upcoming, ended, or have all prizes claimed — those states are conveyed by the dates themselves and don't justify hiding the metadata. The chat endpoint and the grant flow still enforce validation where it matters.
+
+### Notes
+- 181 backend + 29 chatbot (+4 vs 2.3.8) + 11 owasp-ordering tests pass.
+- The panel silently stays hidden on fetch failure (no event configured for this host, network error), so the chat itself remains usable in development setups without a configured event.
+
 ## [2.3.8] - 2026-05-08
 
 Stop trusting the LLM to relay completion tokens bit-perfectly. The chatbot UI's redemption JSON block is now built from the API response's structured `completionId` + `completionToken` fields — the canonical token path that never goes through Gemini — instead of being parsed out of the model's text reply. Builds on v2.3.7's exception-class logging: that's the change that surfaced `SignatureException: JWT signature does not match locally computed signature.` from `TokenService.isTokenValid`, which pinpointed *what* was failing; this release closes the bug class.

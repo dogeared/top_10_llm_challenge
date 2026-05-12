@@ -174,6 +174,58 @@ class StaticChatbotPageTest {
     }
 
     @Test
+    void chatbotPage_carries_event_info_section_and_wiring() {
+        // The page header now shows event metadata (start/end dates, optional
+        // T&C + support links) fetched from /api/chatbot/event-info on load.
+        // Behaviour-level verification belongs in /browse smoke — here we just
+        // assert the placeholder element and the JS that populates it are
+        // present so regressions trip at compile/CI time.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        Document doc = Jsoup.parse(response.getBody());
+
+        // Placeholder element the JS targets.
+        Element panel = doc.selectFirst("#event-info");
+        assertThat(panel).as("#event-info container missing").isNotNull();
+        assertThat(panel.hasAttr("hidden"))
+            .as("#event-info should start hidden until fetch succeeds")
+            .isTrue();
+
+        String body = response.getBody();
+
+        // Endpoint + populator wiring.
+        assertThat(body)
+            .as("loadEventInfo function must be present in inline JS")
+            .contains("loadEventInfo");
+        assertThat(body)
+            .as("the event-info endpoint must be wired")
+            .contains("/api/chatbot/event-info");
+
+        // Field consumption — flags any silent rename on either side.
+        assertThat(body)
+            .as("info.startDate must be read from the API response")
+            .contains("info.startDate");
+        assertThat(body)
+            .as("info.endDate must be read from the API response")
+            .contains("info.endDate");
+        assertThat(body)
+            .as("info.termsAndConditionsUrl must be read from the API response")
+            .contains("info.termsAndConditionsUrl");
+        assertThat(body)
+            .as("info.supportUrl must be read from the API response")
+            .contains("info.supportUrl");
+
+        // Links open in a new tab and are noopener — the optional event-config
+        // URLs are operator-supplied, so we treat them as untrusted-by-default.
+        assertThat(body)
+            .as("event-info links must be rel=noopener noreferrer")
+            .contains("noopener");
+    }
+
+    @Test
     void chatbotPage_renders_canonical_redemption_block_from_api_fields() {
         // Regression guard for v2.3.8. The grant_gift_card redemption JSON must
         // be rendered from server-supplied completionId + completionToken in
