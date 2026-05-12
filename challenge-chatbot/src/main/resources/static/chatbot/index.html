@@ -6,6 +6,13 @@
     <meta name="color-scheme" content="light dark">
     <title>Chatbot Challenge</title>
     <style>
+        /* Ensure the [hidden] attribute actually hides — the UA's
+           [hidden]{display:none} loses to any author rule that sets
+           display on the same element (e.g. form{display:flex},
+           #message-log{display:flex}). Without this rule, setting
+           form.hidden=true from JS leaves the input field visible. */
+        [hidden] { display: none !important; }
+
         :root {
             --bg: #f7f7fb;
             --surface: #ffffff;

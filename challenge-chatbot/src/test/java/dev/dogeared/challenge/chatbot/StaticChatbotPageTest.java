@@ -257,6 +257,16 @@ class StaticChatbotPageTest {
             .as("EXHAUSTED branch must be wired")
             .contains("'EXHAUSTED'");
 
+        // The author CSS sets display:flex on both <form> and #message-log,
+        // which overrides the UA's [hidden]{display:none} (author origin
+        // beats UA origin regardless of specificity). Without an explicit
+        // [hidden]{display:none !important} author rule, setting
+        // form.hidden=true from applyEventStatus leaves the input field
+        // visible. This regression guard fails fast if that rule disappears.
+        assertThat(body)
+            .as("[hidden]{display:none !important} must be present so applyEventStatus actually hides the input")
+            .containsPattern("\\[hidden\\]\\s*\\{\\s*display:\\s*none\\s*!important");
+
         // Prizes-available row pulls from the new API field. The label is the
         // exact wording the user spec'd; the field name is what the JS reads.
         assertThat(body)
