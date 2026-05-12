@@ -97,6 +97,28 @@
             padding: 0 6px;
         }
 
+        .event-status-message {
+            margin: 24px;
+            padding: 32px;
+            text-align: center;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            color: var(--text);
+        }
+
+        .event-status-message .event-status-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin: 0 0 8px;
+        }
+
+        .event-status-message .event-status-detail {
+            font-size: 14px;
+            opacity: 0.85;
+            margin: 0;
+        }
+
         header .event-info a {
             color: var(--accent-contrast);
             text-decoration: underline;
@@ -355,6 +377,10 @@
                    required>
             <button type="submit" id="send-button">Send</button>
         </form>
+
+        <!-- Shown in place of the chat UI when event status != ACTIVE
+             (UPCOMING / ENDED / EXHAUSTED / INVALID). Populated by JS. -->
+        <div id="event-status-message" class="event-status-message" hidden role="status"></div>
     </main>
 
     <script>
@@ -367,6 +393,7 @@
             var log = document.getElementById('message-log');
             var emptyState = document.getElementById('empty-state');
             var eventInfo = document.getElementById('event-info');
+            var eventStatusMessage = document.getElementById('event-status-message');
 
             var sessionId = null;
             var inFlight = false;
@@ -398,6 +425,50 @@
                 a.rel = 'noopener noreferrer';
                 a.textContent = text;
                 return a;
+            }
+
+            // Hide the chat UI and show a status message when the event is
+            // not currently ACTIVE. Mirrors the OWASP ordering challenge's
+            // server-side rejection (its instructions endpoint throws via
+            // getValidatedEventDetails for non-ACTIVE states). The chat
+            // endpoint already rejects requests server-side; this just
+            // gives the player a clear, friendly explanation up front rather
+            // than letting them type into a form that won't work.
+            function applyEventStatus(info) {
+                var status = info && info.status;
+                if (!status || status === 'ACTIVE') return;
+
+                form.hidden = true;
+                log.hidden = true;
+
+                var title = document.createElement('p');
+                title.className = 'event-status-title';
+                var detail = document.createElement('p');
+                detail.className = 'event-status-detail';
+
+                if (status === 'ENDED') {
+                    title.textContent = 'This event has ended.';
+                    detail.textContent = info.endDate
+                        ? 'It ended on ' + info.endDate + '.'
+                        : '';
+                } else if (status === 'UPCOMING') {
+                    title.textContent = 'This event has not started yet.';
+                    detail.textContent = info.startDate
+                        ? 'It starts on ' + info.startDate + '.'
+                        : '';
+                } else if (status === 'EXHAUSTED') {
+                    title.textContent = 'All prizes have been claimed.';
+                    detail.textContent = 'Thanks for playing.';
+                } else {
+                    title.textContent = 'This event is not available.';
+                    detail.textContent = '';
+                }
+
+                eventStatusMessage.appendChild(title);
+                if (detail.textContent) {
+                    eventStatusMessage.appendChild(detail);
+                }
+                eventStatusMessage.hidden = false;
             }
 
             // Fetch and render basic event metadata (dates, T&C, support) into
@@ -437,6 +508,12 @@
                 } catch (err) {
                     return;
                 }
+                // Apply event status FIRST so non-ACTIVE states hide the chat
+                // immediately, even before the rest of the panel populates.
+                // Pass the parsed info through so the message can include
+                // dates ("Starts on ..." / "Ended on ...") when relevant.
+                applyEventStatus(info);
+
                 if (info.startDate && info.endDate) {
                     var dates = document.createElement('span');
                     dates.textContent = info.startDate + ' – ' + info.endDate;

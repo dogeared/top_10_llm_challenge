@@ -42,8 +42,10 @@ class ChatbotControllerEventInfoTest {
 
     private EventDetails sampleEvent() {
         EventDetails ev = new EventDetails();
-        ev.setStartDate(Instant.parse("2026-01-01T00:00:00Z"));
-        ev.setEndDate(Instant.parse("2026-12-31T23:59:59Z"));
+        // Wide window centered on test time so computeStatus returns ACTIVE
+        // regardless of when this test runs.
+        ev.setStartDate(Instant.now().minusSeconds(86400));
+        ev.setEndDate(Instant.now().plusSeconds(86400));
         ev.setTimezone("UTC");
         return ev;
     }
@@ -55,7 +57,7 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             ResponseEntity<EventInfoResponse> resp = controller.eventInfo(request);
@@ -79,7 +81,7 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             ResponseEntity<EventInfoResponse> resp = controller.eventInfo(request);
@@ -99,7 +101,7 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             EventInfoResponse body = controller.eventInfo(request).getBody();
@@ -119,7 +121,7 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             EventInfoResponse body = controller.eventInfo(request).getBody();
@@ -139,12 +141,78 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             EventInfoResponse body = controller.eventInfo(request).getBody();
             assertNotNull(body);
             assertNull(body.prizesAvailable());
+        }
+    }
+
+    @Test
+    void eventInfo_status_is_ACTIVE_for_event_within_window() {
+        EventDetails ev = sampleEvent();
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals("ACTIVE", body.status());
+        }
+    }
+
+    @Test
+    void eventInfo_status_is_ENDED_after_endDate() {
+        EventDetails ev = sampleEvent();
+        ev.setStartDate(Instant.parse("2020-01-01T00:00:00Z"));
+        ev.setEndDate(Instant.parse("2020-12-31T23:59:59Z"));
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals("ENDED", body.status());
+        }
+    }
+
+    @Test
+    void eventInfo_status_is_UPCOMING_before_startDate() {
+        EventDetails ev = sampleEvent();
+        ev.setStartDate(Instant.parse("2099-01-01T00:00:00Z"));
+        ev.setEndDate(Instant.parse("2099-12-31T23:59:59Z"));
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals("UPCOMING", body.status());
+        }
+    }
+
+    @Test
+    void eventInfo_status_is_EXHAUSTED_when_all_prizes_claimed() {
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(10);
+        ev.setClaimedPrizes(10);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals("EXHAUSTED", body.status());
         }
     }
 
@@ -159,13 +227,34 @@ class ChatbotControllerEventInfoTest {
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             EventInfoResponse body = controller.eventInfo(request).getBody();
             assertNotNull(body);
             assertEquals(0, body.prizesAvailable());
         }
+    }
+
+    @Test
+    void chat_rejects_when_event_not_active() {
+        // The chat endpoint must call eventService.getValidatedEventDetails
+        // BEFORE handing off to ChatbotService — so an ENDED event refuses to
+        // talk to the bot at all (matches OWASP ordering challenge behaviour).
+        // Mock validation to throw; assert the chatbot service is never
+        // invoked and the exception bubbles up to GlobalExceptionHandler.
+        when(eventService.getValidatedEventDetails(request))
+            .thenThrow(new dev.dogeared.exception.InvalidEventException(
+                "Event has ended",
+                dev.dogeared.service.EventUtils.EventStatus.ENDED,
+                new EventDetails()
+            ));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+            dev.dogeared.exception.InvalidEventException.class,
+            () -> controller.chat(request, new ChatRequest("sess-1", "hi"))
+        );
+        org.mockito.Mockito.verifyNoInteractions(chatbotService);
     }
 
     @Test
@@ -178,7 +267,7 @@ class ChatbotControllerEventInfoTest {
             .thenThrow(new dev.dogeared.exception.InvalidEventException("no event"));
 
         try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
-                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
 
             org.junit.jupiter.api.Assertions.assertThrows(

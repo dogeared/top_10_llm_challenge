@@ -229,6 +229,34 @@ class StaticChatbotPageTest {
             .as("/leaderboard link must be present on the dates row")
             .contains("'/leaderboard'");
 
+        // Event-status guard: the UI hides the chat and shows a friendly
+        // message when info.status != 'ACTIVE'. The container and the JS
+        // wiring must both be present.
+        Element statusMsg = doc.selectFirst("#event-status-message");
+        assertThat(statusMsg)
+            .as("#event-status-message container missing")
+            .isNotNull();
+        assertThat(statusMsg.hasAttr("hidden"))
+            .as("#event-status-message should start hidden until applyEventStatus runs")
+            .isTrue();
+        assertThat(body)
+            .as("applyEventStatus must be present in inline JS")
+            .contains("applyEventStatus");
+        assertThat(body)
+            .as("info.status must be read from the API response")
+            .contains("info.status");
+        // All non-ACTIVE branches must be handled so a future EventStatus
+        // value change (or rename) trips on the regression guard.
+        assertThat(body)
+            .as("UPCOMING branch must be wired")
+            .contains("'UPCOMING'");
+        assertThat(body)
+            .as("ENDED branch must be wired")
+            .contains("'ENDED'");
+        assertThat(body)
+            .as("EXHAUSTED branch must be wired")
+            .contains("'EXHAUSTED'");
+
         // Prizes-available row pulls from the new API field. The label is the
         // exact wording the user spec'd; the field name is what the JS reads.
         assertThat(body)
