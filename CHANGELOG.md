@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.10] - 2026-05-12
+
+Round out the chatbot page header with prize-headroom and a leaderboard link, and tighten the dates row.
+
+### Changed
+- **`EventInfoResponse`** — adds `prizesAvailable` (`Integer`). Computed server-side as `maxPrizes - claimedPrizes`, floored at 0 to defend against any upstream bookkeeping bug. Null when `maxPrizes` is unset (events with no prize cap have no meaningful "available" count) — `@JsonInclude(NON_NULL)` strips it from the wire body so the UI hides the row entirely.
+- **`ChatbotController.eventInfo`** — populates `prizesAvailable` via a small `computePrizesAvailable` helper that treats null `claimedPrizes` as 0 (brand-new event, no claims yet).
+- **Chatbot UI (`index.html`)** — three layout tweaks to the event-info panel:
+  - Dropped the `Window:` label from the dates row. Just the date range now.
+  - Added a `/leaderboard` link on the dates row, separated by a `·`. Same row, no separate "Leaderboard:" label — keeps the header compact.
+  - Added a `Prizes available: NN` row driven by the new field. Deliberately framed as "prizes" rather than "gift cards" — the latter would tip players off to the win condition before they've explored. A regression-guard assertion fails the build if "gift card" wording ever sneaks into the served HTML.
+
+### Tests
+- **`ChatbotControllerEventInfoTest`** — four new cases covering the `prizesAvailable` math: nominal `max - claimed`, `null claimedPrizes` treated as 0, `null maxPrizes` returns null (row hidden), over-claimed event floors at 0.
+- **`StaticChatbotPageTest.chatbotPage_carries_event_info_section_and_wiring`** — extended to assert the `/leaderboard` href, `info.prizesAvailable` consumption, the `Prizes available:` label, and the "no gift card wording" guard.
+
+### Notes
+- 181 backend + 33 chatbot (+4 vs 2.3.9) + 11 owasp-ordering tests pass.
+- The `/leaderboard` endpoint is event-scoped via the request host (same resolution path as the chat and event-info endpoints), so a plain `/leaderboard` href is correct from any event subdomain.
+
 ## [2.3.9] - 2026-05-12
 
 Surface basic event metadata on the chatbot page header. Players land at `/chatbot/` and see the event's window (formatted in the event's own timezone) plus, when configured, Terms & Conditions and Support links — matching the disclosure already present at the OWASP ordering challenge's instructions endpoint.

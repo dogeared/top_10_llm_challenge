@@ -7,11 +7,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * pre-formatted in the event's own timezone (server-side) so the static HTML
  * doesn't have to know about timezone handling. Optional fields are omitted
  * from the JSON body when null so the UI can simply check for presence.
+ *
+ * `prizesAvailable` is the remaining headroom (maxPrizes - claimedPrizes),
+ * deliberately framed as "prizes" rather than "gift cards" — the latter
+ * would tip players off to the win condition before they've explored.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record EventInfoResponse(
     String startDate,
     String endDate,
+    Integer prizesAvailable,
     String termsAndConditionsUrl,
     String supportUrl
 ) {}

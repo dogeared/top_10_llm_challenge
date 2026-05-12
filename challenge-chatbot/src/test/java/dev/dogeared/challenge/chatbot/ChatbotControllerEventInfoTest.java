@@ -92,6 +92,83 @@ class ChatbotControllerEventInfoTest {
     }
 
     @Test
+    void eventInfo_computes_prizesAvailable_as_max_minus_claimed() {
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(100);
+        ev.setClaimedPrizes(37);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals(63, body.prizesAvailable());
+        }
+    }
+
+    @Test
+    void eventInfo_treats_null_claimedPrizes_as_zero() {
+        // Brand-new event with no claims yet — claimedPrizes hasn't been
+        // initialized in Redis. We treat it as 0 so the panel shows the full
+        // headroom rather than going null/hidden.
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(50);
+        ev.setClaimedPrizes(null);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals(50, body.prizesAvailable());
+        }
+    }
+
+    @Test
+    void eventInfo_omits_prizesAvailable_when_maxPrizes_unset() {
+        // An event with no prize cap has no meaningful "available" count.
+        // The field stays null so @JsonInclude(NON_NULL) strips it from the
+        // wire body and the UI hides the row entirely.
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(null);
+        ev.setClaimedPrizes(0);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertNull(body.prizesAvailable());
+        }
+    }
+
+    @Test
+    void eventInfo_floors_prizesAvailable_at_zero_if_overclaimed() {
+        // Defensive: if claimedPrizes ever exceeds maxPrizes due to a
+        // bookkeeping bug upstream, we'd rather show 0 than a negative
+        // count in the page header.
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(10);
+        ev.setClaimedPrizes(15);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertEquals(0, body.prizesAvailable());
+        }
+    }
+
+    @Test
     void eventInfo_propagates_event_lookup_failure() {
         // Mirrors EventService's contract: if no event is configured for this
         // host, it throws. The controller doesn't swallow it — the global

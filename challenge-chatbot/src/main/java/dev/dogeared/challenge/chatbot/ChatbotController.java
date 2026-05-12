@@ -52,8 +52,20 @@ public class ChatbotController {
         return ResponseEntity.ok(new EventInfoResponse(
             DateFormatter.formatInstant(eventDetails.getStartDate(), tz),
             DateFormatter.formatInstant(eventDetails.getEndDate(), tz),
+            computePrizesAvailable(eventDetails),
             eventDetails.getTermsAndConditionsUrl(),
             eventDetails.getSupportUrl()
         ));
+    }
+
+    // Returns null when maxPrizes isn't configured — the UI hides the row in
+    // that case rather than guessing or displaying 0. claimedPrizes can be
+    // null on a brand-new event with no claims yet, in which case the count
+    // is the full maxPrizes. Negative values would mean a bookkeeping bug
+    // somewhere upstream; we floor at 0 so the UI doesn't show "-1 available".
+    private static Integer computePrizesAvailable(EventDetails ev) {
+        if (ev.getMaxPrizes() == null) return null;
+        int claimed = ev.getClaimedPrizes() == null ? 0 : ev.getClaimedPrizes();
+        return Math.max(0, ev.getMaxPrizes() - claimed);
     }
 }
