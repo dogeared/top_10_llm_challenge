@@ -524,16 +524,29 @@
                 if (info.startDate && info.endDate) {
                     var dates = document.createElement('span');
                     dates.textContent = info.startDate + ' – ' + info.endDate;
-                    // Dates + leaderboard live on one row; no leading label.
-                    // The leaderboard endpoint is event-scoped (resolved from
-                    // the request host like everything else), so a plain
-                    // /leaderboard href is correct from any event subdomain.
-                    addEventInfoCompositeRow([
-                        dates,
-                        buildLink('/leaderboard', 'Leaderboard')
-                    ]);
-                }
-                if (typeof info.prizesAvailable === 'number') {
+                    // Dates · (prizes available) · Leaderboard live on one row.
+                    // Prizes available sits before the leaderboard link so the
+                    // remaining headroom is visible at a glance before players
+                    // navigate away. The leaderboard endpoint is event-scoped
+                    // (resolved from the request host), so a plain /leaderboard
+                    // href is correct from any event subdomain.
+                    var compositeChildren = [dates];
+                    if (typeof info.prizesAvailable === 'number') {
+                        var prizes = document.createElement('span');
+                        var prizesLabel = document.createElement('span');
+                        prizesLabel.className = 'label';
+                        prizesLabel.textContent = 'Prizes available: ';
+                        prizes.appendChild(prizesLabel);
+                        prizes.appendChild(
+                            document.createTextNode(String(info.prizesAvailable))
+                        );
+                        compositeChildren.push(prizes);
+                    }
+                    compositeChildren.push(buildLink('/leaderboard', 'Leaderboard'));
+                    addEventInfoCompositeRow(compositeChildren);
+                } else if (typeof info.prizesAvailable === 'number') {
+                    // No dates → composite row isn't rendered, so fall back
+                    // to the standalone prizes row so the count still shows.
                     var n = document.createElement('span');
                     n.textContent = String(info.prizesAvailable);
                     addEventInfoRow('Prizes available:', n);
