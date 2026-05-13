@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.12] - 2026-05-13
+
+Chatbot page typography + control sizing tweaks for readability.
+
+### Changed
+- **Chatbot UI (`index.html`)** — bumped up the visual scale of the primary in-page text and the main controls:
+  - `header h1` — title from 18px → 24px.
+  - `header .subtitle` — from 12px → 15px (with a slightly larger top margin to keep visual balance).
+  - `.event-status-message .event-status-title` — from 18px → 22px.
+  - `.event-status-message .event-status-detail` — from 14px → 17px.
+  - `.empty-state` ("Say hello to start the conversation.") — from 14px → 17px.
+  - `#message-input` — `min-height` 44px → 52px, `padding` 12/14 → 14/16, explicit `font-size: 17px` (was inheriting body 16px).
+  - `button[type="submit"]` — `min-height` 44px → 52px, horizontal padding 18px → 24px, explicit `font-size: 17px`.
+
+### Notes
+- Pure CSS / no JS or template changes; existing `StaticChatbotPageTest` regression guards still hold (selectors and class names are unchanged).
+
 ## [2.3.11] - 2026-05-12
 
 Two related chatbot-side improvements:
