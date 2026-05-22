@@ -88,7 +88,7 @@ class PickupTokenTest {
 
     @Test
     void storePickupClaimRefWritesReverseIndexWithSameTtl() {
-        PickupClaimRef ref = new PickupClaimRef("claim-1", "claim-jwt");
+        PickupClaimRef ref = new PickupClaimRef("claim-1", "claim-jwt", null);
 
         tokenService.storePickupClaimRef("event-a", "completion-x", ref);
 
@@ -109,10 +109,30 @@ class PickupTokenTest {
 
     @Test
     void getPickupClaimRefReadsFromReverseIndexKey() {
-        PickupClaimRef ref = new PickupClaimRef("c", "t");
+        PickupClaimRef ref = new PickupClaimRef("c", "t", null);
         when(redisJsonService.get("pickup_claim:event-b:completion-y", PickupClaimRef.class))
             .thenReturn(ref);
 
         assertEquals(ref, tokenService.getPickupClaimRef("event-b", "completion-y"));
+    }
+
+    @Test
+    void storePickupClaimRefCarriesClaimResponseWhenSet() {
+        // After /api/claim succeeds, Top10Controller re-writes the reverse
+        // index with the rendered response text so the pickup page can
+        // re-show the gift-card link on a return visit. This guards the
+        // claimResponse field — Jackson must round-trip it without dropping.
+        PickupClaimRef ref = new PickupClaimRef("claim-1", "claim-jwt", "Your gift card link: ...");
+
+        tokenService.storePickupClaimRef("event-a", "completion-x", ref);
+
+        ArgumentCaptor<PickupClaimRef> valueCap = ArgumentCaptor.forClass(PickupClaimRef.class);
+        verify(redisJsonService).set(
+            org.mockito.ArgumentMatchers.eq("pickup_claim:event-a:completion-x"),
+            valueCap.capture(),
+            org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.any(TimeUnit.class)
+        );
+        assertEquals("Your gift card link: ...", valueCap.getValue().claimResponse());
     }
 }

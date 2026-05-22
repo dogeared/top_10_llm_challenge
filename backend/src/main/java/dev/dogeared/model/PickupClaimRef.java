@@ -8,5 +8,9 @@ package dev.dogeared.model;
  */
 public record PickupClaimRef(
     String claimId,
-    String claimToken
+    String claimToken,
+    // Rendered /api/claim response text — populated after the player redeems
+    // the prize so the pickup page can re-show the gift-card claim link on
+    // a return visit. Null until claim succeeds.
+    String claimResponse
 ) {}

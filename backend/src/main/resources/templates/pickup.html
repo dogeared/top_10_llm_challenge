@@ -241,9 +241,16 @@
                 // server joins claimId + claimToken into the pickup response
                 // (looked up via the pickup_claim:<event>:<completionId> reverse
                 // index). When present, jump straight to step 4 so the player
-                // can resume without redoing the SCM dance.
+                // can resume without redoing the SCM dance. If the response
+                // also carries claimResponse, the prize has already been
+                // redeemed — re-show the gift-card link and lock the button.
                 if (data.claimId && data.claimToken) {
                     revealClaimStep({ claimId: data.claimId, claimToken: data.claimToken });
+                    if (data.claimResponse) {
+                        showClaimResult('success', data.claimResponse);
+                        claimBtn.disabled = true;
+                        claimBtn.textContent = 'Claimed';
+                    }
                 }
             }
 

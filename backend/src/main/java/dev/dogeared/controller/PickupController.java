@@ -177,12 +177,16 @@ public class PickupController {
         }
         // Join in the claim reference if /api/proof has already been called
         // for this completion. The page uses this to auto-show step 4 on
-        // revisit without persisting anything client-side.
+        // revisit without persisting anything client-side. claimResponse is
+        // populated only after /api/claim succeeds — when present, the page
+        // re-renders the gift card link and locks the Claim button.
         PickupClaimRef ref = tokenService.getPickupClaimRef(eventName, record.completionId());
         String claimId = ref == null ? null : ref.claimId();
         String claimToken = ref == null ? null : ref.claimToken();
+        String claimResponse = ref == null ? null : ref.claimResponse();
         return ResponseEntity.ok(new PickupResponse(
-            record.completionId(), record.completionToken(), record.currency(), claimId, claimToken
+            record.completionId(), record.completionToken(), record.currency(),
+            claimId, claimToken, claimResponse
         ));
     }
 

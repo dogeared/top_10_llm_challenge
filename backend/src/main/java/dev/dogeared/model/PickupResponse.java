@@ -16,5 +16,9 @@ public record PickupResponse(
     String completionToken,
     String currency,
     String claimId,
-    String claimToken
+    String claimToken,
+    // Rendered /api/claim response text, set only when the player has
+    // already redeemed the prize. The page uses this to re-show the gift
+    // card claim link and lock step 4.
+    String claimResponse
 ) {}

@@ -161,14 +161,18 @@ public class Top10Controller {
             Date.from(eventDetails.getPrizeClaimEndDate())
         );
 
-        // Store claim record in Redis with key: claim:<event>:<claimId>
+        // Store claim record in Redis with key: claim:<event>:<claimId>.
+        // completionId is stamped here so /api/claim can update the
+        // pickup_claim:<event>:<completionId> reverse index without re-deriving
+        // it from the verifyUrl.
         String claimKey = KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId;
         ClaimRecord claimRecord = new ClaimRecord(
             claimId,
             Instant.now().toString(),
             claimToken,
             completionRecord.currency(),
-            verifyUrl
+            verifyUrl,
+            completionRecord.completionId()
         );
         redisJsonService.set(claimKey, claimRecord);
 
@@ -179,7 +183,7 @@ public class Top10Controller {
         tokenService.storePickupClaimRef(
             eventName,
             completionRecord.completionId(),
-            new PickupClaimRef(claimId, claimToken)
+            new PickupClaimRef(claimId, claimToken, null)
         );
 
         // Remove the ordered record from Redis since it's been successfully used
@@ -278,6 +282,20 @@ public class Top10Controller {
             .replace("{{challenge-token}}", claimData.getClaimLinkChallengeAnswer())
             .replace("{{claim-id}}", claimRecord.getClaimId())
             .replace("{{po-number}}", egifterResponse.getPoNumber());
+
+        // Stash the rendered claim response on the pickup_claim reverse index
+        // so a returning player on the public-machine pickup page sees the
+        // gift-card link again instead of an empty Step 4. completionId is
+        // null on legacy ClaimRecords (pre-feature); skip the write rather
+        // than guess. The reverse-index TTL was set at /api/proof time —
+        // re-storing here refreshes it to a fresh 30 minutes from claim time.
+        if (claimRecord.getCompletionId() != null) {
+            tokenService.storePickupClaimRef(
+                eventName,
+                claimRecord.getCompletionId(),
+                new PickupClaimRef(claimRecord.getClaimId(), claimRecord.getClaimToken(), response)
+            );
+        }
 
         return ResponseEntity
             .status(HttpStatus.OK)

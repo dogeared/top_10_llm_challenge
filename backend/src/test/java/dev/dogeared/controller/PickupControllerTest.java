@@ -135,7 +135,7 @@ class PickupControllerTest {
         PickupRecord record = new PickupRecord("comp", "jwt", "EUR");
         when(tokenService.getPickupRecord("demo", "22222222222222222222222222222222")).thenReturn(record);
         when(tokenService.getPickupClaimRef("demo", "comp"))
-            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt"));
+            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt", null));
 
         ResponseEntity<PickupResponse> response = controller.pickupData(request, "22222222222222222222222222222222");
 
@@ -146,6 +146,27 @@ class PickupControllerTest {
         // the page can auto-show step 4 without persisting anything locally.
         assertEquals("claim-uuid", body.claimId());
         assertEquals("claim-jwt", body.claimToken());
+        // No claim yet → claimResponse is null and the page leaves the
+        // Claim Prize button active.
+        org.junit.jupiter.api.Assertions.assertNull(body.claimResponse());
+    }
+
+    @Test
+    void pickupDataSurfacesClaimResponseWhenPrizeAlreadyRedeemed() {
+        PickupRecord record = new PickupRecord("comp", "jwt", "EUR");
+        when(tokenService.getPickupRecord("demo", "22222222222222222222222222222222")).thenReturn(record);
+        when(tokenService.getPickupClaimRef("demo", "comp"))
+            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt", "Your gift card claim link: ..."));
+
+        ResponseEntity<PickupResponse> response = controller.pickupData(request, "22222222222222222222222222222222");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        PickupResponse body = response.getBody();
+        assertNotNull(body);
+        // Both fields populated → the page locks step 4 and re-shows the
+        // gift card link so a returning player can still redeem.
+        assertEquals("claim-uuid", body.claimId());
+        assertEquals("Your gift card claim link: ...", body.claimResponse());
     }
 
     @Test
