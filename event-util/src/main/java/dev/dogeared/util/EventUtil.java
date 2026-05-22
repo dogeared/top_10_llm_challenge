@@ -220,6 +220,12 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setLeaderboardRefresh(Integer.parseInt(refreshInterval));
         }
 
+        System.out.print("Public machine mode? (yes/no, default no): ");
+        String publicMachine = reader.readLine();
+        if (!publicMachine.isEmpty()) {
+            eventDetails.setPublicMachineMode("yes".equalsIgnoreCase(publicMachine));
+        }
+
         // Add currencies
         Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
         if (!currencies.isEmpty()) {
@@ -354,6 +360,12 @@ public class EventUtil implements CommandLineRunner {
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setLeaderboardRefresh(Integer.parseInt(input));
+        }
+
+        System.out.print("Public machine mode? [" + (eventDetails.getPublicMachineMode() != null ? eventDetails.getPublicMachineMode() : "false") + "] (yes/no): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setPublicMachineMode("yes".equalsIgnoreCase(input));
         }
 
         // Manage currencies
@@ -526,6 +538,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Support Link: " + eventDetails.getSupportUrl());
         System.out.println("Show QR Code on Leaderboard: " + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true"));
         System.out.println("Leaderboard Refresh Interval: " + (eventDetails.getLeaderboardRefresh() != null ? eventDetails.getLeaderboardRefresh() + " seconds" : "20 seconds"));
+        System.out.println("Public Machine Mode: " + (eventDetails.getPublicMachineMode() != null ? eventDetails.getPublicMachineMode() : "false"));
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
             System.out.println("\nCurrencies:");

@@ -1,0 +1,14 @@
+This event is running in public-machine mode, so the completion token is
+not shown here. Finish the prize claim on your own phone.
+
+Next Steps:
+
+1. Open this URL on the public machine in a browser to see a scannable QR code:
+
+{{qr-display-url}}
+
+2. Or open this URL directly on your phone:
+
+{{pickup-url}}
+
+The link expires in 30 minutes.

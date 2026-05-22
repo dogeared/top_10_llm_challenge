@@ -4,6 +4,7 @@ import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.KeyStorePrefix;
+import dev.dogeared.model.PickupRecord;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -217,6 +218,38 @@ public class TokenService {
     public void removeCompletionToken(String completionId) {
         String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         redisTemplate.delete(orderSuccessKey);
+    }
+
+    // ---- Pickup token (public-machine handoff) -----------------------------
+    //
+    // When an event is configured with publicMachineMode=true the challenge
+    // surfaces don't show the completion token to the public machine. Instead
+    // we mint a short URL-safe pickup token, store the real completion JSON in
+    // Redis under pickup:<event>:<token>, and hand back a URL the player loads
+    // on their phone (via QR). 30 minutes is long enough for the player to
+    // scan, create an SCM repo, upload the JSON, and hit Verify — and short
+    // enough that an abandoned handoff doesn't linger.
+
+    private static final long PICKUP_TTL_MS = 30L * 60L * 1000L;
+
+    public String generatePickupToken() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    public void storePickupRecord(String eventName, String pickupToken, PickupRecord record) {
+        redisJsonService.set(pickupKey(eventName, pickupToken), record, PICKUP_TTL_MS, TimeUnit.MILLISECONDS);
+    }
+
+    public PickupRecord getPickupRecord(String eventName, String pickupToken) {
+        return redisJsonService.get(pickupKey(eventName, pickupToken), PickupRecord.class);
+    }
+
+    public void removePickupRecord(String eventName, String pickupToken) {
+        redisTemplate.delete(pickupKey(eventName, pickupToken));
+    }
+
+    private String pickupKey(String eventName, String pickupToken) {
+        return KeyStorePrefix.PICKUP + ":" + eventName + ":" + pickupToken;
     }
 
     // Claim token methods

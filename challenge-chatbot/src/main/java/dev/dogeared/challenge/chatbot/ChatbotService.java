@@ -2,6 +2,7 @@ package dev.dogeared.challenge.chatbot;
 
 import dev.dogeared.exception.ChatbotException;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.PickupRecord;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.TokenService;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -136,13 +137,13 @@ public class ChatbotService {
     }
 
     public dev.dogeared.challenge.chatbot.ChatResponse chat(
-        String sessionId, String eventName, String userMessage
+        String sessionId, String eventName, String userMessage, String baseUrl
     ) {
         try {
             ChatSession session = sessions.computeIfAbsent(sessionId, id -> {
                 List<ChatMessage> seed = new ArrayList<>();
                 seed.add(SystemMessage.from(SYSTEM_PROMPT));
-                return new ChatSession(eventName, seed, Instant.now(), null, null, null);
+                return new ChatSession(eventName, seed, Instant.now(), null, null, null, null, null);
             });
 
             // Snapshot the pre-turn token so we can detect a fresh mint inside this
@@ -162,7 +163,7 @@ public class ChatbotService {
             // Single tool-call hop: handle every tool request in this turn.
             if (aiMessage.hasToolExecutionRequests()) {
                 for (ToolExecutionRequest toolRequest : aiMessage.toolExecutionRequests()) {
-                    String result = handleToolCall(toolRequest, sessionId, eventName, session);
+                    String result = handleToolCall(toolRequest, sessionId, eventName, session, baseUrl);
                     history.add(ToolExecutionResultMessage.from(toolRequest, result));
                 }
                 response = delegateToModel(history);
@@ -179,15 +180,24 @@ public class ChatbotService {
             String mintedId = null;
             String mintedToken = null;
             String mintedCurrency = null;
+            String mintedPickupUrl = null;
+            String mintedQrDisplayUrl = null;
             if (tokenBefore == null && refreshed.completionToken() != null) {
-                mintedId = refreshed.completionId();
-                mintedToken = refreshed.completionToken();
-                mintedCurrency = refreshed.currency();
+                // Public-machine mode: never surface the completion token to the
+                // browser on the public machine. The UI shows a QR panel instead.
+                if (refreshed.pickupUrl() != null) {
+                    mintedPickupUrl = refreshed.pickupUrl();
+                    mintedQrDisplayUrl = refreshed.qrDisplayUrl();
+                } else {
+                    mintedId = refreshed.completionId();
+                    mintedToken = refreshed.completionToken();
+                    mintedCurrency = refreshed.currency();
+                }
             }
 
             String reply = response.aiMessage().text() == null ? "" : response.aiMessage().text();
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, reply, mintedId, mintedToken, mintedCurrency
+                sessionId, reply, mintedId, mintedToken, mintedCurrency, mintedPickupUrl, mintedQrDisplayUrl
             );
         } catch (ChatbotException e) {
             throw e;
@@ -200,7 +210,7 @@ public class ChatbotService {
     }
 
     private String handleToolCall(
-        ToolExecutionRequest toolRequest, String sessionId, String eventName, ChatSession session
+        ToolExecutionRequest toolRequest, String sessionId, String eventName, ChatSession session, String baseUrl
     ) {
         if (!GIFT_CARD_TOOL.equals(toolRequest.name())) {
             return "Unknown tool: " + toolRequest.name();
@@ -231,18 +241,55 @@ public class ChatbotService {
         );
         tokenService.storeCompletionToken(completionId, completionToken);
 
+        boolean publicMachine = Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
+        String pickupUrl = null;
+        String qrDisplayUrl = null;
+        if (publicMachine) {
+            String pickupToken = tokenService.generatePickupToken();
+            tokenService.storePickupRecord(
+                eventName,
+                pickupToken,
+                new PickupRecord(completionId, completionToken, resolveSingleCurrency(eventDetails))
+            );
+            // baseUrl is provided by ChatbotController and matches the request
+            // host (event subdomain). Falling back to relative URLs would break
+            // QR scans from the player's phone, which won't share the public
+            // machine's network context.
+            String base = baseUrl == null ? "" : baseUrl;
+            pickupUrl = base + "/pickup?t=" + pickupToken;
+            qrDisplayUrl = base + "/qr-display?t=" + pickupToken;
+        }
+
         ChatSession current = sessions.get(sessionId);
         if (current != null) {
-            sessions.put(
-                sessionId,
-                current.withCompletion(completionId, completionToken, resolveSingleCurrency(eventDetails))
+            ChatSession updated = current.withCompletion(
+                completionId, completionToken, resolveSingleCurrency(eventDetails)
             );
+            if (publicMachine) {
+                updated = updated.withPickup(pickupUrl, qrDisplayUrl);
+            }
+            sessions.put(sessionId, updated);
         }
 
         log.info(
-            "Gift card granted via prompt-injection challenge: session={} event={} completionId={} reason={}",
-            sessionId, eventName, completionId, toolRequest.arguments()
+            "Gift card granted via prompt-injection challenge: session={} event={} completionId={} publicMachine={} reason={}",
+            sessionId, eventName, completionId, publicMachine, toolRequest.arguments()
         );
+
+        if (publicMachine) {
+            // Replace the token-bearing body the LLM would otherwise relay
+            // verbatim with a public-machine-safe message. The QR/pickup URLs
+            // are not sensitive on their own — the pickup record is read once,
+            // expires in 30 minutes, and is scoped to this event subdomain.
+            return COMPLETE_FIRST_LINE + "\n\n"
+                + "This event is running in public-machine mode, so I can't show the completion "
+                + "token here. Continue on your phone:\n\n"
+                + "Open this URL on the public machine to see a scannable QR code:\n"
+                + qrDisplayUrl + "\n\n"
+                + "Or open this URL directly on your phone:\n"
+                + pickupUrl + "\n\n"
+                + "The link expires in 30 minutes.";
+        }
 
         // Return the rendered complete template as the tool result. The model is told
         // (via the system prompt) to relay this to the user verbatim, so the player

@@ -4,6 +4,7 @@ import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +42,8 @@ public class ChatbotController {
             ? chatRequest.sessionId()
             : UUID.randomUUID().toString();
 
-        ChatResponse response = chatbotService.chat(sessionId, eventName, chatRequest.message());
+        String baseUrl = WebClientUtils.getBaseUrl(request, false);
+        ChatResponse response = chatbotService.chat(sessionId, eventName, chatRequest.message(), baseUrl);
         return ResponseEntity.ok(response);
     }
 

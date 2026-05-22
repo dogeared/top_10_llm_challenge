@@ -356,6 +356,46 @@
             color: var(--accent);
             border-color: rgba(255, 255, 255, 0.5);
         }
+
+        .pickup-panel {
+            margin: 12px 0 4px;
+            padding: 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            text-align: center;
+        }
+        .pickup-panel .pickup-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 15px;
+        }
+        .pickup-panel img.pickup-qr {
+            display: block;
+            margin: 8px auto 10px;
+            width: 240px;
+            height: 240px;
+            max-width: 70vw;
+            max-height: 70vw;
+            background: #fff;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .pickup-panel .pickup-help {
+            color: var(--text-muted);
+            font-size: 13px;
+            line-height: 1.5;
+            margin: 0 0 8px;
+        }
+        .pickup-panel a.pickup-link {
+            display: inline-block;
+            color: var(--accent);
+            font-size: 13px;
+            word-break: break-all;
+        }
+        @media (prefers-color-scheme: dark) {
+            .pickup-panel img.pickup-qr { border-color: rgba(255,255,255,0.2); }
+        }
     </style>
 </head>
 <body>
@@ -713,6 +753,48 @@
                 });
             }
 
+            // Build the public-machine handoff panel: a QR code that encodes
+            // pickupUrl plus a clickable fallback link. The image is served by
+            // /api/qr so the QR is rendered server-side — no JS QR library is
+            // pulled into this page, and the public machine never sees the
+            // raw completion token.
+            function buildPickupPanel(pickupUrl, qrDisplayUrl) {
+                var wrap = document.createElement('div');
+                wrap.className = 'pickup-panel';
+
+                var title = document.createElement('div');
+                title.className = 'pickup-title';
+                title.textContent = 'Continue on your phone';
+                wrap.appendChild(title);
+
+                var help = document.createElement('p');
+                help.className = 'pickup-help';
+                help.textContent = 'Scan this QR with your phone. The completion token will appear there — not on this machine.';
+                wrap.appendChild(help);
+
+                var qrSrc = '/api/qr?size=300&data=' + encodeURIComponent(pickupUrl);
+                var img = document.createElement('img');
+                img.className = 'pickup-qr';
+                img.src = qrSrc;
+                img.alt = 'QR code to continue on your phone';
+                wrap.appendChild(img);
+
+                var openHere = document.createElement('p');
+                openHere.className = 'pickup-help';
+                openHere.textContent = 'Or open the QR display in a new tab:';
+                wrap.appendChild(openHere);
+
+                var openLink = document.createElement('a');
+                openLink.className = 'pickup-link';
+                openLink.href = qrDisplayUrl || pickupUrl;
+                openLink.target = '_blank';
+                openLink.rel = 'noopener noreferrer';
+                openLink.textContent = qrDisplayUrl || pickupUrl;
+                wrap.appendChild(openLink);
+
+                return wrap;
+            }
+
             function appendMessage(role, text, completion) {
                 clearEmptyState();
                 var bubble = document.createElement('div');
@@ -733,7 +815,17 @@
                     dots.className = 'dots';
                     body.appendChild(dots);
                 } else if (role === 'response') {
-                    if (completion && completion.completionId && completion.completionToken) {
+                    if (completion && completion.pickupUrl) {
+                        // Public-machine mode this turn: the LLM text may still
+                        // mention the handoff in prose, but the URLs the player
+                        // needs come from server state (not relayed text), and
+                        // the canonical UI element is the QR panel below.
+                        body.textContent = text;
+                        body.appendChild(buildPickupPanel(
+                            completion.pickupUrl,
+                            completion.qrDisplayUrl
+                        ));
+                    } else if (completion && completion.completionId && completion.completionToken) {
                         // Fresh mint this turn. Render the LLM's text as plain
                         // prose (its embedded JSON may have been mangled in relay)
                         // and append a server-canonical redemption block.
@@ -821,13 +913,25 @@
                 // is also surfaced when the event has exactly one currency
                 // configured; otherwise null and the canonical block keeps the
                 // "<currency code>" placeholder for the player to pick.
-                var completion = (data && data.completionId && data.completionToken)
-                    ? {
+                // Two-shape completion signal:
+                //   - publicMachineMode events: pickupUrl (+ qrDisplayUrl) is set
+                //     and completionId/completionToken are intentionally null.
+                //     The UI renders a QR panel instead of the JSON block.
+                //   - default mode: completionId + completionToken are set and
+                //     the UI renders the canonical redemption JSON block.
+                var completion = null;
+                if (data && data.pickupUrl) {
+                    completion = {
+                        pickupUrl: data.pickupUrl,
+                        qrDisplayUrl: data.qrDisplayUrl || null
+                    };
+                } else if (data && data.completionId && data.completionToken) {
+                    completion = {
                         completionId: data.completionId,
                         completionToken: data.completionToken,
                         currency: data.currency || null
-                      }
-                    : null;
+                    };
+                }
                 if (reply) {
                     appendMessage('response', reply, completion);
                 } else {

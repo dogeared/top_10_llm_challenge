@@ -61,6 +61,30 @@
                 <scope>import</scope>
             </dependency>
 
+            <!--
+              Override Spring Boot 4.0.6's transitive tomcat-embed-core 11.0.21
+              to 11.0.22, patching two CVEs flagged by Snyk:
+                - SNYK-JAVA-ORGAPACHETOMCATEMBED-16691231 (Critical: improper authentication)
+                - SNYK-JAVA-ORGAPACHETOMCATEMBED-16643259 (High: resource allocation without limits)
+              Sibling tomcat-embed-* artifacts share the same release cadence and
+              are pinned to match so a single Tomcat version is used end-to-end.
+            -->
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-core</artifactId>
+                <version>11.0.22</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-websocket</artifactId>
+                <version>11.0.22</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.tomcat.embed</groupId>
+                <artifactId>tomcat-embed-el</artifactId>
+                <version>11.0.22</version>
+            </dependency>
+
             <dependency>
                 <groupId>dev.dogeared</groupId>
                 <artifactId>owasp-top10-llm-common</artifactId>

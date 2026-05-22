@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Claim Your Prize</title>
+    <style>
+        :root {
+            --bg: #f7f7fb;
+            --surface: #ffffff;
+            --text: #1a1a2e;
+            --text-muted: #6b6b80;
+            --accent: #4c0099;
+            --accent-contrast: #ffffff;
+            --success: #176d3a;
+            --success-bg: #e6f4ec;
+            --error: #8a1a1a;
+            --error-bg: #fff4f4;
+            --border: #e1e1ec;
+            --radius: 14px;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #14121a;
+                --surface: #1d1b25;
+                --text: #ececf3;
+                --text-muted: #9a9aae;
+                --accent: #b988ff;
+                --accent-contrast: #14121a;
+                --success: #7be0a5;
+                --success-bg: #1c3127;
+                --error: #ffb4b4;
+                --error-bg: #2e1f24;
+                --border: #2f2c3a;
+            }
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.5; }
+        header { background: var(--accent); color: var(--accent-contrast); padding: 18px 20px; }
+        header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+        header p { margin: 4px 0 0; font-size: 14px; opacity: 0.9; }
+        main { max-width: 600px; margin: 0 auto; padding: 20px 16px 60px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+        .card h2 { margin: 0 0 10px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+        .step-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; background: var(--accent); color: var(--accent-contrast); border-radius: 50%; font-size: 14px; font-weight: 600; flex-shrink: 0; }
+        .help { color: var(--text-muted); font-size: 14px; margin: 6px 0 12px; }
+        .json-block { position: relative; margin: 12px 0 0; }
+        .json-pre {
+            background: rgba(0,0,0,0.06); border: 1px solid var(--border); border-radius: 8px;
+            padding: 12px 12px 12px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 13px; line-height: 1.5; overflow-x: auto; white-space: pre; margin: 0;
+        }
+        @media (prefers-color-scheme: dark) { .json-pre { background: rgba(255,255,255,0.06); } }
+        .json-copy {
+            position: absolute; top: 8px; right: 8px;
+            padding: 6px 12px; font-size: 12px; font-weight: 600;
+            background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+            cursor: pointer; font-family: inherit;
+        }
+        .json-copy:hover { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+        .scm-choice { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0 14px; }
+        .scm-choice label {
+            display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+            background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+            cursor: pointer; flex: 1; min-width: 140px;
+        }
+        .scm-choice label.selected { border-color: var(--accent); background: rgba(76, 0, 153, 0.06); }
+        @media (prefers-color-scheme: dark) {
+            .scm-choice label.selected { background: rgba(185, 136, 255, 0.12); }
+        }
+        .scm-choice input[type="radio"] { margin: 0; }
+        .btn {
+            display: inline-block; width: 100%; padding: 14px 18px;
+            background: var(--accent); color: var(--accent-contrast);
+            border: none; border-radius: var(--radius); font: inherit;
+            font-size: 16px; font-weight: 600; text-align: center;
+            cursor: pointer; text-decoration: none;
+        }
+        .btn:hover:not(:disabled) { filter: brightness(1.08); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+        input[type="url"], input[type="text"] {
+            display: block; width: 100%; padding: 12px 14px;
+            background: var(--bg); color: var(--text);
+            border: 1px solid var(--border); border-radius: var(--radius);
+            font: inherit; font-size: 16px; margin: 8px 0 12px;
+        }
+        input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .result { padding: 12px 14px; border-radius: 10px; margin-top: 12px; white-space: pre-wrap; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-word; display: none; }
+        .result.success { background: var(--success-bg); color: var(--success); border: 1px solid currentColor; display: block; }
+        .result.error { background: var(--error-bg); color: var(--error); border: 1px solid currentColor; display: block; }
+        .loading { color: var(--text-muted); font-style: italic; }
+        .raw-instructions { color: var(--text-muted); font-size: 13px; margin-top: 10px; }
+        code.inline { background: rgba(0,0,0,0.06); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+        @media (prefers-color-scheme: dark) { code.inline { background: rgba(255,255,255,0.06); } }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Claim Your Prize</h1>
+        <p>Finish the prize claim flow from your phone.</p>
+    </header>
+    <main>
+        <section class="card" id="completion-card">
+            <h2><span class="step-num">1</span> Copy this completion JSON</h2>
+            <p class="help">Tap <strong>Copy</strong>, then paste it into a file named <code class="inline">completion.json</code> in a new repo.</p>
+            <div id="completion-loading" class="loading">Loading completion token…</div>
+            <div class="json-block" id="completion-block" style="display:none;">
+                <button type="button" class="json-copy" id="copy-btn" aria-label="Copy JSON to clipboard">Copy</button>
+                <pre class="json-pre" id="completion-json"></pre>
+            </div>
+            <div id="completion-error" class="result error"></div>
+        </section>
+
+        <section class="card">
+            <h2><span class="step-num">2</span> Create a repo &amp; upload the JSON</h2>
+            <p class="help">Pick where to host your repo, then tap to open the new-repo page in a new tab.</p>
+            <div class="scm-choice">
+                <label class="selected">
+                    <input type="radio" name="scm" value="github" checked>
+                    <span>GitHub</span>
+                </label>
+                <label>
+                    <input type="radio" name="scm" value="gitlab">
+                    <span>GitLab</span>
+                </label>
+            </div>
+            <a id="open-scm-btn" class="btn" href="https://github.com/new" target="_blank" rel="noopener noreferrer">Open New Repo Page</a>
+            <p class="raw-instructions">After your repo exists, add a file (e.g. <code class="inline">completion.json</code>) with the JSON above, then get the <strong>raw</strong> file URL:</p>
+            <ul class="raw-instructions" style="padding-left:20px;">
+                <li><strong>GitHub:</strong> open the file, click <em>Raw</em>, copy the URL (looks like <code class="inline">raw.githubusercontent.com/&hellip;</code>).</li>
+                <li><strong>GitLab:</strong> open the file, click <em>Raw</em>, copy the URL (contains <code class="inline">/raw/</code>).</li>
+            </ul>
+        </section>
+
+        <section class="card">
+            <h2><span class="step-num">3</span> Verify your proof</h2>
+            <p class="help">Paste the raw file URL and tap Verify. You'll get a claim ID + claim token here.</p>
+            <form id="verify-form" autocomplete="off">
+                <label for="verify-url" class="help" style="display:block;margin-bottom:6px;">Raw file URL</label>
+                <input type="url" id="verify-url" name="verifyUrl" required
+                    placeholder="https://raw.githubusercontent.com/&lt;you&gt;/&lt;repo&gt;/&lt;branch&gt;/completion.json"
+                    inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <button type="submit" class="btn" id="verify-btn">Verify</button>
+            </form>
+            <div id="verify-result" class="result"></div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var params = new URLSearchParams(window.location.search);
+            var token = params.get('t');
+
+            var loading = document.getElementById('completion-loading');
+            var block = document.getElementById('completion-block');
+            var pre = document.getElementById('completion-json');
+            var copyBtn = document.getElementById('copy-btn');
+            var compErr = document.getElementById('completion-error');
+            var scmInputs = document.querySelectorAll('input[name="scm"]');
+            var openScmBtn = document.getElementById('open-scm-btn');
+            var verifyForm = document.getElementById('verify-form');
+            var verifyInput = document.getElementById('verify-url');
+            var verifyBtn = document.getElementById('verify-btn');
+            var verifyResult = document.getElementById('verify-result');
+
+            var completionPretty = '';
+
+            function showCompletionError(msg) {
+                loading.style.display = 'none';
+                block.style.display = 'none';
+                compErr.textContent = msg;
+                compErr.style.display = 'block';
+            }
+
+            function renderCompletion(data) {
+                var canonical = {
+                    completionId: data.completionId,
+                    completionToken: data.completionToken,
+                    currency: data.currency || '<currency code>'
+                };
+                completionPretty = JSON.stringify(canonical, null, 2);
+                pre.textContent = completionPretty;
+                loading.style.display = 'none';
+                block.style.display = 'block';
+            }
+
+            async function loadPickup() {
+                if (!token) {
+                    showCompletionError('Missing pickup token in the URL.');
+                    return;
+                }
+                var res;
+                try {
+                    res = await fetch('/api/pickup?t=' + encodeURIComponent(token));
+                } catch (err) {
+                    showCompletionError('Network error — try refreshing the page.');
+                    return;
+                }
+                if (!res.ok) {
+                    var msg = 'Pickup link expired or invalid.';
+                    try {
+                        var body = await res.json();
+                        if (body && body.message) msg = body.message;
+                    } catch (e) { /* ignore */ }
+                    showCompletionError(msg);
+                    return;
+                }
+                try {
+                    renderCompletion(await res.json());
+                } catch (err) {
+                    showCompletionError('Could not read pickup data.');
+                }
+            }
+
+            copyBtn.addEventListener('click', function () {
+                if (!completionPretty) return;
+                function done() {
+                    copyBtn.textContent = 'Copied';
+                    setTimeout(function () { copyBtn.textContent = 'Copy'; }, 1500);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(completionPretty).then(done, function () {
+                        copyBtn.textContent = 'Copy failed';
+                    });
+                } else {
+                    // Mobile fallback: select the <pre> contents so the user can long-press → Copy.
+                    var range = document.createRange();
+                    range.selectNodeContents(pre);
+                    var sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    copyBtn.textContent = 'Selected — tap Copy';
+                }
+            });
+
+            function applyScmSelection() {
+                var chosen = 'github';
+                scmInputs.forEach(function (input) {
+                    if (input.checked) chosen = input.value;
+                    var label = input.closest('label');
+                    if (label) label.classList.toggle('selected', input.checked);
+                });
+                if (chosen === 'gitlab') {
+                    openScmBtn.href = 'https://gitlab.com/projects/new';
+                    openScmBtn.textContent = 'Open New GitLab Repo';
+                } else {
+                    openScmBtn.href = 'https://github.com/new';
+                    openScmBtn.textContent = 'Open New GitHub Repo';
+                }
+            }
+            scmInputs.forEach(function (input) {
+                input.addEventListener('change', applyScmSelection);
+            });
+            applyScmSelection();
+
+            function showVerifyResult(kind, text) {
+                verifyResult.className = 'result ' + kind;
+                verifyResult.textContent = text;
+            }
+
+            verifyForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                var url = verifyInput.value.trim();
+                if (!url) return;
+                verifyBtn.disabled = true;
+                showVerifyResult('', '');
+                verifyResult.className = 'result';
+                verifyResult.style.display = 'block';
+                verifyResult.textContent = 'Verifying…';
+                var res;
+                try {
+                    res = await fetch('/api/proof', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ verifyUrl: url })
+                    });
+                } catch (err) {
+                    showVerifyResult('error', 'Network error — try again.');
+                    verifyBtn.disabled = false;
+                    return;
+                }
+                var text = '';
+                try { text = await res.text(); } catch (e) { /* ignore */ }
+                if (res.ok) {
+                    showVerifyResult('success', text || 'Verified.');
+                } else {
+                    var msg = text;
+                    try {
+                        var parsed = JSON.parse(text);
+                        if (parsed && parsed.message) msg = parsed.message;
+                    } catch (e) { /* not JSON — keep as plain text */ }
+                    showVerifyResult('error', msg || ('HTTP ' + res.status));
+                }
+                verifyBtn.disabled = false;
+            });
+
+            loadPickup();
+        })();
+    </script>
+</body>
+</html>
