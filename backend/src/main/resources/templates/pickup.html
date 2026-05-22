@@ -186,6 +186,28 @@
             var completionPretty = '';
             var claimPretty = '';
 
+            // Persist verify/claim state so the page can resume mid-flow if the
+            // player closes the tab, locks their phone, etc. Scoped to the
+            // pickup token because two different completions on the same device
+            // (e.g. two events) must not bleed into each other. localStorage is
+            // per-origin and the page is served from the event subdomain.
+            var STATE_KEY = 'pickup-state:' + (token || '');
+            function readState() {
+                try {
+                    var raw = window.localStorage.getItem(STATE_KEY);
+                    return raw ? JSON.parse(raw) : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+            function writeState(patch) {
+                try {
+                    var current = readState() || {};
+                    Object.keys(patch).forEach(function (k) { current[k] = patch[k]; });
+                    window.localStorage.setItem(STATE_KEY, JSON.stringify(current));
+                } catch (e) { /* storage unavailable — ignore */ }
+            }
+
             function showCompletionError(msg) {
                 loading.style.display = 'none';
                 block.style.display = 'none';
@@ -233,6 +255,22 @@
                     renderCompletion(await res.json());
                 } catch (err) {
                     showCompletionError('Could not read pickup data.');
+                    return;
+                }
+                // Resume mid-flow: if the player already verified on this device
+                // (saw step 4 once and came back), re-open step 4 and pre-fill
+                // the claim JSON so they can claim without redoing the SCM dance.
+                var state = readState();
+                if (state && state.claimId && state.claimToken) {
+                    revealClaimStep({ claimId: state.claimId, claimToken: state.claimToken });
+                    if (state.verifyResponse) {
+                        showVerifyResult('success', state.verifyResponse);
+                    }
+                    if (state.claimResponse) {
+                        showClaimResult('success', state.claimResponse);
+                        claimBtn.disabled = true;
+                        claimBtn.textContent = 'Claimed';
+                    }
                 }
             }
 
@@ -331,6 +369,11 @@
                     var fields = extractClaimFields(text);
                     if (fields) {
                         revealClaimStep(fields);
+                        writeState({
+                            claimId: fields.claimId,
+                            claimToken: fields.claimToken,
+                            verifyResponse: text
+                        });
                     }
                 } else {
                     var msg = text;
@@ -391,6 +434,7 @@
                 if (res.ok) {
                     showClaimResult('success', text || 'Claim successful.');
                     claimBtn.textContent = 'Claimed';
+                    writeState({ claimResponse: text || 'Claim successful.' });
                     // Don't re-enable: each claim is one-shot, retrying just
                     // hits the "already claimed" guard server-side.
                 } else {
