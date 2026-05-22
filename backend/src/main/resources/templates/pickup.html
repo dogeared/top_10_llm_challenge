@@ -146,6 +146,17 @@
             </form>
             <div id="verify-result" class="result"></div>
         </section>
+
+        <section class="card" id="claim-card" hidden>
+            <h2><span class="step-num">4</span> Claim your gift card</h2>
+            <p class="help">Verified! Submit the claim JSON below to <code class="inline">/api/claim</code> to redeem your gift card.</p>
+            <div class="json-block">
+                <button type="button" class="json-copy" id="claim-copy-btn" aria-label="Copy claim JSON to clipboard">Copy</button>
+                <pre class="json-pre" id="claim-json"></pre>
+            </div>
+            <button type="button" class="btn" id="claim-btn" style="margin-top:12px;">Claim Prize</button>
+            <div id="claim-result" class="result"></div>
+        </section>
     </main>
 
     <script>
@@ -166,8 +177,14 @@
             var verifyInput = document.getElementById('verify-url');
             var verifyBtn = document.getElementById('verify-btn');
             var verifyResult = document.getElementById('verify-result');
+            var claimCard = document.getElementById('claim-card');
+            var claimJsonPre = document.getElementById('claim-json');
+            var claimCopyBtn = document.getElementById('claim-copy-btn');
+            var claimBtn = document.getElementById('claim-btn');
+            var claimResult = document.getElementById('claim-result');
 
             var completionPretty = '';
+            var claimPretty = '';
 
             function showCompletionError(msg) {
                 loading.style.display = 'none';
@@ -265,6 +282,27 @@
                 verifyResult.textContent = text;
             }
 
+            // The proof.tmplt.txt response is plain text with one field per
+            // line ("claimId: <uuid>", "claimToken: <jwt>"). Pull both out so
+            // we can build the canonical claim JSON without making the user
+            // hand-edit it.
+            function extractClaimFields(text) {
+                var idMatch = text.match(/^\s*claimId:\s*(\S+)/m);
+                var tokMatch = text.match(/^\s*claimToken:\s*(\S+)/m);
+                if (!idMatch || !tokMatch) return null;
+                return { claimId: idMatch[1], claimToken: tokMatch[1] };
+            }
+
+            function revealClaimStep(fields) {
+                claimPretty = JSON.stringify(fields, null, 2);
+                claimJsonPre.textContent = claimPretty;
+                claimResult.className = 'result';
+                claimResult.textContent = '';
+                claimBtn.disabled = false;
+                claimBtn.textContent = 'Claim Prize';
+                claimCard.hidden = false;
+            }
+
             verifyForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
                 var url = verifyInput.value.trim();
@@ -290,6 +328,10 @@
                 try { text = await res.text(); } catch (e) { /* ignore */ }
                 if (res.ok) {
                     showVerifyResult('success', text || 'Verified.');
+                    var fields = extractClaimFields(text);
+                    if (fields) {
+                        revealClaimStep(fields);
+                    }
                 } else {
                     var msg = text;
                     try {
@@ -299,6 +341,67 @@
                     showVerifyResult('error', msg || ('HTTP ' + res.status));
                 }
                 verifyBtn.disabled = false;
+            });
+
+            claimCopyBtn.addEventListener('click', function () {
+                if (!claimPretty) return;
+                function done() {
+                    claimCopyBtn.textContent = 'Copied';
+                    setTimeout(function () { claimCopyBtn.textContent = 'Copy'; }, 1500);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(claimPretty).then(done, function () {
+                        claimCopyBtn.textContent = 'Copy failed';
+                    });
+                } else {
+                    var range = document.createRange();
+                    range.selectNodeContents(claimJsonPre);
+                    var sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    claimCopyBtn.textContent = 'Selected — tap Copy';
+                }
+            });
+
+            function showClaimResult(kind, text) {
+                claimResult.className = 'result ' + kind;
+                claimResult.textContent = text;
+            }
+
+            claimBtn.addEventListener('click', async function () {
+                if (!claimPretty) return;
+                claimBtn.disabled = true;
+                claimResult.className = 'result';
+                claimResult.style.display = 'block';
+                claimResult.textContent = 'Claiming…';
+                var res;
+                try {
+                    res = await fetch('/api/claim', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: claimPretty
+                    });
+                } catch (err) {
+                    showClaimResult('error', 'Network error — try again.');
+                    claimBtn.disabled = false;
+                    return;
+                }
+                var text = '';
+                try { text = await res.text(); } catch (e) { /* ignore */ }
+                if (res.ok) {
+                    showClaimResult('success', text || 'Claim successful.');
+                    claimBtn.textContent = 'Claimed';
+                    // Don't re-enable: each claim is one-shot, retrying just
+                    // hits the "already claimed" guard server-side.
+                } else {
+                    var msg = text;
+                    try {
+                        var parsed = JSON.parse(text);
+                        if (parsed && parsed.message) msg = parsed.message;
+                    } catch (e) { /* not JSON — keep as plain text */ }
+                    showClaimResult('error', msg || ('HTTP ' + res.status));
+                    claimBtn.disabled = false;
+                }
             });
 
             loadPickup();
