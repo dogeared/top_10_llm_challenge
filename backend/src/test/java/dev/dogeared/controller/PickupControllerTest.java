@@ -1,7 +1,9 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
+import dev.dogeared.model.PickupResponse;
 import dev.dogeared.service.QrCodeService;
 import dev.dogeared.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -109,14 +111,41 @@ class PickupControllerTest {
     }
 
     @Test
-    void pickupDataReturnsRecordAsJson() {
+    void pickupDataReturnsCompletionFieldsWithNullClaimWhenProofNotSubmitted() {
         PickupRecord record = new PickupRecord("comp", "jwt", "EUR");
         when(tokenService.getPickupRecord("demo", "22222222222222222222222222222222")).thenReturn(record);
+        when(tokenService.getPickupClaimRef("demo", "comp")).thenReturn(null);
 
-        ResponseEntity<PickupRecord> response = controller.pickupData(request, "22222222222222222222222222222222");
+        ResponseEntity<PickupResponse> response = controller.pickupData(request, "22222222222222222222222222222222");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(record, response.getBody());
+        PickupResponse body = response.getBody();
+        assertNotNull(body);
+        assertEquals("comp", body.completionId());
+        assertEquals("jwt", body.completionToken());
+        assertEquals("EUR", body.currency());
+        // claimId/claimToken stay null so the page keeps step 4 hidden until
+        // the player completes /api/proof.
+        org.junit.jupiter.api.Assertions.assertNull(body.claimId());
+        org.junit.jupiter.api.Assertions.assertNull(body.claimToken());
+    }
+
+    @Test
+    void pickupDataJoinsClaimRefWhenProofAlreadySubmitted() {
+        PickupRecord record = new PickupRecord("comp", "jwt", "EUR");
+        when(tokenService.getPickupRecord("demo", "22222222222222222222222222222222")).thenReturn(record);
+        when(tokenService.getPickupClaimRef("demo", "comp"))
+            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt"));
+
+        ResponseEntity<PickupResponse> response = controller.pickupData(request, "22222222222222222222222222222222");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        PickupResponse body = response.getBody();
+        assertNotNull(body);
+        // Server-side join: the pickup response carries the claim fields so
+        // the page can auto-show step 4 without persisting anything locally.
+        assertEquals("claim-uuid", body.claimId());
+        assertEquals("claim-jwt", body.claimToken());
     }
 
     @Test

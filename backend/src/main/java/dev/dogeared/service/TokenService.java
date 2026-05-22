@@ -4,6 +4,7 @@ import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.KeyStorePrefix;
+import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import io.jsonwebtoken.Claims;
@@ -250,6 +251,26 @@ public class TokenService {
 
     private String pickupKey(String eventName, String pickupToken) {
         return KeyStorePrefix.PICKUP + ":" + eventName + ":" + pickupToken;
+    }
+
+    // Reverse index mapping completionId → {claimId, claimToken}. Written by
+    // Top10Controller.proof after a successful submission so the pickup page
+    // can resume mid-flow on revisit without persisting anything client-side.
+    // TTL matches PICKUP_TTL_MS — once the pickup record dies the page can't
+    // reach this anyway.
+
+    public void storePickupClaimRef(String eventName, String completionId, PickupClaimRef ref) {
+        redisJsonService.set(
+            pickupClaimKey(eventName, completionId), ref, PICKUP_TTL_MS, TimeUnit.MILLISECONDS
+        );
+    }
+
+    public PickupClaimRef getPickupClaimRef(String eventName, String completionId) {
+        return redisJsonService.get(pickupClaimKey(eventName, completionId), PickupClaimRef.class);
+    }
+
+    private String pickupClaimKey(String eventName, String completionId) {
+        return KeyStorePrefix.PICKUP_CLAIM + ":" + eventName + ":" + completionId;
     }
 
     // Claim token methods

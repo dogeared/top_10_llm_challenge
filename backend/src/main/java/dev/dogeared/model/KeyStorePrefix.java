@@ -11,7 +11,8 @@ public enum KeyStorePrefix {
     ORDERED,
     COMPLETE,
     CLAIM,
-    PICKUP;
+    PICKUP,
+    PICKUP_CLAIM;
 
     /**
      * Returns the lowercase string representation of this prefix.

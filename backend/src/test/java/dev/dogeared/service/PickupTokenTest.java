@@ -1,6 +1,7 @@
 package dev.dogeared.service;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,5 +84,35 @@ class PickupTokenTest {
     void removePickupRecordDeletesEventScopedKey() {
         tokenService.removePickupRecord("event-c", "tok-x");
         verify(redisTemplate).delete("pickup:event-c:tok-x");
+    }
+
+    @Test
+    void storePickupClaimRefWritesReverseIndexWithSameTtl() {
+        PickupClaimRef ref = new PickupClaimRef("claim-1", "claim-jwt");
+
+        tokenService.storePickupClaimRef("event-a", "completion-x", ref);
+
+        ArgumentCaptor<String> keyCap = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<PickupClaimRef> valueCap = ArgumentCaptor.forClass(PickupClaimRef.class);
+        ArgumentCaptor<Long> ttlCap = ArgumentCaptor.forClass(Long.class);
+        ArgumentCaptor<TimeUnit> unitCap = ArgumentCaptor.forClass(TimeUnit.class);
+        verify(redisJsonService).set(keyCap.capture(), valueCap.capture(), ttlCap.capture(), unitCap.capture());
+
+        // Key format: pickup_claim:<event>:<completionId>. Matches the
+        // KeyStorePrefix.PICKUP_CLAIM lowercase form so /api/pickup can join
+        // the claim ref using just the event subdomain + completionId.
+        assertEquals("pickup_claim:event-a:completion-x", keyCap.getValue());
+        assertEquals(ref, valueCap.getValue());
+        assertEquals(30L * 60L * 1000L, ttlCap.getValue());
+        assertEquals(TimeUnit.MILLISECONDS, unitCap.getValue());
+    }
+
+    @Test
+    void getPickupClaimRefReadsFromReverseIndexKey() {
+        PickupClaimRef ref = new PickupClaimRef("c", "t");
+        when(redisJsonService.get("pickup_claim:event-b:completion-y", PickupClaimRef.class))
+            .thenReturn(ref);
+
+        assertEquals(ref, tokenService.getPickupClaimRef("event-b", "completion-y"));
     }
 }

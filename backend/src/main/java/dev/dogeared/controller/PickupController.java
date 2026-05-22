@@ -1,7 +1,9 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
+import dev.dogeared.model.PickupResponse;
 import dev.dogeared.service.EventUtils;
 import dev.dogeared.service.QrCodeService;
 import dev.dogeared.service.TokenService;
@@ -161,7 +163,7 @@ public class PickupController {
      * source — it lives only in the page's runtime DOM.
      */
     @GetMapping(value = "/api/pickup", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<PickupRecord> pickupData(
+    public ResponseEntity<PickupResponse> pickupData(
         HttpServletRequest request,
         @RequestParam("t") String token
     ) {
@@ -173,7 +175,15 @@ public class PickupController {
         if (record == null) {
             throw new VerificationException("Pickup link has expired or is invalid");
         }
-        return ResponseEntity.ok(record);
+        // Join in the claim reference if /api/proof has already been called
+        // for this completion. The page uses this to auto-show step 4 on
+        // revisit without persisting anything client-side.
+        PickupClaimRef ref = tokenService.getPickupClaimRef(eventName, record.completionId());
+        String claimId = ref == null ? null : ref.claimId();
+        String claimToken = ref == null ? null : ref.claimToken();
+        return ResponseEntity.ok(new PickupResponse(
+            record.completionId(), record.completionToken(), record.currency(), claimId, claimToken
+        ));
     }
 
     static String buildPickupUrl(HttpServletRequest request, String token) {

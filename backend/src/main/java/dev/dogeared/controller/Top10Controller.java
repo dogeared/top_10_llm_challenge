@@ -11,6 +11,7 @@ import dev.dogeared.model.CompleteSubmissionRequest;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.LeaderboardEntry;
+import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import dev.dogeared.service.AliasUtils;
@@ -170,6 +171,16 @@ public class Top10Controller {
             verifyUrl
         );
         redisJsonService.set(claimKey, claimRecord);
+
+        // Reverse index so the public-machine pickup page can resume mid-flow
+        // on revisit: completionId → {claimId, claimToken}. Written for every
+        // successful proof (not just public-machine ones) because the cost is
+        // trivial and there's no clean way to detect the caller's mode here.
+        tokenService.storePickupClaimRef(
+            eventName,
+            completionRecord.completionId(),
+            new PickupClaimRef(claimId, claimToken)
+        );
 
         // Remove the ordered record from Redis since it's been successfully used
         tokenService.removeCompletionToken(completionRecord.completionId());
