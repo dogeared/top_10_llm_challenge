@@ -110,7 +110,7 @@
                 <button type="button" class="json-copy" id="copy-btn" aria-label="Copy JSON to clipboard">Copy</button>
                 <pre class="json-pre" id="completion-json"></pre>
             </div>
-            <div id="completion-error" class="result error"></div>
+            <div id="completion-error" class="result"></div>
         </section>
 
         <section class="card">
@@ -173,7 +173,10 @@
                 loading.style.display = 'none';
                 block.style.display = 'none';
                 compErr.textContent = msg;
-                compErr.style.display = 'block';
+                // The 'error' class triggers the red error styling AND the
+                // display: block rule, so the div only appears once we have a
+                // real message to show.
+                compErr.className = 'result error';
             }
 
             function renderCompletion(data) {
