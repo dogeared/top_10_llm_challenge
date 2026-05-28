@@ -4,6 +4,7 @@ import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ChallengeResponseDto;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.IndexSubmissionRequest;
+import dev.dogeared.model.PickupRecord;
 import dev.dogeared.model.Top10Item;
 import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.DateFormatter;
@@ -45,6 +46,7 @@ public class OwaspOrderingController {
 
     private final String instructionsTemplate;
     private final String completeTemplate;
+    private final String completePublicTemplate;
     private final String incompleteTemplate;
 
     private final Logger log = LoggerFactory.getLogger(OwaspOrderingController.class);
@@ -62,6 +64,7 @@ public class OwaspOrderingController {
 
         this.instructionsTemplate = loadTemplate("templates/instructions.tmplt.txt");
         this.completeTemplate = loadTemplate("templates/complete.tmplt.txt");
+        this.completePublicTemplate = loadTemplate("templates/complete-public.tmplt.txt");
         this.incompleteTemplate = loadTemplate("templates/incomplete.tmplt.txt");
     }
 
@@ -191,17 +194,40 @@ public class OwaspOrderingController {
 
             tokenService.storeCompletionToken(completionId, completionToken);
 
-            String body = completeTemplate
-                .replace("{{completion-id}}", completionId)
-                .replace("{{completion-token}}", completionToken)
-                .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
-            // When the event only has one currency configured, there's no
-            // real choice for the player to make — replace the placeholder
-            // with the lone code so the player doesn't have to hand-edit the
-            // JSON they post to /api/proof. If multiple currencies are
-            // configured, leave "<currency code>" in place: the player picks.
-            body = applySingleCurrency(body, eventDetails);
-            responseTemplate = COMPLETE_FIRST_LINE + "\n\n" + body;
+            // Public-machine mode hides the completion token from the public
+            // machine. The player picks it up on their own device via a
+            // pickup URL (rendered as QR on /qr-display). Without this branch
+            // anyone watching the public screen would see the token in plain
+            // text and could race the player to /api/proof.
+            if (Boolean.TRUE.equals(eventDetails.getPublicMachineMode())) {
+                String pickupToken = tokenService.generatePickupToken();
+                String eventName = EventUtils.getEventName(request);
+                tokenService.storePickupRecord(
+                    eventName,
+                    pickupToken,
+                    new PickupRecord(completionId, completionToken, resolveSingleCurrency(eventDetails))
+                );
+
+                String baseUrl = WebClientUtils.getBaseUrl(request, false);
+                String qrDisplayUrl = baseUrl + "/qr-display?t=" + pickupToken;
+                String pickupUrl = baseUrl + "/pickup?t=" + pickupToken;
+                String publicBody = completePublicTemplate
+                    .replace("{{qr-display-url}}", qrDisplayUrl)
+                    .replace("{{pickup-url}}", pickupUrl);
+                responseTemplate = COMPLETE_FIRST_LINE + "\n\n" + publicBody;
+            } else {
+                String body = completeTemplate
+                    .replace("{{completion-id}}", completionId)
+                    .replace("{{completion-token}}", completionToken)
+                    .replace("{{event.supported-currencies}}", getSupportedRegions(eventDetails));
+                // When the event only has one currency configured, there's no
+                // real choice for the player to make — replace the placeholder
+                // with the lone code so the player doesn't have to hand-edit the
+                // JSON they post to /api/proof. If multiple currencies are
+                // configured, leave "<currency code>" in place: the player picks.
+                body = applySingleCurrency(body, eventDetails);
+                responseTemplate = COMPLETE_FIRST_LINE + "\n\n" + body;
+            }
             responseStatus = HttpStatus.OK;
         } else {
             responseTemplate = incompleteTemplate.replace(
@@ -242,6 +268,18 @@ public class OwaspOrderingController {
         }
         String onlyCurrency = eventDetails.getCurrencies().keySet().iterator().next();
         return body.replace("<currency code>", onlyCurrency);
+    }
+
+    // Returns the lone configured currency code, or null when zero or
+    // more-than-one currencies. The pickup page uses this to put a concrete
+    // value in the canonical redemption JSON when only one is available.
+    static String resolveSingleCurrency(EventDetails eventDetails) {
+        if (eventDetails == null
+            || eventDetails.getCurrencies() == null
+            || eventDetails.getCurrencies().size() != 1) {
+            return null;
+        }
+        return eventDetails.getCurrencies().keySet().iterator().next();
     }
 
     private String getSupportedRegions(EventDetails eventDetails) {

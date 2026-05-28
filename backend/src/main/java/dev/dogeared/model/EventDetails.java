@@ -41,6 +41,9 @@ public class EventDetails {
     @JsonProperty("leaderboardRefresh")
     private Integer leaderboardRefresh = 20;
 
+    @JsonProperty("publicMachineMode")
+    private Boolean publicMachineMode = false;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -148,6 +151,14 @@ public class EventDetails {
 
     public void setLeaderboardRefresh(Integer leaderboardRefresh) {
         this.leaderboardRefresh = leaderboardRefresh;
+    }
+
+    public Boolean getPublicMachineMode() {
+        return publicMachineMode;
+    }
+
+    public void setPublicMachineMode(Boolean publicMachineMode) {
+        this.publicMachineMode = publicMachineMode;
     }
 
     public static class CurrencyDetails {

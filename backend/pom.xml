@@ -80,6 +80,22 @@
             <artifactId>commons-lang3</artifactId>
         </dependency>
 
+        <!--
+          QR code rendering for the public-machine completion flow. core has the
+          encoder; javase adds AWT-based PNG output (MatrixToImageWriter). Both
+          are required at runtime to produce the PNG returned by /api/qr.
+        -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>3.5.3</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>javase</artifactId>
+            <version>3.5.3</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
