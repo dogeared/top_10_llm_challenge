@@ -7,6 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-05-28
+
+Public-machine mode for **both** challenges (OWASP-ordering and chatbot):
+when an event has `publicMachineMode=true`, the completion token never
+appears on the public machine. Instead the player scans a QR code that
+opens a phone-side pickup page carrying the completion JSON, repo helpers,
+an inline proof verification form, and an in-page gift-card claim flow.
+The pickup page is shared infrastructure — same backend, same UI, same
+storage — and both challenges hand off to it after minting a completion.
+Pickup resume-state lives server-side in Redis so a refresh (or coming back
+to the page after closing the tab) restores the player's progress through
+the same 30-minute TTL as the pickup record itself.
+
+Also bundles a Critical/High CVE patch on the Tomcat embedded stack.
+
+### Added
+- **Public-machine mode (shared infrastructure)** — new
+  `EventDetails.publicMachineMode` flag. When `true`, neither challenge
+  surfaces the completion token to the public machine. Instead each mints
+  a one-shot `pickupToken` via the new `TokenService.generatePickupToken`,
+  stores a `PickupRecord(completionId, completionToken, currency)` in
+  Redis keyed by event + pickup token (30-minute TTL), and points the
+  player at `/qr-display?t=<pickupToken>` (QR rendered server-side by the
+  new `QrCodeService`) which links to `/pickup?t=<pickupToken>` on the
+  phone. Both endpoints live in the new shared `PickupController` in the
+  `backend` module.
+- **OWASP-ordering hand-off** — `OwaspOrderingController.submitOrder`
+  branches on `publicMachineMode`. In public-machine mode it renders the
+  new `complete-public.tmplt.txt` (just the QR display + pickup URLs)
+  instead of `complete.tmplt.txt` (which would include the raw token).
+- **Chatbot hand-off** — `ChatbotService.chat` accepts a `baseUrl`
+  resolved from the request (so QR scans hit the right event subdomain
+  from the player's phone, not the public machine's localhost). On the
+  fresh-mint turn in public-machine mode, the `grant_gift_card` tool
+  result is replaced with a public-machine-safe message that points at
+  the QR display URL — the token never appears in the LLM's prompt or
+  output. `ChatResponse` gains `pickupUrl` + `qrDisplayUrl` fields;
+  `completionId` / `completionToken` / `currency` are null on that turn
+  so the UI knows to render the QR panel. `ChatSession` mirrors the
+  fresh-mint guard with `withPickup(...)` so subsequent assistant
+  replies don't keep re-rendering the panel.
+- **Chatbot UI public-machine panel** — new `.pickup-panel` block in
+  `challenge-chatbot/.../static/chatbot/index.html`. When the response
+  carries `pickupUrl`, the bot bubble appends a QR image
+  (`/api/qr?size=300&data=<pickupUrl>`) plus a clickable fallback link
+  to the QR display page instead of the canonical redemption JSON
+  block. No client-side QR library pulled in.
+- **Pickup step 4 — Claim Prize** — after a successful `/api/proof`, the
+  pickup page parses `claimId` + `claimToken` out of the response, reveals
+  a step-4 card with the canonical claim JSON (copyable), and wires a
+  Claim Prize button that POSTs to `/api/claim`. The button locks after a
+  successful claim so re-clicks just hit the server-side
+  "already claimed" guard.
+- **Pickup resume-state in Redis** — new `pickup_claim:<event>:<completionId>`
+  reverse-index key written after every successful `/api/proof`, mapping
+  `completionId` → `{claimId, claimToken}`. `GET /api/pickup` joins this in
+  via the new `PickupResponse` DTO; the pickup page auto-reveals step 4
+  whenever the response carries claim fields. Same 30-minute TTL as the
+  pickup record so the lookup dies with the pickup URL.
+- **Claim-response surfacing on pickup revisit** — `Top10Controller.claim`
+  now re-writes `pickup_claim:<event>:<completionId>` with the rendered
+  claim template text after the eGifter order succeeds. `GET /api/pickup`
+  surfaces `claimResponse` alongside `claimId`/`claimToken`, and the pickup
+  page shows the gift-card link with the Claim Prize button locked when the
+  response carries it — so a player who already redeemed sees their gift
+  card link on revisit instead of an empty step 4.
+
+### Changed
+- **`ClaimRecord`** — gained a `completionId` field so the claim handler can
+  find the reverse-index key without re-deriving it from the `verifyUrl`.
+  The original 5-arg constructor is preserved so existing test mocks
+  compile.
+- **`ChatbotController.chat`** — now resolves `baseUrl` from the request
+  via `WebClientUtils.getBaseUrl(request, false)` and passes it to
+  `ChatbotService.chat`. The chatbot service needs the public-facing
+  base URL to mint QR-encodable pickup links; without it, a relative
+  URL in the QR would resolve against the public machine and not the
+  player's phone.
+
+### Fixed
+- **Pickup-page error div** — shipped with `class="result error"` baked
+  into the HTML, which made the `.result.error { display: block }` rule
+  apply even when `textContent` was empty. Now it starts as
+  `class="result"` (hidden) and `showCompletionError` adds the error class
+  only when populating a message.
+
+### Security
+- **tomcat-embed-core / -el / -websocket** — bumped to 11.0.22 to patch a
+  Critical (improper auth) and a High (resource allocation) CVE Snyk
+  flagged on the inherited Spring Boot 4.0.6 stack.
+
 ## [2.3.12] - 2026-05-13
 
 Chatbot page typography + control sizing tweaks for readability.
