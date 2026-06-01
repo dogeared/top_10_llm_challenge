@@ -415,10 +415,27 @@ public class EventUtil implements CommandLineRunner {
             return;
         }
 
-        System.out.println("Found " + keys.size() + " event(s):");
-        for (String key : keys) {
-            String eventName = key.substring(EVENT_KEY_PREFIX.length());
-            System.out.println("  - " + eventName);
+        List<String> sortedEventNames = keys.stream()
+            .map(key -> key.substring(EVENT_KEY_PREFIX.length()))
+            .sorted()
+            .toList();
+
+        System.out.println("Found " + sortedEventNames.size() + " event(s):");
+        for (String eventName : sortedEventNames) {
+            String key = EVENT_KEY_PREFIX + eventName;
+            try {
+                EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
+                if (eventDetails == null) {
+                    System.out.println("- " + eventName + ": (details unavailable)");
+                    continue;
+                }
+                String timezone = eventDetails.getTimezone();
+                String startDate = formatDateForDisplay(eventDetails.getStartDate(), timezone);
+                String endDate = formatDateForDisplay(eventDetails.getEndDate(), timezone);
+                System.out.println("- " + eventName + ": " + startDate + " to " + endDate + ", " + (timezone != null ? timezone : "Not set"));
+            } catch (Exception e) {
+                System.out.println("- " + eventName + ": (failed to load details: " + e.getMessage() + ")");
+            }
         }
     }
 
