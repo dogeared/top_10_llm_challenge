@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-06-01
+
+EventUtil CLI: "List All Events" now sorts entries alphabetically by event
+name and prints each event on a single line with its start date, end date,
+and timezone — e.g.
+`- wc-fanzone-sanfrancisco: June 30, 2026 at 10:00 AM PDT to June 23, 2026 at 11:59 PM PDT, US/Pacific`.
+
+### Changed
+- `EventUtil.listEvents()` loads each event's `EventDetails` and renders one
+  formatted line per event using `DateFormatter` in the event's own
+  timezone, replacing the prior unsorted name-only listing.
+
 ## [2.4.0] - 2026-05-28
 
 Public-machine mode for **both** challenges (OWASP-ordering and chatbot):
