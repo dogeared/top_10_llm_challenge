@@ -1,92 +1,194 @@
-body {
-    font-family: Arial, sans-serif;
-    margin: 20px;
+/* Terminal / CTF leaderboard — an htop-style live board built for the booth
+   projector but responsive down to a phone. Injected verbatim into
+   leaderboard.html via {{CSS_CONTENT}}. */
+:root {
+    --bg: #0a0e14;
+    --panel: #0d1117;
+    --panel2: #111722;
+    --border: #1f2933;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --green: #3fb950;
+    --cyan: #2dd4bf;
+    --amber: #f0b429;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono",
+            Menlo, Consolas, "Liberation Mono", monospace;
 }
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    /* faint scanlines for the terminal/CRT feel */
+    background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+    );
+}
+
+.term-window {
+    max-width: 1100px;
+    margin: 0 auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
+}
+
+.term-titlebar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border-bottom: 1px solid var(--border);
+}
+
+.term-dots {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ff5f56;
+    box-shadow: 20px 0 0 #ffbd2e, 40px 0 0 #27c93f;
+    margin-right: 34px;
+}
+
+.term-title { color: var(--muted); font-size: 14px; }
+
+.term-live {
+    margin-left: auto;
+    color: var(--green);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    animation: blink 1.4s steps(1) infinite;
+}
+
+@keyframes blink { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .term-live { animation: none; } }
 
 h1 {
-    text-align: center;
-    color: #333;
+    margin: 0;
+    padding: 20px 24px 6px;
+    color: var(--green);
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-align: left;
 }
+h1::before { content: "$ "; color: var(--muted); }
 
 .qr-code {
+    float: right;
+    margin: 18px 24px 8px;
     text-align: center;
-    margin: 0 auto 20px auto;
 }
-
 .qr-code-label {
-    font-weight: bold;
-    margin-bottom: 10px;
-    color: #333;
-    font-size: 16px;
+    color: var(--cyan);
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+.qr-code img {
+    width: 150px;
+    height: 150px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
 }
 
 .event-details {
-    max-width: 1024px;
-    margin: 0 auto 30px auto;
-    background-color: #f5f5f5;
-    padding: 15px;
-    border-radius: 5px;
+    margin: 8px 24px 20px;
+    padding: 14px 18px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--cyan);
+    border-radius: 6px;
 }
-
-.qr-code img {
-    max-width: 200px;
-    height: auto;
-    border-radius: 5px;
-}
-
 .event-info-row {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 10px;
-    font-size: 26px;
+    gap: 24px;
+    font-size: 16px;
+    margin-bottom: 8px;
 }
+.event-info-row:last-child { margin-bottom: 0; }
+.event-info-item { flex: 1; }
+.event-info-item:nth-child(2) { text-align: right; }
+.event-details strong { color: var(--muted); font-weight: 600; }
 
-.event-info-row:last-child {
-    margin-bottom: 0;
-}
-
-.event-info-item {
-    flex: 1;
-}
-
-.event-info-item:nth-child(2) {
-    text-align: right;
-}
-
-.leaderboard-container {
-    max-width: 800px;
-    margin: 0 auto;
-}
+.leaderboard-container { padding: 0 24px 24px; }
 
 .leaderboard-row {
     display: flex;
     align-items: center;
-    padding: 10px;
-    border-bottom: 1px solid #eee;
+    gap: 20px;
+    padding: 14px 16px;
+    margin-bottom: 8px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--border);
+    border-radius: 0 6px 6px 0;
+}
+/* Entries are appended in rank order, so the first row is #1 — highlight it. */
+.leaderboard-row:first-child {
+    border-left-color: var(--green);
+    background: linear-gradient(90deg, rgba(63, 185, 80, 0.12), var(--panel2) 60%);
 }
 
 .rank-number {
-    font-weight: bold;
-    font-size: 18px;
-    margin-right: 20px;
-    min-width: 30px;
+    min-width: 64px;
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--green);
+}
+.rank-number::before { content: "#"; color: var(--muted); font-size: 20px; }
+
+.avatar img {
+    display: block;
+    width: 52px;
+    height: 52px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
 }
 
-.avatar {
-    margin-right: 20px;
-}
-
-.completion-info {
-    flex: 1;
-}
-
+.completion-info { flex: 1; min-width: 0; }
 .completion-id {
-    font-weight: bold;
-    margin-bottom: 5px;
-    font-size: 32px;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    word-break: break-all;
+}
+.leaderboard-row:first-child .completion-id { color: var(--green); }
+.timestamp { margin-top: 4px; color: var(--muted); font-size: 15px; }
+
+/* Phone */
+@media (max-width: 640px) {
+    body { padding: 10px; }
+    .qr-code { float: none; margin: 16px auto; }
+    h1 { padding: 16px 16px 4px; font-size: 24px; }
+    .leaderboard-container { padding: 0 12px 16px; }
+    .rank-number { min-width: 44px; font-size: 22px; }
+    .completion-id { font-size: 20px; }
+    .event-info-row { font-size: 14px; }
 }
 
-.timestamp {
-    color: #666;
-    font-size: 22px;
+/* Booth projector — scale everything up so it reads across the room */
+@media (min-width: 1500px) {
+    h1 { font-size: 42px; }
+    .rank-number { font-size: 36px; }
+    .completion-id { font-size: 36px; }
+    .timestamp { font-size: 20px; }
+    .event-info-row { font-size: 22px; }
+    .avatar img { width: 64px; height: 64px; }
 }

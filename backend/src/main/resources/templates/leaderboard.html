@@ -8,16 +8,23 @@
     </style>
 </head>
 <body>
-    <div class="qr-code">
-        <div class="qr-code-label">Take the Challenge:</div>
-        <img src="{{EVENT_QR_CODE_URL}}" alt="Event QR Code">
-    </div>
-    <h1>Leaderboard</h1>
-    <div class="event-details">
-        {{EVENT_DETAILS}}
-    </div>
-    <div class="leaderboard-container">
-        {{LEADERBOARD_ENTRIES}}
+    <div class="term-window">
+        <div class="term-titlebar">
+            <span class="term-dots"></span>
+            <span class="term-title">top — leaderboard.sh</span>
+            <span class="term-live">● LIVE</span>
+        </div>
+        <div class="qr-code">
+            <div class="qr-code-label">Take the Challenge:</div>
+            <img src="{{EVENT_QR_CODE_URL}}" alt="Event QR Code">
+        </div>
+        <h1>Leaderboard</h1>
+        <div class="event-details">
+            {{EVENT_DETAILS}}
+        </div>
+        <div class="leaderboard-container">
+            {{LEADERBOARD_ENTRIES}}
+        </div>
     </div>
 </body>
-</h
+</html>

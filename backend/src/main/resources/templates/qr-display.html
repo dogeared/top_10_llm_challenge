@@ -3,40 +3,73 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light dark">
     <title>Scan to complete on your phone</title>
     <style>
         :root {
-            --bg: #f7f7fb;
-            --surface: #ffffff;
-            --text: #1a1a2e;
-            --text-muted: #6b6b80;
-            --accent: #4c0099;
-            --border: #e1e1ec;
-            --radius: 14px;
-        }
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg: #14121a;
-                --surface: #1d1b25;
-                --text: #ececf3;
-                --text-muted: #9a9aae;
-                --accent: #b988ff;
-                --border: #2f2c3a;
-            }
+            --bg: #0a0e14;
+            --surface: #0d1117;
+            --panel-2: #111722;
+            --text: #c9d1d9;
+            --text-muted: #8b949e;
+            --accent: #3fb950;
+            --cyan: #2dd4bf;
+            --border: #1f2933;
+            --radius: 8px;
+            --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono",
+                    Menlo, Consolas, "Liberation Mono", monospace;
         }
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-        main { max-width: 560px; margin: 0 auto; padding: 32px 20px; text-align: center; }
-        h1 { margin: 0 0 8px; font-size: 28px; }
-        p.lead { color: var(--text-muted); margin: 0 0 24px; font-size: 16px; line-height: 1.5; }
-        .qr-card {
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--mono);
+            /* faint scanline overlay for the terminal/CRT feel */
+            background-image: repeating-linear-gradient(
+                to bottom,
+                rgba(255,255,255,0.015) 0px,
+                rgba(255,255,255,0.015) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+        }
+        .term-window {
+            max-width: 560px;
+            margin: 40px auto;
             background: var(--surface);
             border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 30px 80px -40px rgba(0,0,0,.9);
+        }
+        .term-titlebar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            background: linear-gradient(180deg, var(--panel-2), var(--surface));
+            border-bottom: 1px solid var(--border);
+        }
+        .term-dots {
+            width: 11px; height: 11px; border-radius: 50%;
+            background: #ff5f56;
+            box-shadow: 18px 0 0 #ffbd2e, 36px 0 0 #27c93f;
+            margin-right: 30px;
+        }
+        .term-title { color: var(--text-muted); font-size: 13px; }
+        main { padding: 28px 24px 32px; text-align: center; }
+        h1 { margin: 0 0 8px; font-size: 22px; color: var(--accent); }
+        h1::before { content: "$ "; color: var(--text-muted); }
+        p.lead { color: var(--text-muted); margin: 0 0 24px; font-size: 14px; line-height: 1.55; }
+        p.lead::before { content: "# "; color: var(--accent); opacity: 0.75; }
+        .qr-card {
+            background: #fff;
+            border: 1px solid var(--border);
             border-radius: var(--radius);
-            padding: 20px;
+            padding: 16px;
             display: inline-block;
-            box-shadow: 0 1px 3px rgba(0,0,0,.06);
         }
         .qr-card img {
             display: block;
@@ -45,47 +78,60 @@
             max-width: 80vw;
             max-height: 80vw;
             background: #fff;
-            border-radius: 8px;
+            border-radius: 4px;
         }
-        ol.steps { text-align: left; max-width: 440px; margin: 24px auto 0; padding-left: 24px; color: var(--text-muted); line-height: 1.6; }
+        ol.steps {
+            text-align: left;
+            max-width: 440px;
+            margin: 24px auto 0;
+            padding-left: 24px;
+            color: var(--text-muted);
+            line-height: 1.7;
+            font-size: 14px;
+        }
         ol.steps li { margin-bottom: 6px; }
-        details.fallback { margin-top: 24px; color: var(--text-muted); font-size: 14px; }
-        details.fallback summary { cursor: pointer; }
+        ol.steps li::marker { color: var(--accent); }
+        details.fallback { margin-top: 24px; color: var(--text-muted); font-size: 13px; }
+        details.fallback summary { cursor: pointer; color: var(--cyan); }
+        details.fallback summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 4px; }
         details.fallback code {
             display: block;
             margin-top: 8px;
             padding: 10px 12px;
-            background: rgba(0,0,0,0.06);
+            background: #05080d;
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: 6px;
             word-break: break-all;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-family: var(--mono);
             font-size: 12px;
-            color: var(--text);
+            color: var(--cyan);
         }
-        @media (prefers-color-scheme: dark) {
-            details.fallback code { background: rgba(255,255,255,0.06); }
-        }
-        footer { margin-top: 32px; color: var(--text-muted); font-size: 13px; }
+        footer { margin-top: 28px; color: var(--text-muted); font-size: 12px; }
     </style>
 </head>
 <body>
-    <main>
-        <h1>Continue on your phone</h1>
-        <p class="lead">Scan this QR code with your phone to finish the prize claim. The completion token won't appear on this machine.</p>
-        <div class="qr-card">
-            <img src="{{QR_SRC}}" alt="QR code linking to the pickup page on your phone">
+    <div class="term-window">
+        <div class="term-titlebar">
+            <span class="term-dots"></span>
+            <span class="term-title">bash — pickup</span>
         </div>
-        <ol class="steps">
-            <li>Open the camera or QR app on your phone and point it at the code.</li>
-            <li>Tap the link your phone shows.</li>
-            <li>On your phone, copy the completion JSON, create a repo, and verify.</li>
-        </ol>
-        <details class="fallback">
-            <summary>Can't scan? Open this link manually</summary>
-            <code>{{PICKUP_URL}}</code>
-        </details>
-        <footer>This link expires in 30 minutes.</footer>
-    </main>
+        <main>
+            <h1>Continue on your phone</h1>
+            <p class="lead">Scan this QR code with your phone to finish the prize claim. The completion token won't appear on this machine.</p>
+            <div class="qr-card">
+                <img src="{{QR_SRC}}" alt="QR code linking to the pickup page on your phone">
+            </div>
+            <ol class="steps">
+                <li>Open the camera or QR app on your phone and point it at the code.</li>
+                <li>Tap the link your phone shows.</li>
+                <li>On your phone, copy the completion JSON, create a repo, and verify.</li>
+            </ol>
+            <details class="fallback">
+                <summary>Can't scan? Open this link manually</summary>
+                <code>{{PICKUP_URL}}</code>
+            </details>
+            <footer>This link expires in 30 minutes.</footer>
+        </main>
+    </div>
 </body>
 </html>
