@@ -7,39 +7,33 @@
     <title>Claim Your Prize</title>
     <style>
         :root {
-            --bg: #f7f7fb;
-            --surface: #ffffff;
-            --text: #1a1a2e;
-            --text-muted: #6b6b80;
-            --accent: #4c0099;
-            --accent-contrast: #ffffff;
-            --success: #176d3a;
-            --success-bg: #e6f4ec;
-            --error: #8a1a1a;
-            --error-bg: #fff4f4;
-            --border: #e1e1ec;
-            --radius: 14px;
+            /* Terminal / CTF theme — single dark palette used in both schemes. */
+            --bg: #0a0e14;
+            --surface: #0d1117;
+            --panel-2: #111722;
+            --text: #c9d1d9;
+            --text-muted: #8b949e;
+            --accent: #3fb950;
+            --accent-contrast: #05080d;
+            --cyan: #2dd4bf;
+            --success: #3fb950;
+            --success-bg: #0f2417;
+            --error: #ff5c57;
+            --error-bg: #2a1210;
+            --border: #1f2933;
+            --radius: 6px;
+            --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono",
+                    Menlo, Consolas, "Liberation Mono", monospace;
         }
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg: #14121a;
-                --surface: #1d1b25;
-                --text: #ececf3;
-                --text-muted: #9a9aae;
-                --accent: #b988ff;
-                --accent-contrast: #14121a;
-                --success: #7be0a5;
-                --success-bg: #1c3127;
-                --error: #ffb4b4;
-                --error-bg: #2e1f24;
-                --border: #2f2c3a;
-            }
-        }
+        /* No prefers-color-scheme override: terminal theme is dark in both. */
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 16px; line-height: 1.5; }
-        header { background: var(--accent); color: var(--accent-contrast); padding: 18px 20px; }
-        header h1 { margin: 0; font-size: 22px; font-weight: 600; }
-        header p { margin: 4px 0 0; font-size: 14px; opacity: 0.9; }
+        html, body { margin: 0; padding: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 15px; line-height: 1.5; }
+        header { background: linear-gradient(180deg, var(--panel-2), var(--surface)); color: var(--text); padding: 32px 20px 16px; border-bottom: 1px solid var(--border); position: relative; }
+        header::before { content: ""; position: absolute; top: 15px; left: 20px; width: 11px; height: 11px; border-radius: 50%; background: #ff5f56; box-shadow: 18px 0 0 #ffbd2e, 36px 0 0 #27c93f; }
+        header::after { content: "bash — pickup"; position: absolute; top: 13px; right: 20px; font-size: 12px; color: var(--text-muted); }
+        header h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--accent); }
+        header h1::before { content: "$ "; color: var(--text-muted); }
+        header p { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); }
         main { max-width: 600px; margin: 0 auto; padding: 20px 16px 60px; }
         .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
         .card h2 { margin: 0 0 10px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
@@ -47,11 +41,10 @@
         .help { color: var(--text-muted); font-size: 14px; margin: 6px 0 12px; }
         .json-block { position: relative; margin: 12px 0 0; }
         .json-pre {
-            background: rgba(0,0,0,0.06); border: 1px solid var(--border); border-radius: 8px;
-            padding: 12px 12px 12px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            background: #05080d; border: 1px solid var(--border); border-radius: 6px;
+            padding: 12px; font-family: var(--mono); color: var(--cyan);
             font-size: 13px; line-height: 1.5; overflow-x: auto; white-space: pre; margin: 0;
         }
-        @media (prefers-color-scheme: dark) { .json-pre { background: rgba(255,255,255,0.06); } }
         .json-copy {
             position: absolute; top: 8px; right: 8px;
             padding: 6px 12px; font-size: 12px; font-weight: 600;
@@ -65,10 +58,7 @@
             background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
             cursor: pointer; flex: 1; min-width: 140px;
         }
-        .scm-choice label.selected { border-color: var(--accent); background: rgba(76, 0, 153, 0.06); }
-        @media (prefers-color-scheme: dark) {
-            .scm-choice label.selected { background: rgba(185, 136, 255, 0.12); }
-        }
+        .scm-choice label.selected { border-color: var(--accent); background: rgba(63, 185, 80, 0.12); }
         .scm-choice input[type="radio"] { margin: 0; }
         .btn {
             display: inline-block; width: 100%; padding: 14px 18px;
@@ -87,13 +77,14 @@
             font: inherit; font-size: 16px; margin: 8px 0 12px;
         }
         input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .btn:focus-visible, .json-copy:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+        .scm-choice label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
         .result { padding: 12px 14px; border-radius: 10px; margin-top: 12px; white-space: pre-wrap; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-word; display: none; }
         .result.success { background: var(--success-bg); color: var(--success); border: 1px solid currentColor; display: block; }
         .result.error { background: var(--error-bg); color: var(--error); border: 1px solid currentColor; display: block; }
         .loading { color: var(--text-muted); font-style: italic; }
         .raw-instructions { color: var(--text-muted); font-size: 13px; margin-top: 10px; }
-        code.inline { background: rgba(0,0,0,0.06); padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
-        @media (prefers-color-scheme: dark) { code.inline { background: rgba(255,255,255,0.06); } }
+        code.inline { background: #05080d; color: var(--cyan); padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 13px; }
     </style>
 </head>
 <body>
