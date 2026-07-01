@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-07-01
+
+Continuous deployment: the CI workflow now deploys to Heroku after the test
+job passes on `main`.
+
+### Added
+- `deploy` job in `.github/workflows/tests.yml` that runs after `test` on
+  pushes to `main`, checking out `main` and deploying via
+  `akhileshns/heroku-deploy`. Uses the `HEROKU_API_KEY`, `HEROKU_APP_NAME`,
+  and `HEROKU_EMAIL` repository secrets.
+
 ## [2.4.1] - 2026-06-01
 
 EventUtil CLI: "List All Events" now sorts entries alphabetically by event

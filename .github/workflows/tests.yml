@@ -100,3 +100,21 @@ jobs:
             git push origin "$VERSION"
             echo "Tagged $VERSION"
           fi
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Checkout main after the test job's badge/tag commits, so the deploy
+      # includes them (if any were pushed).
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Deploy to Heroku
+        uses: akhileshns/heroku-deploy@v3.13.15
+        with:
+          heroku_api_key: ${{ secrets.HEROKU_API_KEY }}
+          heroku_app_name: ${{ secrets.HEROKU_APP_NAME }}
+          heroku_email: ${{ secrets.HEROKU_EMAIL }}
