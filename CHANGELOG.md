@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-07-01
+
 ### Changed
 - Redesigned the player-facing web UI with a cohesive "Terminal / CTF" theme.
   The chatbot challenge (`/chatbot/`), leaderboard (`/leaderboard`), prize
@@ -19,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (no `innerHTML` in the chatbot; completion token never in server-rendered
   HTML) are unchanged. The ordering-challenge landing (`GET /`) intentionally
   stays plain-text API documentation for the code-it flow.
+- CI: the Heroku auto-deploy now only fires on a **major or minor** version
+  bump. Patch bumps, pushes that don't change `VERSION`, and unparseable
+  versions no longer trigger a deploy. A `version_gate` step in the test job
+  compares `VERSION` at `HEAD` against `HEAD~1` and gates the deploy job.
+
+## [2.5.1] - 2026-07-01
 
 ### Fixed
 - CI: install the Heroku CLI before the deploy step. `ubuntu-latest`
