@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -89,7 +90,7 @@ public class Top10Controller {
             throw new IllegalStateException("Template not found: " + path);
         }
         try {
-            return new String(is.readAllBytes());
+            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to load template: " + path, e);
         }
@@ -401,17 +402,17 @@ public class Top10Controller {
 
             return ResponseEntity
                 .status(HttpStatus.OK)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .body(html);
 
         } catch (InvalidEventException e) {
             throw e;
         } catch (Exception e) {
             log.error("Error retrieving leaderboard", e);
-            String errorHtml = "<!DOCTYPE html>\n<html>\n<head>\n    <title>Leaderboard</title>\n</head>\n<body>\n    <h1>Leaderboard</h1>\n    <p>No completions found.</p>\n</body>\n</html>";
+            String errorHtml = "<!DOCTYPE html>\n<html>\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Leaderboard</title>\n</head>\n<body>\n    <h1>Leaderboard</h1>\n    <p>No completions found.</p>\n</body>\n</html>";
             return ResponseEntity
                 .status(HttpStatus.OK)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .body(errorHtml);
         }
     }

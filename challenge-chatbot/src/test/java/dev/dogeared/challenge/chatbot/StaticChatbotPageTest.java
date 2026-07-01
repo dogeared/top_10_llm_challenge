@@ -329,4 +329,20 @@ class StaticChatbotPageTest {
             .as("buildCanonicalCompletionBlock must accept currency as a third arg")
             .containsPattern("buildCanonicalCompletionBlock\\(completionId, completionToken, currency\\)");
     }
+
+    @Test
+    void chatbotPage_declaresUtf8Charset() {
+        // Same bug class as the leaderboard mojibake fix: the served page carries
+        // non-ASCII glyphs (em dash, middle dot, arrows), so it must declare UTF-8
+        // in-document to render correctly regardless of the response charset default.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        Document doc = Jsoup.parse(response.getBody());
+        Element meta = doc.selectFirst("meta[charset]");
+        assertThat(meta).as("<meta charset> missing on chatbot page").isNotNull();
+        assertThat(meta.attr("charset")).isEqualToIgnoringCase("UTF-8");
+    }
 }

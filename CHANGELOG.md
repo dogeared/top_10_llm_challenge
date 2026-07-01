@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Leaderboard header rendered garbled characters ("mojibake"): `leaderboard.html`
+  carried non-ASCII glyphs (`●`, `—`) but never declared a charset, so a browser
+  served `text/html` with no charset mis-decoded the UTF-8 bytes. Added
+  `<meta charset="UTF-8">` (plus a viewport meta) to the page.
+
+### Changed
+- Closed the same class of issue across every served HTML surface: all HTML
+  responses (`/leaderboard`, `/pickup`, `/qr-display`, and the leaderboard error
+  fallback) are now served as `text/html;charset=UTF-8`, and server-side
+  templates are read as UTF-8 explicitly (`loadTemplate` in `Top10Controller`,
+  `PickupController`, and `OwaspOrderingController`).
+
+### Added
+- Charset regression/unit/integration tests: `HtmlTemplateCharsetTest` (every
+  standalone HTML template declares UTF-8 and its non-ASCII survives decode), a
+  `Top10ControllerIntegrationTest` case asserting `/leaderboard` is served as
+  UTF-8 with its `●`/`—` header glyphs intact, charset assertions in
+  `PickupControllerTest`, and a `StaticChatbotPageTest` case asserting the
+  chatbot page declares UTF-8.
+
 ## [2.6.0] - 2026-07-01
 
 ### Changed
