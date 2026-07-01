@@ -21,6 +21,8 @@ import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.nio.charset.StandardCharsets;
+
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestEventConfiguration.class)
@@ -127,5 +129,38 @@ class Top10ControllerIntegrationTest {
             body.contains("SCM account is not old enough"),
             "Expected JSON parsing error or account validation error, but got: " + body
         );
+    }
+
+    // Regression guard for the leaderboard "mojibake" bug. The header carries
+    // non-ASCII glyphs (● U+25CF, — U+2014); the page must both declare UTF-8
+    // in-document and be served as text/html;charset=UTF-8 so they render
+    // correctly instead of as garbled bytes.
+    @Test
+    void getLeaderboard_servesUtf8_andRendersHeaderGlyphsWithoutMojibake() {
+        HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+        when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+        when(mockRequest.getRequestURL())
+            .thenReturn(new StringBuffer("https://test-event.example.com/leaderboard"));
+        when(mockRequest.getRequestURI()).thenReturn("/leaderboard");
+
+        ResponseEntity<String> response = controller.getLeaderboard(mockRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getHeaders().getContentType());
+        assertEquals(
+            StandardCharsets.UTF_8,
+            response.getHeaders().getContentType().getCharset(),
+            "leaderboard must be served as text/html;charset=UTF-8"
+        );
+
+        String body = response.getBody();
+        assertNotNull(body);
+        assertTrue(
+            body.toLowerCase().contains("<meta charset=\"utf-8\">"),
+            "leaderboard page must declare <meta charset=\"UTF-8\">"
+        );
+        // The exact glyphs that regressed must round-trip intact (no mojibake).
+        assertTrue(body.contains("● LIVE"), "live indicator glyph missing or garbled");
+        assertTrue(body.contains("top — leaderboard.sh"), "em-dash titlebar missing or garbled");
     }
 }

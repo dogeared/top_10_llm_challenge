@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -83,6 +85,10 @@ class PickupControllerTest {
             "should embed absolute pickup URL: " + body);
         assertTrue(body.contains("/api/qr?size=320&amp;data="),
             "should reference QR endpoint via escaped href: " + body);
+        assertEquals(StandardCharsets.UTF_8, response.getHeaders().getContentType().getCharset(),
+            "qr-display must be served as text/html;charset=UTF-8");
+        assertTrue(body.contains("<meta charset=\"UTF-8\">"),
+            "qr-display page must declare a UTF-8 charset");
     }
 
     @Test
@@ -108,6 +114,10 @@ class PickupControllerTest {
         // The completion JSON is fetched client-side, never rendered into HTML source.
         assertTrue(!body.contains("\"completionId\":\"c\""),
             "completion token must not appear in server-rendered HTML source");
+        assertEquals(StandardCharsets.UTF_8, response.getHeaders().getContentType().getCharset(),
+            "pickup page must be served as text/html;charset=UTF-8");
+        assertTrue(body.contains("<meta charset=\"UTF-8\">"),
+            "pickup page must declare a UTF-8 charset");
     }
 
     @Test

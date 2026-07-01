@@ -63,7 +63,7 @@ public class PickupController {
             throw new IllegalStateException("Template not found: " + path);
         }
         try {
-            return new String(is.readAllBytes());
+            return new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to load template: " + path, e);
         }
@@ -105,13 +105,13 @@ public class PickupController {
     ) {
         if (!isValidPickupToken(token)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
                 .body(notFoundHtml("This pickup link has expired or is invalid."));
         }
         String eventName = EventUtils.getEventName(request);
         if (tokenService.getPickupRecord(eventName, token) == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
                 .body(notFoundHtml("This pickup link has expired or is invalid."));
         }
 
@@ -124,7 +124,7 @@ public class PickupController {
         String html = qrDisplayTemplate
             .replace("{{QR_SRC}}", HtmlUtils.htmlEscape(qrSrc))
             .replace("{{PICKUP_URL}}", HtmlUtils.htmlEscape(pickupUrl));
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
+        return ResponseEntity.ok().contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8)).body(html);
     }
 
     /**
@@ -139,21 +139,21 @@ public class PickupController {
     ) {
         if (!isValidPickupToken(token)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
                 .body(notFoundHtml("This pickup link has expired or is invalid."));
         }
         String eventName = EventUtils.getEventName(request);
         PickupRecord record = tokenService.getPickupRecord(eventName, token);
         if (record == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .contentType(MediaType.TEXT_HTML)
+                .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
                 .body(notFoundHtml("This pickup link has expired or is invalid. Try the challenge again on the original machine."));
         }
         // pickupPageTemplate is fully static — the token never appears in the
         // server-rendered HTML. The page reads /api/pickup at runtime, which
         // returns the JSON the player needs.
         return ResponseEntity.ok()
-            .contentType(MediaType.TEXT_HTML)
+            .contentType(new MediaType(MediaType.TEXT_HTML, java.nio.charset.StandardCharsets.UTF_8))
             .body(pickupPageTemplate);
     }
 
