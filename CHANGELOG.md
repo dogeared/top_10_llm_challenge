@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-07-01
+
 ### Fixed
 - Leaderboard header rendered garbled characters ("mojibake"): `leaderboard.html`
   carried non-ASCII glyphs (`●`, `—`) but never declared a charset, so a browser
