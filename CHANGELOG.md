@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-07-01
+
 ### Changed
 - Redesigned the player-facing web UI with a cohesive "Terminal / CTF" theme.
   The chatbot challenge (`/chatbot/`), leaderboard (`/leaderboard`), prize
@@ -19,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (no `innerHTML` in the chatbot; completion token never in server-rendered
   HTML) are unchanged. The ordering-challenge landing (`GET /`) intentionally
   stays plain-text API documentation for the code-it flow.
+
+## [2.5.1] - 2026-07-01
 
 ### Fixed
 - CI: install the Heroku CLI before the deploy step. `ubuntu-latest`
