@@ -12,6 +12,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      # 'true' only when this push bumped the major or minor version.
+      deploy: ${{ steps.version_gate.outputs.deploy }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,6 +33,34 @@ jobs:
       - name: Build, test, and produce JaCoCo aggregate report
         id: test
         run: mvn -B --no-transfer-progress clean verify
+
+      # Deploy only when this push bumped the MAJOR or MINOR version.
+      # Patch bumps, no-change pushes, and unparseable versions do NOT
+      # auto-deploy. Runs before the badge commit below so HEAD is still the
+      # pushed commit and HEAD~1 is the prior main tip.
+      - name: Determine deploy eligibility (major/minor bump only)
+        id: version_gate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        run: |
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+          NEW=$(tr -d '[:space:]' < VERSION)
+          OLD=$(git show HEAD~1:VERSION 2>/dev/null | tr -d '[:space:]' || true)
+
+          if [[ ! "$NEW" =~ $semver_re || ! "$OLD" =~ $semver_re ]]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Unparseable version (old='$OLD' new='$NEW'); skipping deploy."
+            exit 0
+          fi
+
+          IFS=. read -r NMAJ NMIN _ <<< "$NEW"
+          IFS=. read -r OMAJ OMIN _ <<< "$OLD"
+          if [[ "$NMAJ" != "$OMAJ" || "$NMIN" != "$OMIN" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "Major/minor bump ($OLD -> $NEW); will deploy."
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Not a major/minor bump ($OLD -> $NEW); skipping deploy."
+          fi
 
       # ---- Badges + tag (push to main only) ----
 
@@ -103,7 +134,8 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only auto-deploy on a major/minor version bump (see version_gate above).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       # Checkout main after the test job's badge/tag commits, so the deploy
