@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-07-01
+
+### Fixed
+- CI: install the Heroku CLI before the deploy step. `ubuntu-latest`
+  (24.04) runners no longer preinstall it, so `akhileshns/heroku-deploy`
+  was failing with `heroku: not found`.
+
 ## [2.5.0] - 2026-07-01
 
 Continuous deployment: the CI workflow now deploys to Heroku after the test
