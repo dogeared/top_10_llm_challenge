@@ -28,6 +28,13 @@ public interface TranscriptStore {
     /** Full transcript (header + ordered messages) for a session, if present. */
     Optional<ChatTranscript> find(String sessionId);
 
+    /**
+     * Full transcript for the session that a given claim was backfilled onto
+     * (leaderboard join), scoped to the event so a claimId from one event can't
+     * be read under another event's exposure policy.
+     */
+    Optional<ChatTranscript> findByClaimId(String eventName, String claimId);
+
     /** Session ids for an event, oldest first (for export). */
     List<String> sessionIdsForEvent(String eventName);
 

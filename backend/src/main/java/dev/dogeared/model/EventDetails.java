@@ -57,6 +57,12 @@ public class EventDetails {
     @JsonProperty("captureTranscripts")
     private Boolean captureTranscripts;
 
+    // How much of a captured transcript is shown to other players via the
+    // leaderboard drill-in: none | gated | public. Null/unknown → none (fail
+    // closed). See TranscriptExposure.
+    @JsonProperty("transcriptExposure")
+    private String transcriptExposure;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -188,6 +194,14 @@ public class EventDetails {
 
     public void setCaptureTranscripts(Boolean captureTranscripts) {
         this.captureTranscripts = captureTranscripts;
+    }
+
+    public String getTranscriptExposure() {
+        return transcriptExposure;
+    }
+
+    public void setTranscriptExposure(String transcriptExposure) {
+        this.transcriptExposure = transcriptExposure;
     }
 
     public static class CurrencyDetails {

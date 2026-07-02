@@ -120,15 +120,29 @@ public class JdbcTranscriptStore implements TranscriptStore {
 
     @Override
     public Optional<ChatTranscript> find(String sessionId) {
-        Optional<ChatTranscript> header = jdbc.sql("SELECT * FROM chat_transcript WHERE session_id = :sid")
+        return jdbc.sql("SELECT * FROM chat_transcript WHERE session_id = :sid")
             .param("sid", sessionId)
             .query((rs, rowNum) -> mapHeader(rs))
-            .optional();
-        header.ifPresent(h -> h.setMessages(
+            .optional()
+            .map(this::attachMessages);
+    }
+
+    @Override
+    public Optional<ChatTranscript> findByClaimId(String eventName, String claimId) {
+        return jdbc.sql("SELECT * FROM chat_transcript WHERE event_name = :event AND claim_id = :cid")
+            .param("event", eventName)
+            .param("cid", claimId)
+            .query((rs, rowNum) -> mapHeader(rs))
+            .optional()
+            .map(this::attachMessages);
+    }
+
+    private ChatTranscript attachMessages(ChatTranscript header) {
+        header.setMessages(
             jdbc.sql("SELECT * FROM chat_transcript_message WHERE session_id = :sid ORDER BY seq")
-                .param("sid", sessionId)
+                .param("sid", header.getSessionId())
                 .query((rs, rowNum) -> mapMessage(rs))
-                .list()));
+                .list());
         return header;
     }
 

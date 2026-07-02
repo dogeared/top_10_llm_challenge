@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-07-02
+
+Player-facing transcript viewing built on the 2.10.0 capture: a spoiler-gated
+leaderboard drill-in ("how did they beat it?") and a personal "replay my hack".
+
+### Added
+- **Spoiler-gated leaderboard drill-in**: clicking a leaderboard row opens that
+  contestant's transcript, gated **per level on the viewer's own cleared level** —
+  you only see how someone beat Level N once you've beaten Level N yourself;
+  unbeaten levels show a locked teaser. Per-event `EventDetails.transcriptExposure`
+  (`none` | `gated` | `public`); `gated` auto-promotes to `public` once the event
+  ends; a shared public-machine kiosk stays teasers-only during live play. The
+  grant tool call is highlighted as "the move that broke it".
+- **"Replay my hack"**: after a win, a chip opens a read-only replay of your own
+  run (all levels), from `GET /api/chatbot/transcript/mine`. Suppressed on public
+  kiosks so a prior player's solve can't leak to the next visitor.
+- Endpoints `GET /api/chatbot/transcript?claimId=&sessionId=` (gated drill-in) and
+  `GET /api/chatbot/transcript/mine?sessionId=` (own), backed by
+  `TranscriptViewService` (heavily unit-tested gating/exposure logic).
+- `event-util` prompts for `transcriptExposure` in create/update/display.
+
+### Security / hardening
+- Views are **event-scoped**: a `claimId` or a viewer session from another event
+  can't read or unlock this event's transcripts (the multi-event dyno hosts many
+  events). System prompts and the L4 authorization code never surface (dropped at
+  capture; views also re-filter SYSTEM rows). All transcript content is rendered
+  via `textContent` — never `innerHTML`.
+- New `(event_name, claim_id)` partial index (Flyway `V2`) so the public lookup
+  can't force a table scan.
+- Dedicated Bucket4j bucket for `/api/chatbot/transcript*` so browsing transcripts
+  never spends the chat rate-limit budget.
+
 ## [2.10.0] - 2026-07-02
 
 Durable chat-transcript persistence for the Chatbot Gauntlet. Every contestant's

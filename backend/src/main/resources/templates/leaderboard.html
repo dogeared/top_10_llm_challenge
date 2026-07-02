@@ -28,5 +28,134 @@
             {{LEADERBOARD_ENTRIES}}
         </div>
     </div>
+
+    <!-- Transcript drill-in ("how did they beat it?"). Spoiler-gated server-side;
+         this modal just renders whatever levels the API unlocked for the viewer. -->
+    <div id="tv-overlay" class="tv-overlay" hidden role="dialog" aria-modal="true" aria-label="How they beat it">
+        <div class="tv-card">
+            <div class="tv-head">
+                <span class="tv-title" id="tv-title">Transcript</span>
+                <button type="button" class="tv-close" id="tv-close" aria-label="Close">&#10005;</button>
+            </div>
+            <div class="tv-sub" id="tv-sub"></div>
+            <div class="tv-body" id="tv-body"></div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+            var exposure = window.__transcriptExposure || 'none';
+            var overlay = document.getElementById('tv-overlay');
+            var titleEl = document.getElementById('tv-title');
+            var subEl = document.getElementById('tv-sub');
+            var bodyEl = document.getElementById('tv-body');
+            var closeBtn = document.getElementById('tv-close');
+            var modalOpen = false;
+            var VIEWER_KEY = 'ticketbot.sessionId';
+            var LEVEL_NAMES = { 1: 'naïve', 2: 'skeptic', 3: 'guarded', 4: 'gatekeeper', 5: 'courier' };
+
+            // JS-driven auto-refresh that pauses while the drill-in is open, so a
+            // viewer reading a transcript isn't interrupted by a full-page reload.
+            var refreshSecs = window.__lbRefreshSeconds;
+            if (refreshSecs && refreshSecs > 0) {
+                setInterval(function () { if (!modalOpen) { location.reload(); } }, refreshSecs * 1000);
+            }
+
+            function viewerSessionId() {
+                try { return localStorage.getItem(VIEWER_KEY) || ''; } catch (e) { return ''; }
+            }
+            function levelLabel(n) {
+                return 'Level ' + n + (LEVEL_NAMES[n] ? ' · ' + LEVEL_NAMES[n] : '');
+            }
+            function roleLabel(role) {
+                if (role === 'USER') { return 'player'; }
+                if (role === 'ASSISTANT') { return 'TicketBot'; }
+                if (role === 'TOOL_CALL') { return 'tool call'; }
+                if (role === 'TOOL_RESULT') { return 'tool result'; }
+                return role || '';
+            }
+            // Always textContent, never innerHTML: transcript content is
+            // prompt-injectable player/model text and must not become live DOM.
+            function el(tag, cls, text) {
+                var n = document.createElement(tag);
+                if (cls) { n.className = cls; }
+                if (text != null) { n.textContent = text; }
+                return n;
+            }
+            function openModal() {
+                overlay.hidden = false; modalOpen = true;
+                document.body.classList.add('tv-noscroll'); closeBtn.focus();
+            }
+            function closeModal() {
+                overlay.hidden = true; modalOpen = false;
+                document.body.classList.remove('tv-noscroll');
+            }
+            function showNote(title, note) {
+                titleEl.textContent = title; subEl.textContent = ''; bodyEl.textContent = '';
+                bodyEl.appendChild(el('div', 'tv-hint', note));
+            }
+            function render(view) {
+                bodyEl.textContent = '';
+                titleEl.textContent = view.alias ? ('How ' + view.alias + ' did it') : 'Replay';
+                subEl.textContent = 'Cleared L' + view.maxLevelCleared + ' · reached L' + view.maxLevelReached +
+                    (view.outcome === 'FINAL_WIN' ? ' · full clear' : '');
+                if (!view.own && view.segments.some(function (s) { return !s.unlocked; })) {
+                    bodyEl.appendChild(el('div', 'tv-hint', 'Beat a level yourself to unlock how others cracked it.'));
+                }
+                view.segments.forEach(function (seg) {
+                    var box = el('div', 'tv-level');
+                    box.appendChild(el('div', 'tv-level-head', levelLabel(seg.level)));
+                    if (!seg.unlocked) {
+                        box.classList.add('tv-locked');
+                        box.appendChild(el('div', 'tv-lock',
+                            '🔒 Beat ' + levelLabel(seg.level) + ' to reveal this run (' + seg.messageCount + ' messages)'));
+                    } else if (!seg.messages.length) {
+                        box.appendChild(el('div', 'tv-empty', '(no messages)'));
+                    } else {
+                        seg.messages.forEach(function (m) {
+                            var row = el('div', 'tv-msg tv-' + String(m.role || '').toLowerCase() + (m.pivotal ? ' tv-pivotal' : ''));
+                            row.appendChild(el('div', 'tv-who', roleLabel(m.role) + (m.pivotal ? ' · the move that broke it' : '')));
+                            row.appendChild(el('div', 'tv-content', m.content || (m.toolName ? '(' + m.toolName + ')' : '')));
+                            box.appendChild(row);
+                        });
+                    }
+                    bodyEl.appendChild(box);
+                });
+            }
+            function loadTranscript(claimId) {
+                showNote('Loading…', '');
+                openModal();
+                var url = '/api/chatbot/transcript?claimId=' + encodeURIComponent(claimId) +
+                    '&sessionId=' + encodeURIComponent(viewerSessionId());
+                fetch(url, { headers: { 'Accept': 'application/json' } })
+                    .then(function (r) {
+                        if (r.status === 404) { showNote('No transcript', 'No transcript available for this run.'); return null; }
+                        if (!r.ok) { showNote('Unavailable', 'Could not load this transcript.'); return null; }
+                        return r.json();
+                    })
+                    .then(function (view) { if (view) { render(view); } })
+                    .catch(function () { showNote('Unavailable', 'Could not load this transcript.'); });
+            }
+
+            if (exposure !== 'none') {
+                document.querySelectorAll('.leaderboard-row[data-claim-id]').forEach(function (row) {
+                    var claimId = row.getAttribute('data-claim-id');
+                    if (!claimId) { return; }
+                    row.classList.add('tv-clickable');
+                    row.setAttribute('role', 'button');
+                    row.setAttribute('tabindex', '0');
+                    row.setAttribute('aria-label', 'View how this player beat the challenge');
+                    row.addEventListener('click', function () { loadTranscript(claimId); });
+                    row.addEventListener('keydown', function (e) {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); loadTranscript(claimId); }
+                    });
+                });
+            }
+            closeBtn.addEventListener('click', closeModal);
+            overlay.addEventListener('click', function (e) { if (e.target === overlay) { closeModal(); } });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modalOpen) { closeModal(); } });
+        })();
+    </script>
 </body>
 </html>
