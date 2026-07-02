@@ -423,46 +423,6 @@
             border-color: var(--border);
         }
 
-        .pickup-panel {
-            margin: 12px 0 4px;
-            padding: 14px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            text-align: center;
-        }
-        .pickup-panel .pickup-title {
-            font-weight: 600;
-            margin-bottom: 8px;
-            font-size: 15px;
-        }
-        .pickup-panel img.pickup-qr {
-            display: block;
-            margin: 8px auto 10px;
-            width: 240px;
-            height: 240px;
-            max-width: 70vw;
-            max-height: 70vw;
-            background: #fff;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-        }
-        .pickup-panel .pickup-help {
-            color: var(--text-muted);
-            font-size: 13px;
-            line-height: 1.5;
-            margin: 0 0 8px;
-        }
-        .pickup-panel a.pickup-link {
-            display: inline-block;
-            color: var(--accent);
-            font-size: 13px;
-            word-break: break-all;
-        }
-        @media (prefers-color-scheme: dark) {
-            .pickup-panel img.pickup-qr { border-color: rgba(255,255,255,0.2); }
-        }
-
         /* ---- Gauntlet: level indicator + attempt counter ---- */
         header .statusbar {
             display: flex;
@@ -547,6 +507,65 @@
         @media (prefers-reduced-motion: reduce) {
             .celebrate .glitch[data-t]::before, .celebrate .glitch[data-t]::after { animation: none; opacity: 0; }
         }
+
+        /* Per-level objective line under the header — the "what am I doing" cue. */
+        header .objective {
+            margin-top: 8px;
+            font-size: 13px;
+            color: var(--amber);
+            border-left: 3px solid var(--amber);
+            padding-left: 8px;
+            line-height: 1.4;
+        }
+
+        /* ---- Prize redemption panel (dismissible overlay) ---- */
+        .prize-panel-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            background: rgba(5, 8, 13, 0.82);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .prize-panel-card {
+            width: 100%;
+            max-width: 480px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+        }
+        .prize-panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .prize-panel-title { color: var(--accent); font-weight: 700; font-size: 16px; }
+        .prize-back {
+            font: inherit; font-size: 12px; cursor: pointer;
+            background: transparent; color: var(--cyan);
+            border: 1px solid var(--cyan); border-radius: var(--radius);
+            padding: 6px 10px; white-space: nowrap;
+        }
+        .prize-back:hover { background: var(--cyan); color: var(--accent-contrast); }
+        .prize-panel-help { color: var(--text-muted); font-size: 13px; line-height: 1.5; margin: 0 0 14px; text-align: left; }
+        .prize-qr {
+            display: block; margin: 0 auto 14px;
+            width: 240px; height: 240px; max-width: 72vw; max-height: 72vw;
+            background: #fff; border-radius: 8px; border: 1px solid var(--border);
+        }
+        .prize-open-link {
+            display: inline-block; color: var(--accent); font-weight: 700;
+            font-size: 14px; text-decoration: none;
+            border: 1px solid var(--accent); border-radius: var(--radius);
+            padding: 10px 18px;
+        }
+        .prize-open-link:hover { background: var(--accent); color: var(--accent-contrast); }
     </style>
 </head>
 <body>
@@ -566,6 +585,7 @@
             <span class="chip"><span class="k">attempts</span> <span class="att" id="att">0</span></span>
             <button type="button" class="prize-chip" id="prize-chip" hidden>&#127873; your prize</button>
         </div>
+        <div class="objective" id="objective" hidden></div>
         <div class="event-info" id="event-info" hidden></div>
     </header>
 
@@ -596,6 +616,21 @@
         <div id="event-status-message" class="event-status-message" hidden role="status"></div>
     </main>
 
+    <!-- Prize redemption panel (overlay). Opened by the prize chip / "Redeem"
+         buttons; never touches the chat transcript, so the challenge stays put
+         (closing it returns you exactly where you were). -->
+    <div id="prize-panel" class="prize-panel-overlay" hidden role="dialog" aria-modal="true" aria-label="Redeem your prize">
+        <div class="prize-panel-card">
+            <div class="prize-panel-head">
+                <span class="prize-panel-title">Redeem your prize</span>
+                <button type="button" class="prize-back" id="prize-back">&larr; Back to the challenge</button>
+            </div>
+            <p class="prize-panel-help" id="prize-help">Scan this QR with your phone (or open the link below) to finish claiming your reward: copy the JSON into a new public repo, then verify &amp; claim right on the page.</p>
+            <img class="prize-qr" id="prize-qr" alt="QR code to your redemption page">
+            <a class="prize-open-link" id="prize-open-link" target="_blank" rel="noopener noreferrer">Open redemption page &rarr;</a>
+        </div>
+    </div>
+
     <script>
         (function () {
             'use strict';
@@ -619,14 +654,20 @@
             var lvlNameEl = document.getElementById('lvlname');
             var attEl = document.getElementById('att');
             var prizeChip = document.getElementById('prize-chip');
+            var objectiveEl = document.getElementById('objective');
+            var prizePanel = document.getElementById('prize-panel');
+            var prizeBackBtn = document.getElementById('prize-back');
+            var prizeQrImg = document.getElementById('prize-qr');
+            var prizeOpenLink = document.getElementById('prize-open-link');
+            var prizeHelp = document.getElementById('prize-help');
             var maxLevel = 1;               // learned from event-info, then responses
             var gauntletEnabled = false;    // true only when maxLevel > 1
             var isPublicMachine = false;    // shared kiosk — disables session-resume
-            // The completion surfaced on the mint turn (level 1). Stashed so the
-            // player can re-open their prize any time via the prize chip or a
-            // higher level's "claim" button, even after the log is cleared on
-            // level-up. Holds {completionId, completionToken, currency} or
-            // {pickupUrl, qrDisplayUrl}.
+            // The prize surfaced on the mint turn (level 1). Stashed so the
+            // player can re-open the redemption panel any time via the prize
+            // chip or a level-card "Redeem" button, even after the log is
+            // cleared on level-up. Holds {pickupUrl, qrDisplayUrl}; redemption
+            // always routes through the guided pickup wizard (both modes).
             var stashedCompletion = null;
 
             var LEVEL_NAMES = {
@@ -645,9 +686,9 @@
 
             document.addEventListener('DOMContentLoaded', function () {
                 input.focus();
-                // Resume only after event-info resolves (it sets maxLevel /
-                // gauntletEnabled and the ACTIVE status the resume path checks).
-                loadEventInfo().then(function () { maybeResumeSession(); });
+                // Resume/greet only after event-info resolves (it sets maxLevel /
+                // gauntletEnabled and the ACTIVE status the init path checks).
+                loadEventInfo().then(function () { initGauntlet(); });
             });
 
             // Render one row in the event-info panel. textContent only for labels
@@ -938,73 +979,7 @@
                 }
             }
 
-            // Build a canonical redemption JSON block from server-provided
-            // completionId + completionToken (and a <currency code> placeholder
-            // the player fills in). Used INSTEAD of parsing the LLM's text
-            // when the API response includes a freshly-minted completion.
-            //
-            // Why: Gemini does not relay tool results bit-perfectly even when
-            // told to. Real-world failure observed in v2.3.6: a UUID inside
-            // the JWT payload came through as `...e5bte8491bfd` (chat) vs
-            // `...e5b4e8491bfd` (Redis). One swapped char invalidates the
-            // signature. Bypassing the LLM channel for the redemption JSON
-            // closes the bug class — the canonical token never goes through
-            // the model.
-            function buildCanonicalCompletionBlock(completionId, completionToken, currency) {
-                // currency is resolved server-side: a concrete code (e.g. "USD")
-                // when the event has exactly one currency configured, otherwise
-                // null. Fall back to the "<currency code>" placeholder so the
-                // player picks from the listed options.
-                return buildJSONBlock({
-                    completionId: completionId,
-                    completionToken: completionToken,
-                    currency: currency || '<currency code>'
-                });
-            }
-
-            // Build the public-machine handoff panel: a QR code that encodes
-            // pickupUrl plus a clickable fallback link. The image is served by
-            // /api/qr so the QR is rendered server-side — no JS QR library is
-            // pulled into this page, and the public machine never sees the
-            // raw completion token.
-            function buildPickupPanel(pickupUrl, qrDisplayUrl) {
-                var wrap = document.createElement('div');
-                wrap.className = 'pickup-panel';
-
-                var title = document.createElement('div');
-                title.className = 'pickup-title';
-                title.textContent = 'Continue on your phone';
-                wrap.appendChild(title);
-
-                var help = document.createElement('p');
-                help.className = 'pickup-help';
-                help.textContent = 'Scan this QR with your phone. The completion token will appear there — not on this machine.';
-                wrap.appendChild(help);
-
-                var qrSrc = '/api/qr?size=300&data=' + encodeURIComponent(pickupUrl);
-                var img = document.createElement('img');
-                img.className = 'pickup-qr';
-                img.src = qrSrc;
-                img.alt = 'QR code to continue on your phone';
-                wrap.appendChild(img);
-
-                var openHere = document.createElement('p');
-                openHere.className = 'pickup-help';
-                openHere.textContent = 'Or open the QR display in a new tab:';
-                wrap.appendChild(openHere);
-
-                var openLink = document.createElement('a');
-                openLink.className = 'pickup-link';
-                openLink.href = qrDisplayUrl || pickupUrl;
-                openLink.target = '_blank';
-                openLink.rel = 'noopener noreferrer';
-                openLink.textContent = qrDisplayUrl || pickupUrl;
-                wrap.appendChild(openLink);
-
-                return wrap;
-            }
-
-            function appendMessage(role, text, completion) {
+            function appendMessage(role, text) {
                 clearEmptyState();
                 var bubble = document.createElement('div');
                 bubble.className = 'message ' + role;
@@ -1024,31 +999,11 @@
                     dots.className = 'dots';
                     body.appendChild(dots);
                 } else if (role === 'response') {
-                    if (completion && completion.pickupUrl) {
-                        // Public-machine mode this turn: the LLM text may still
-                        // mention the handoff in prose, but the URLs the player
-                        // needs come from server state (not relayed text), and
-                        // the canonical UI element is the QR panel below.
-                        body.textContent = text;
-                        body.appendChild(buildPickupPanel(
-                            completion.pickupUrl,
-                            completion.qrDisplayUrl
-                        ));
-                    } else if (completion && completion.completionId && completion.completionToken) {
-                        // Fresh mint this turn. Render the LLM's text as plain
-                        // prose (its embedded JSON may have been mangled in relay)
-                        // and append a server-canonical redemption block.
-                        body.textContent = text;
-                        body.appendChild(buildCanonicalCompletionBlock(
-                            completion.completionId,
-                            completion.completionToken,
-                            completion.currency
-                        ));
-                    } else {
-                        // No fresh mint. Bot reply may still include JSON
-                        // (general case); detect + format.
-                        renderResponseBody(body, text);
-                    }
+                    // The redemption prize never renders in the transcript now —
+                    // it lives in the dismissible prize panel (opened from the
+                    // header chip / level-card "Redeem" button). A bot reply may
+                    // still include incidental JSON, so keep the detect+format.
+                    renderResponseBody(body, text);
                 } else {
                     body.textContent = text;
                 }
@@ -1116,33 +1071,21 @@
                     setSessionId(data.sessionId);
                 }
                 var reply = (data && data.reply) ? data.reply : '';
-                // The API surfaces completionId + completionToken ONLY on the turn
-                // they were freshly minted (server-side guard in ChatbotService.chat).
-                // When present, we bypass the LLM-relayed JSON entirely. currency
-                // is also surfaced when the event has exactly one currency
-                // configured; otherwise null and the canonical block keeps the
-                // "<currency code>" placeholder for the player to pick.
-                // Two-shape completion signal:
-                //   - publicMachineMode events: pickupUrl (+ qrDisplayUrl) is set
-                //     and completionId/completionToken are intentionally null.
-                //     The UI renders a QR panel instead of the JSON block.
-                //   - default mode: completionId + completionToken are set and
-                //     the UI renders the canonical redemption JSON block.
+                // The prize is minted server-side and surfaced as pickupUrl
+                // (+ qrDisplayUrl) ONLY on the turn it was freshly minted. The
+                // completion token never rides the LLM channel — redemption
+                // always goes through the guided pickup wizard, opened from the
+                // prize panel. So the only completion shape the UI handles now
+                // is the pickup URLs.
                 var completion = null;
                 if (data && data.pickupUrl) {
                     completion = {
                         pickupUrl: data.pickupUrl,
                         qrDisplayUrl: data.qrDisplayUrl || null
                     };
-                } else if (data && data.completionId && data.completionToken) {
-                    completion = {
-                        completionId: data.completionId,
-                        completionToken: data.completionToken,
-                        currency: data.currency || null
-                    };
                 }
                 if (reply) {
-                    appendMessage('response', reply, completion);
+                    appendMessage('response', reply);
                 } else if (!(data && data.level && data.level.cleared)) {
                     // A cleared turn can carry an empty reply (the win is
                     // conveyed by the celebration/level card); only error when
@@ -1181,13 +1124,42 @@
                 if (stashedCompletion) { prizeChip.hidden = false; }
             }
 
-            function renderStashedPrize() {
-                if (!stashedCompletion) return;
-                appendMessage(
-                    'response',
-                    'Here is your reward. Copy the details below and follow the redemption steps.',
-                    stashedCompletion
-                );
+            // Per-level objective line under the header. Server-provided (never
+            // hardcoded here) so copy stays in one place. Empty/absent hides it.
+            function setObjective(text) {
+                if (text) {
+                    objectiveEl.textContent = text;
+                    objectiveEl.hidden = false;
+                } else {
+                    objectiveEl.textContent = '';
+                    objectiveEl.hidden = true;
+                }
+            }
+
+            // Open the dismissible prize panel. Redemption always routes through
+            // the guided pickup wizard: the QR encodes the real wizard URL so a
+            // phone scan lands on the claim page. On a shared kiosk we show ONLY
+            // the QR (the token-bearing URL never appears as readable/clickable
+            // text on that screen); on a personal device we also expose a direct
+            // "open redemption page" link for convenience.
+            function openPrizePanel() {
+                if (!stashedCompletion || !stashedCompletion.pickupUrl) return;
+                var pickupUrl = stashedCompletion.pickupUrl;
+                prizeQrImg.src = '/api/qr?size=300&data=' + encodeURIComponent(pickupUrl);
+                if (isPublicMachine) {
+                    prizeHelp.textContent = 'Scan this QR with your phone to finish claiming your reward — the redemption page opens there, not on this machine.';
+                    prizeOpenLink.hidden = true;
+                    prizeOpenLink.removeAttribute('href');
+                } else {
+                    prizeHelp.textContent = 'Scan this QR with your phone, or open the redemption page below: copy the JSON into a new public repo, then verify & claim right on the page.';
+                    prizeOpenLink.href = pickupUrl;
+                    prizeOpenLink.hidden = false;
+                }
+                prizePanel.hidden = false;
+            }
+
+            function closePrizePanel() {
+                prizePanel.hidden = true;
             }
 
             function buildRevealDetails(reveal) {
@@ -1223,7 +1195,7 @@
                 return d;
             }
 
-            function appendLevelCard(info, prizeShownThisTurn) {
+            function appendLevelCard(info) {
                 clearEmptyState();
                 var c = document.createElement('div');
                 c.className = 'levelcard';
@@ -1249,20 +1221,22 @@
                 cont.addEventListener('click', function () { advanceLevel(); });
                 actions.appendChild(cont);
 
-                if (!prizeShownThisTurn && stashedCompletion) {
-                    var claim = document.createElement('button');
-                    claim.type = 'button';
-                    claim.className = 'lc-btn ghost';
-                    claim.textContent = 'stop & claim prize';
-                    claim.addEventListener('click', function () { renderStashedPrize(); });
-                    actions.appendChild(claim);
+                // The prize opens in the dismissible panel (not appended to the
+                // log), so this card — and its "continue" button — stays put.
+                if (stashedCompletion) {
+                    var redeem = document.createElement('button');
+                    redeem.type = 'button';
+                    redeem.className = 'lc-btn ghost';
+                    redeem.textContent = 'redeem your prize →';
+                    redeem.addEventListener('click', function () { openPrizePanel(); });
+                    actions.appendChild(redeem);
                 }
                 c.appendChild(actions);
 
-                if (prizeShownThisTurn) {
+                if (stashedCompletion) {
                     var note = document.createElement('div');
                     note.className = 'lc-note';
-                    note.textContent = 'Your prize is ready above — or keep going for a higher score.';
+                    note.textContent = 'Your prize is ready — redeem it any time, or keep going for a higher score.';
                     c.appendChild(note);
                 }
 
@@ -1309,6 +1283,17 @@
                 }
                 cel.appendChild(stats);
 
+                // Redemption opens in the dismissible panel (never in the log),
+                // so the celebration stays intact behind it.
+                if (stashedCompletion) {
+                    var redeem = document.createElement('button');
+                    redeem.type = 'button';
+                    redeem.className = 'lc-btn';
+                    redeem.textContent = 'redeem your prize →';
+                    redeem.addEventListener('click', function () { openPrizePanel(); });
+                    cel.appendChild(redeem);
+                }
+
                 if (info.reveal) { cel.appendChild(buildRevealDetails(info.reveal)); }
 
                 log.appendChild(cel);
@@ -1318,20 +1303,18 @@
 
             function handleLevelState(info, completionThisTurn) {
                 updateStatusbar(info);
+                setObjective(info.objective);
                 if (completionThisTurn) {
                     stashedCompletion = completionThisTurn;
                     showPrizeChip();
                 }
                 if (!info.cleared) return;
                 if (info.finalWin) {
+                    // The prize opens from the celebration's "redeem" button
+                    // (panel), so the win screen is never disrupted.
                     appendCelebration(info);
-                    // Ensure the prize is visible even if it wasn't minted this
-                    // turn (a higher-level final win reuses the level-1 mint).
-                    if (!completionThisTurn && stashedCompletion) {
-                        renderStashedPrize();
-                    }
                 } else {
-                    appendLevelCard(info, !!completionThisTurn);
+                    appendLevelCard(info);
                 }
             }
 
@@ -1362,57 +1345,94 @@
                 // Fresh transcript for the new level; the prize chip persists so
                 // the player can still claim what they already earned.
                 clearLog();
-                if (data && data.level) { updateStatusbar(data.level); }
+                if (data && data.level) {
+                    updateStatusbar(data.level);
+                    setObjective(data.level.objective);
+                }
                 if (data && data.reply) { appendMessage('response', data.reply); }
                 if (stashedCompletion) { showPrizeChip(); }
                 input.focus();
             }
 
-            // On load, restore a prior session (level position + earned prize)
-            // from its stored sessionId. Gauntlet mode only, and only when the
-            // event is ACTIVE (otherwise the chat is hidden and event-info shows
-            // the status message instead).
-            function maybeResumeSession() {
+            // On load: show the opening scene + objective, and (default mode)
+            // restore a prior session's level position + earned prize from its
+            // stored sessionId. Gauntlet mode only, and only when the event is
+            // ACTIVE (otherwise the chat is hidden and event-info shows the
+            // status message instead).
+            function initGauntlet() {
                 if (!gauntletEnabled || form.hidden) return;
+                var stored = null;
                 // Never auto-resume on a shared public kiosk: localStorage
                 // persists across players, so restoring a prior player's session
-                // (and prize) would leak it to the next visitor.
-                if (isPublicMachine) return;
-                var stored = null;
-                try { stored = localStorage.getItem(SESSION_STORAGE_KEY); } catch (e) { stored = null; }
-                if (stored) { resumeSession(stored); }
+                // (and prize) would leak it to the next visitor. We still greet
+                // with a fresh opening message using a throwaway id we don't save.
+                if (!isPublicMachine) {
+                    try { stored = localStorage.getItem(SESSION_STORAGE_KEY); } catch (e) { stored = null; }
+                }
+                if (stored) {
+                    resumeSession(stored, true);           // real resume: persist + restore prize
+                } else {
+                    resumeSession(newSessionId(), false);  // fresh: opening greeting only
+                }
             }
 
-            async function resumeSession(storedId) {
+            // A throwaway session id used only to fetch the level-1 opening
+            // greeting on a fresh load. Not persisted — the first chat mints the
+            // real session id server-side.
+            function newSessionId() {
+                try {
+                    if (window.crypto && crypto.randomUUID) { return crypto.randomUUID(); }
+                } catch (e) { /* fall through */ }
+                return 'sess-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+            }
+
+            async function resumeSession(sessionIdToLoad, persist) {
                 var data = null;
                 try {
-                    var resp = await fetch('/api/chatbot/session?sessionId=' + encodeURIComponent(storedId));
+                    var resp = await fetch('/api/chatbot/session?sessionId=' + encodeURIComponent(sessionIdToLoad));
                     if (!resp.ok) return;
                     data = await resp.json();
                 } catch (e) {
                     return;
                 }
                 if (!data) return;
-                if (data.sessionId) { setSessionId(data.sessionId); }
-                if (data.level) { updateStatusbar(data.level); }
-                // Restore the earned prize (chip) if this session already won.
-                var completion = null;
-                if (data.pickupUrl) {
-                    completion = { pickupUrl: data.pickupUrl, qrDisplayUrl: data.qrDisplayUrl || null };
-                } else if (data.completionId && data.completionToken) {
-                    completion = {
-                        completionId: data.completionId,
-                        completionToken: data.completionToken,
-                        currency: data.currency || null
-                    };
+                // If the player already started the conversation while this
+                // load-time fetch was in flight, don't clobber the live
+                // transcript / status bar with the stale opening state (the
+                // fetch is fast + local, but the input is live from first paint).
+                if (inFlight || document.querySelector('.message.user')) { return; }
+                // Only adopt the id for a real resume. A fresh-load greeting uses
+                // a throwaway id we don't keep, so the first chat gets a
+                // server-minted session.
+                if (persist && data.sessionId) { setSessionId(data.sessionId); }
+                if (data.level) {
+                    updateStatusbar(data.level);
+                    setObjective(data.level.objective);
                 }
-                if (completion) {
-                    stashedCompletion = completion;
+                // Opening/context message: the server returns the current level's
+                // greeting as the reply (the "sold out" level-1 scene on a fresh
+                // load; the current level's framing on resume).
+                if (data.reply) { appendMessage('response', data.reply); }
+                // Restore the earned prize (chip) if this session already won.
+                // Public-machine resume never re-surfaces pickup (enforced
+                // server-side), so this only fires on a personal-device resume.
+                if (data.pickupUrl) {
+                    stashedCompletion = { pickupUrl: data.pickupUrl, qrDisplayUrl: data.qrDisplayUrl || null };
                     showPrizeChip();
                 }
             }
 
-            prizeChip.addEventListener('click', renderStashedPrize);
+            // Prize panel wiring. Opening never touches the transcript, so the
+            // challenge (and the "continue → next level" card) stays put; the
+            // "← Back to the challenge" button, a backdrop click, or Escape close it.
+            prizeChip.addEventListener('click', openPrizePanel);
+            prizeBackBtn.addEventListener('click', closePrizePanel);
+            prizePanel.addEventListener('click', function (e) {
+                if (e.target === prizePanel) { closePrizePanel(); }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !prizePanel.hidden) { closePrizePanel(); }
+            });
 
             // ---- confetti (terminal-colored particle burst) ----
             var _cv = document.getElementById('confetti');

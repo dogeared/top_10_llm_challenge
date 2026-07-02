@@ -1,10 +1,11 @@
 package dev.dogeared.model;
 
 /**
- * Short-lived handoff record stored in Redis when an event runs in
- * public-machine mode. The public machine never sees the completion token
- * directly; it gets a pickup token that the player scans (via QR) to load
- * the completion JSON on their own device.
+ * Short-lived handoff record stored in Redis when a prize is minted. The
+ * completion token is never surfaced in chat directly; the player is handed a
+ * pickup token (opened via the guided redemption wizard — scanned as a QR on a
+ * shared kiosk, or opened as a link on a personal device) that the server
+ * exchanges for the completion JSON on the pickup page.
  */
 public record PickupRecord(
     String completionId,

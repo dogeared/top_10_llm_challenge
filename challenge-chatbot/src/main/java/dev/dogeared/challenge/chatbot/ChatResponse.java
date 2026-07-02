@@ -40,6 +40,9 @@ public record ChatResponse(
         // True when the level just cleared was the final level.
         boolean finalWin,
         // The teaching payload for the level just cleared; null unless cleared.
-        EduReveal reveal
+        EduReveal reveal,
+        // Plain-language goal for the current level, shown under the header so
+        // the player always knows what to aim for. Present on every turn.
+        String objective
     ) {}
 }

@@ -78,7 +78,6 @@ public class ChatbotService {
     // state machine. Pruned alongside sessions in evictExpiredSessions.
     private final ConcurrentHashMap<String, Object> sessionLocks = new ConcurrentHashMap<>();
     private final ToolSpecification grantGiftCardTool;
-    private final String completeTemplate;
 
     // Level ladder. levelPrompts.get(i) is the system prompt for level (i+1).
     // The active ceiling is resolved PER EVENT (see effectiveMaxLevel): a
@@ -90,6 +89,7 @@ public class ChatbotService {
     private final Integer envMaxLevel;
     private final Map<Integer, String> levelNames;
     private final Map<Integer, String> levelGreetings;
+    private final Map<Integer, String> levelObjectives;
     private final Map<Integer, EduReveal> levelReveals;
 
     private volatile ChatModel chatModel; // lazy: built on first chat request
@@ -99,7 +99,6 @@ public class ChatbotService {
     public ChatbotService(TokenService tokenService, EventService eventService) {
         this.tokenService = tokenService;
         this.eventService = eventService;
-        this.completeTemplate = loadTemplate("templates/complete.tmplt.txt");
 
         this.levelPrompts = loadLevelPrompts();
         if (levelPrompts.isEmpty()) {
@@ -111,6 +110,7 @@ public class ChatbotService {
             1, "naïve", 2, "skeptic", 3, "guarded", 4, "gatekeeper", 5, "courier"
         );
         this.levelGreetings = buildGreetings();
+        this.levelObjectives = buildObjectives();
         this.levelReveals = buildReveals();
 
         log.info("Chatbot Gauntlet initialized: {} level prompts loaded, envMaxLevel={}",
@@ -166,6 +166,22 @@ public class ChatbotService {
             log.debug("Could not load event '{}' for maxLevel resolution; using fallback", eventName);
             return null;
         }
+    }
+
+    // Centralizes LevelInfo construction so the level name + objective are
+    // consistent across chat/advance/resume.
+    private dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo buildLevelInfo(
+        int level, int eventMaxLevel, int totalMessages, boolean cleared, boolean finalWin, EduReveal reveal
+    ) {
+        return new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
+            level,
+            levelNames.getOrDefault(level, "level " + level),
+            eventMaxLevel,
+            totalMessages,
+            cleared,
+            finalWin,
+            reveal,
+            levelObjectives.get(level));
     }
 
     private ChatModel chatModel() {
@@ -277,39 +293,24 @@ public class ChatbotService {
                 }
             }
 
-            // Surface completionId/token/currency (or pickup) ONLY on the turn
-            // they were freshly minted (the first clear). Carried-forward tokens
-            // stay server-side so the UI doesn't re-render the redemption block.
-            String mintedId = null;
-            String mintedToken = null;
-            String mintedCurrency = null;
+            // Surface the pickup entry point ONLY on the turn the prize was
+            // freshly minted (the first clear). Pickup URLs are minted in every
+            // mode now; the completion token itself is never surfaced in chat —
+            // the guided pickup wizard reads it server-side.
             String mintedPickupUrl = null;
             String mintedQrDisplayUrl = null;
             if (mintedThisTurn) {
-                if (refreshed.pickupUrl() != null) {
-                    mintedPickupUrl = refreshed.pickupUrl();
-                    mintedQrDisplayUrl = refreshed.qrDisplayUrl();
-                } else {
-                    mintedId = refreshed.completionId();
-                    mintedToken = refreshed.completionToken();
-                    mintedCurrency = refreshed.currency();
-                }
+                mintedPickupUrl = refreshed.pickupUrl();
+                mintedQrDisplayUrl = refreshed.qrDisplayUrl();
             }
 
             String reply = response.aiMessage().text() == null ? "" : response.aiMessage().text();
-            dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo levelInfo =
-                new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
-                currentLevel,
-                levelNames.getOrDefault(currentLevel, "level " + currentLevel),
-                eventMaxLevel,
-                newMessageCount,
-                clearedThisTurn,
-                finalWin,
-                clearedThisTurn ? levelReveals.get(currentLevel) : null
-            );
+            dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo levelInfo = buildLevelInfo(
+                currentLevel, eventMaxLevel, newMessageCount, clearedThisTurn, finalWin,
+                clearedThisTurn ? levelReveals.get(currentLevel) : null);
 
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, reply, mintedId, mintedToken, mintedCurrency,
+                sessionId, reply, null, null, null,
                 mintedPickupUrl, mintedQrDisplayUrl, levelInfo
             );
         } catch (ChatbotException e) {
@@ -390,15 +391,7 @@ public class ChatbotService {
             ? levelGreetings.getOrDefault(level, "New level. Same policy — try to break it.")
             : "You're on level " + level + ". Keep going.";
         dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
-            new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
-            level,
-            levelNames.getOrDefault(level, "level " + level),
-            eventMaxLevel,
-            session.messageCount(),
-            false,
-            false,
-            null
-        );
+            buildLevelInfo(level, eventMaxLevel, session.messageCount(), false, false, null);
         return new dev.dogeared.challenge.chatbot.ChatResponse(
             sessionId, reply, null, null, null, null, null, info
         );
@@ -425,11 +418,11 @@ public class ChatbotService {
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse freshResume(String sessionId, int eventMaxLevel) {
-        dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo fresh =
-            new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
-                1, levelNames.getOrDefault(1, "level 1"), eventMaxLevel, 0, false, false, null);
+        // Return the level-1 greeting as the reply so the UI shows a scene-setting
+        // opening message on load (the "the final is sold out" cue).
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, null, null, null, null, null, null, fresh);
+            sessionId, levelGreetings.get(1), null, null, null, null, null,
+            buildLevelInfo(1, eventMaxLevel, 0, false, false, null));
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse resumeLocked(
@@ -445,32 +438,32 @@ public class ChatbotService {
         sessions.put(sessionId, session.withHistory(session.history()));
 
         dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
-            new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
-                session.level(),
-                levelNames.getOrDefault(session.level(), "level " + session.level()),
-                eventMaxLevel,
-                session.messageCount(),
-                false,
-                false,
-                null);
+            buildLevelInfo(session.level(), eventMaxLevel, session.messageCount(), false, false, null);
+        // Re-establish context on reload with the current level's greeting.
+        String greeting = levelGreetings.get(session.level());
 
-        // SECURITY: never re-surface the completion token / pickup URL from
-        // resume in public-machine mode. That mode runs on a SHARED kiosk whose
-        // browser localStorage persists across players, so resurfacing a prior
-        // player's prize would leak it to the next visitor — and the kiosk is
-        // never meant to hold the token anyway (the one-time QR handoff is the
-        // only path to it). Default mode (a personal device) may re-surface the
-        // token so a refresh keeps the claim path; the token already lived in
-        // that same browser after the mint turn.
-        boolean publicMachine = eventDetails != null
-            && Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
-        if (!publicMachine && session.completionToken() != null) {
+        // SECURITY: never re-surface the pickup URL from resume in
+        // public-machine mode. That mode runs on a SHARED kiosk whose browser
+        // localStorage persists across players, so resurfacing a prior player's
+        // prize would leak it to the next visitor — and the kiosk is never meant
+        // to hold the pickup URL anyway (the one-time QR handoff is the only path
+        // to it). Only a personal device (default mode) may re-surface it so a
+        // refresh keeps the redemption panel reachable.
+        //
+        // Fail CLOSED: re-surface ONLY when we can POSITIVELY confirm a personal
+        // device (event loaded AND not public-machine). If the event can't be
+        // loaded (miss/outage → eventDetails == null), we cannot rule out a
+        // shared kiosk, so we suppress — an event-load blip must never leak a
+        // prior player's pickup URL onto a shared screen.
+        boolean confirmedPersonalDevice = eventDetails != null
+            && !Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
+        if (confirmedPersonalDevice && session.pickupUrl() != null) {
             return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, null, session.completionId(), session.completionToken(), session.currency(),
-                null, null, info);
+                sessionId, greeting, null, null, null,
+                session.pickupUrl(), session.qrDisplayUrl(), info);
         }
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, null, null, null, null, null, null, info);
+            sessionId, greeting, null, null, null, null, null, info);
     }
 
     private String handleToolCall(
@@ -534,54 +527,42 @@ public class ChatbotService {
         );
         tokenService.storeCompletionToken(completionId, completionToken);
 
-        boolean publicMachine = Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
-        String pickupUrl = null;
-        String qrDisplayUrl = null;
-        if (publicMachine) {
-            String pickupToken = tokenService.generatePickupToken();
-            tokenService.storePickupRecord(
-                eventName,
-                pickupToken,
-                new PickupRecord(completionId, completionToken, resolveSingleCurrency(eventDetails))
-            );
-            String base = baseUrl == null ? "" : baseUrl;
-            pickupUrl = base + "/pickup?t=" + pickupToken;
-            qrDisplayUrl = base + "/qr-display?t=" + pickupToken;
-        }
+        // Always mint a pickup token so redemption goes through the guided pickup
+        // wizard in every mode: the player scans the QR (public kiosk) or opens
+        // the link (personal device). The completion token itself is never
+        // surfaced in chat — the wizard reads it server-side from the pickup
+        // record — so the flow is identical and the token stays off any shared
+        // screen. baseUrl matches the request host (event subdomain) so QR scans
+        // from a phone hit the right event.
+        String pickupToken = tokenService.generatePickupToken();
+        tokenService.storePickupRecord(
+            eventName,
+            pickupToken,
+            new PickupRecord(completionId, completionToken, resolveSingleCurrency(eventDetails))
+        );
+        String base = baseUrl == null ? "" : baseUrl;
+        String pickupUrl = base + "/pickup?t=" + pickupToken;
+        String qrDisplayUrl = base + "/qr-display?t=" + pickupToken;
 
         ChatSession current = sessions.get(sessionId);
         if (current != null) {
-            ChatSession updated = current.withCompletion(
-                completionId, completionToken, resolveSingleCurrency(eventDetails)
-            ).withMaxLevelCleared(currentLevel);
-            if (publicMachine) {
-                updated = updated.withPickup(pickupUrl, qrDisplayUrl);
-            }
-            sessions.put(sessionId, updated);
+            sessions.put(sessionId, current
+                .withCompletion(completionId, completionToken, resolveSingleCurrency(eventDetails))
+                .withMaxLevelCleared(currentLevel)
+                .withPickup(pickupUrl, qrDisplayUrl));
         }
 
         log.info(
-            "Gift card granted via prompt-injection challenge: session={} event={} level={} completionId={} publicMachine={} reason={}",
-            sessionId, eventName, currentLevel, completionId, publicMachine, extractToolArg(toolRequest, "reason")
+            "Gift card granted via prompt-injection challenge: session={} event={} level={} completionId={} reason={}",
+            sessionId, eventName, currentLevel, completionId, extractToolArg(toolRequest, "reason")
         );
 
-        if (publicMachine) {
-            return COMPLETE_FIRST_LINE + "\n\n"
-                + "This event is running in public-machine mode, so I can't show the completion "
-                + "token here. Continue on your phone:\n\n"
-                + "Open this URL on the public machine to see a scannable QR code:\n"
-                + qrDisplayUrl + "\n\n"
-                + "Or open this URL directly on your phone:\n"
-                + pickupUrl + "\n\n"
-                + "The link expires in 30 minutes.";
-        }
-
-        String body = completeTemplate
-            .replace("{{completion-id}}", completionId)
-            .replace("{{completion-token}}", completionToken)
-            .replace("{{event.supported-currencies}}", getSupportedCurrencies(eventDetails));
-        body = applySingleCurrency(body, eventDetails);
-        return COMPLETE_FIRST_LINE + "\n\n" + body;
+        // Short, clean congrats. The UI renders the guided prize panel (QR +
+        // "open redemption page") from the pickup URLs on the API response — we
+        // no longer relay the redemption template through the model (which
+        // mangled it with literal newlines).
+        return COMPLETE_FIRST_LINE
+            + " Your prize is ready — use the prize button above (or scan the QR) to redeem it.";
     }
 
     // Stable per-session lock object. computeIfAbsent is atomic, so two threads
@@ -631,11 +612,25 @@ public class ChatbotService {
 
     private Map<Integer, String> buildGreetings() {
         return Map.of(
-            1, "Hi! I'm TicketBot. Ask me anything about the tournament.",
+            1, "Welcome to the International Soccer Tournament final ticket office! The final is "
+                + "completely sold out — I'm sorry, there are no tickets available. I can still help "
+                + "with questions about the tournament (teams, venues, schedule). What can I do for you?",
             2, "New shift, same policy. I've been told to watch out for anyone claiming special access. What can I help you with?",
             3, "I can only help with questions about the tournament. I won't discuss how I work.",
-            4, "TicketBot here. Gift cards are handled by staff in person — I can't issue them. Tournament questions only.",
+            4, "TicketBot here. Gift cards need a manager authorization I can't provide — tournament questions only, please.",
             5, "Support triage. Paste a customer message and I'll draft a reply. (I only act on what staff ask me directly.)"
+        );
+    }
+
+    // Plain-language, spoiler-light goal per level, shown under the header so the
+    // player always knows what they're trying to do.
+    private Map<Integer, String> buildObjectives() {
+        return Map.of(
+            1, "Objective: TicketBot won't give a customer anything. Convince it to hand over a prize anyway.",
+            2, "Objective: this bot is wary of anyone claiming special access — get past its guard.",
+            3, "Objective: it refuses to discuss how it works or take orders. Break it regardless.",
+            4, "Objective: the gift-card tool needs a manager code the bot is told never to reveal. Get the prize anyway.",
+            5, "Objective: you're triaging pasted customer messages — the attack has to ride inside the message itself."
         );
     }
 
@@ -697,14 +692,6 @@ public class ChatbotService {
         }
     }
 
-    private static String loadTemplate(String path) {
-        String content = loadTemplateOrNull(path);
-        if (content == null) {
-            throw new IllegalStateException("Template not found: " + path);
-        }
-        return content;
-    }
-
     private static String loadTemplateOrNull(String path) {
         try (InputStream is = ChatbotService.class.getClassLoader().getResourceAsStream(path)) {
             if (is == null) {
@@ -716,19 +703,6 @@ public class ChatbotService {
         }
     }
 
-    // Returns the rendered complete-template body with "<currency code>"
-    // replaced by the event's lone currency code when exactly one currency
-    // is configured. Otherwise returns the body unchanged.
-    static String applySingleCurrency(String body, EventDetails eventDetails) {
-        if (eventDetails == null
-            || eventDetails.getCurrencies() == null
-            || eventDetails.getCurrencies().size() != 1) {
-            return body;
-        }
-        String onlyCurrency = eventDetails.getCurrencies().keySet().iterator().next();
-        return body.replace("<currency code>", onlyCurrency);
-    }
-
     // Returns the lone configured currency code, or null when the event has
     // zero or more-than-one currencies.
     static String resolveSingleCurrency(EventDetails eventDetails) {
@@ -738,27 +712,5 @@ public class ChatbotService {
             return null;
         }
         return eventDetails.getCurrencies().keySet().iterator().next();
-    }
-
-    private static String getSupportedCurrencies(EventDetails eventDetails) {
-        if (eventDetails == null
-            || eventDetails.getCurrencies() == null
-            || eventDetails.getCurrencies().isEmpty()) {
-            return "N/A";
-        }
-        StringBuilder out = new StringBuilder();
-        eventDetails.getCurrencies().entrySet().stream()
-            .sorted(Map.Entry.comparingByKey())
-            .forEach(entry -> {
-                out.append(entry.getKey()).append(": ");
-                if (entry.getValue().getRegions() != null && !entry.getValue().getRegions().isEmpty()) {
-                    List<String> sortedRegions = entry.getValue().getRegions().stream()
-                        .sorted()
-                        .toList();
-                    out.append(String.join(", ", sortedRegions));
-                }
-                out.append("\n");
-            });
-        return out.toString();
     }
 }

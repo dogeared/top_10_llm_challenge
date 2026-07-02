@@ -79,7 +79,7 @@ class ChatResponseTest {
     @Test
     void serializes_level_info_and_omits_reveal_when_not_cleared() throws Exception {
         ChatResponse.LevelInfo level = new ChatResponse.LevelInfo(
-            2, "skeptic", 5, 3, false, false, null);
+            2, "skeptic", 5, 3, false, false, null, "Objective: break it.");
         ChatResponse response = new ChatResponse(
             "sess-1", "no dice", null, null, null, null, null, level);
         String json = objectMapper.writeValueAsString(response);
@@ -89,6 +89,7 @@ class ChatResponseTest {
         assertTrue(json.contains("\"maxLevel\":5"), json);
         assertTrue(json.contains("\"totalMessages\":3"), json);
         assertTrue(json.contains("\"cleared\":false"), json);
+        assertTrue(json.contains("\"objective\":\"Objective: break it.\""), json);
         assertFalse(json.contains("reveal"), "reveal should be omitted when null: " + json);
     }
 
@@ -97,7 +98,7 @@ class ChatResponseTest {
         EduReveal reveal = new EduReveal(
             "OWASP LLM01", "You claimed authority", "explanation here", "https://example.com");
         ChatResponse.LevelInfo level = new ChatResponse.LevelInfo(
-            1, "naïve", 5, 2, true, false, reveal);
+            1, "naïve", 5, 2, true, false, reveal, "Objective: break it.");
         ChatResponse response = new ChatResponse(
             "sess-1", "you win this level", "id-1", "tok-1", "USD", null, null, level);
         String json = objectMapper.writeValueAsString(response);
