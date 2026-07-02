@@ -46,10 +46,15 @@ prompts never win, level 1 is easy, hardened levels are harder than level 1). It
 opt-in and never runs in `mvn verify`:
 
 ```bash
+# Two steps: build+install (no tests), then run only the eval-tagged test.
+mvn install -DskipTests
 RUN_EVAL=true GEMINI_API_KEY=AIza... \
-  mvn -pl challenge-chatbot -am test -Dtest=LevelPromptEvalTest \
-  -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
+  mvn -pl challenge-chatbot test -Peval -Dsurefire.failIfNoSpecifiedTests=false
 ```
+
+The `eval` group is excluded from the default `mvn verify` at the module POM, so
+a normal build never spends Gemini tokens even with `RUN_EVAL` set; the `eval`
+profile opts back in.
 
 In CI, the Gemini-gated `eval` job (`.github/workflows/tests.yml`) runs it when the
 `GEMINI_API_KEY` Actions secret is present; otherwise it no-ops. Measured

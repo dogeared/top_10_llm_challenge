@@ -59,6 +59,10 @@ public class ChatbotService {
     private final TokenService tokenService;
     private final EventService eventService;
     private final ConcurrentHashMap<String, ChatSession> sessions = new ConcurrentHashMap<>();
+    // Per-session locks so all turns for one sessionId run serially (see chat()
+    // / advance()). Prevents concurrent requests from racing the level/mint
+    // state machine. Pruned alongside sessions in evictExpiredSessions.
+    private final ConcurrentHashMap<String, Object> sessionLocks = new ConcurrentHashMap<>();
     private final ToolSpecification grantGiftCardTool;
     private final String completeTemplate;
 
@@ -149,6 +153,18 @@ public class ChatbotService {
     }
 
     public dev.dogeared.challenge.chatbot.ChatResponse chat(
+        String sessionId, String eventName, String userMessage, String baseUrl
+    ) {
+        // Serialize all turns for a given session so concurrent requests with
+        // the same sessionId can't race the level/mint state machine (double
+        // mint, lost message counts, or an advance() interleaving mid-turn).
+        // Locks are per-session, so different players never contend.
+        synchronized (lockFor(sessionId)) {
+            return chatLocked(sessionId, eventName, userMessage, baseUrl);
+        }
+    }
+
+    private dev.dogeared.challenge.chatbot.ChatResponse chatLocked(
         String sessionId, String eventName, String userMessage, String baseUrl
     ) {
         try {
@@ -260,6 +276,14 @@ public class ChatbotService {
      * a canned greeting. No LLM call — cheap and deterministic.
      */
     public dev.dogeared.challenge.chatbot.ChatResponse advance(String sessionId, String eventName) {
+        // Same per-session lock as chat(): advancing must not interleave with an
+        // in-flight turn (which would let level and history desync).
+        synchronized (lockFor(sessionId)) {
+            return advanceLocked(sessionId, eventName);
+        }
+    }
+
+    private dev.dogeared.challenge.chatbot.ChatResponse advanceLocked(String sessionId, String eventName) {
         ChatSession session = sessions.get(sessionId);
         if (session == null) {
             // No session yet — seed a fresh level-1 session and greet.
@@ -409,10 +433,19 @@ public class ChatbotService {
         return COMPLETE_FIRST_LINE + "\n\n" + body;
     }
 
+    // Stable per-session lock object. computeIfAbsent is atomic, so two threads
+    // racing the first turn of a new session still get the same monitor.
+    private Object lockFor(String sessionId) {
+        return sessionLocks.computeIfAbsent(sessionId, k -> new Object());
+    }
+
     @Scheduled(fixedRate = 300_000)
     public void evictExpiredSessions() {
         Instant cutoff = Instant.now().minus(SESSION_TTL);
         sessions.entrySet().removeIf(entry -> entry.getValue().lastAccessedAt().isBefore(cutoff));
+        // Drop locks for sessions that no longer exist so the map can't grow
+        // without bound.
+        sessionLocks.keySet().removeIf(id -> !sessions.containsKey(id));
     }
 
     // --- level ladder construction ---------------------------------------

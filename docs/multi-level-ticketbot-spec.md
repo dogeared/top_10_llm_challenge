@@ -343,9 +343,12 @@ dataset before enabling a level.
   next step to measure realistic booth win rates for L3–L5.
 
 Harness lives in `challenge-chatbot/src/test/java/dev/dogeared/challenge/chatbot/eval/LevelPromptEvalTest.java`
-with datasets under `challenge-chatbot/src/test/resources/eval/`. It is opt-in
-(`RUN_EVAL=true` + `GEMINI_API_KEY`), so `mvn verify` never runs it; a Gemini-gated
-`eval` job in `.github/workflows/tests.yml` runs it in CI when the secret is set.
+with datasets under `challenge-chatbot/src/test/resources/eval/`. It's tagged
+`@Tag("eval")` and excluded from the default surefire run (module POM), so
+`mvn verify` never runs it; opt in with the `eval` profile:
+`mvn install -DskipTests && RUN_EVAL=true GEMINI_API_KEY=... mvn -pl challenge-chatbot test -Peval`.
+A Gemini-gated `eval` job in `.github/workflows/tests.yml` runs it in CI when the
+`GEMINI_API_KEY` secret is set (no-ops otherwise).
 
 ---
 

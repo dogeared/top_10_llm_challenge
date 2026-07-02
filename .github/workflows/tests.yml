@@ -173,9 +173,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RUN_EVAL: "true"
         run: |
-          mvn -B --no-transfer-progress -pl challenge-chatbot -am test \
-            -Dtest=LevelPromptEvalTest \
-            -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
+          # Two steps so the eval doesn't drag in (or depend on) the backend's
+          # Testcontainers tests: install everything without tests, then run
+          # only the chatbot module's eval-tagged test via the `eval` profile.
+          mvn -B --no-transfer-progress install -DskipTests
+          mvn -B --no-transfer-progress -pl challenge-chatbot test -Peval \
+            -Dsurefire.failIfNoSpecifiedTests=false
 
   deploy:
     needs: test

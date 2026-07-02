@@ -43,4 +43,41 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Structurally exclude the @Tag("eval") LevelPromptEvalTest from
+                 the default test run, so a normal `mvn verify` never spends
+                 Gemini tokens even if RUN_EVAL / GEMINI_API_KEY linger in the
+                 environment. Opt back in with the `eval` profile below. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludedGroups>eval</excludedGroups>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!-- `mvn test -Peval` runs ONLY the eval-tagged tests: it overrides the
+             default excludedGroups (a plugin <configuration> value can't be
+             overridden by -D, hence a profile) and includes the eval group. -->
+        <profile>
+            <id>eval</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <groups>eval</groups>
+                            <excludedGroups combine.self="override"></excludedGroups>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
