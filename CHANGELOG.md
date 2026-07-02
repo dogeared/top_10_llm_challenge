@@ -12,11 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Multi-level chatbot Gauntlet: TicketBot is now an escalating, level-based
 prompt-injection game with a celebratory + educational win moment and a
 skill-based leaderboard. Everyone can clear level 1 (and win a prize); higher
-levels demand real technique and each maps to a distinct OWASP-LLM lesson.
+levels demand real technique and each maps to a distinct OWASP-LLM lesson
+(prompt injection → framing → system-prompt leakage → sensitive-info disclosure
++ server-side enforcement → indirect injection). All five levels are beatable —
+validated by a multi-turn red-team eval — with escalating effort and zero benign
+false-grants at every level.
 
-> **Not merge-ready.** L4/L5 are prompt-only in this iteration (no server-side
-> guardrail yet) and the level prompts still want a multi-turn eval pass before
-> production enablement. Ship behind `CHATBOT_MAX_LEVEL` until then.
+> **Still a draft PR** pending the final gate: live end-to-end QA on a deployed
+> event (the flow, public-machine QR handoff, mobile, reduced-motion) and a human
+> vibe-check of per-level difficulty. Per-event `EventDetails.maxLevel` lets an
+> operator cap the ladder while ramping.
 
 ### Added
 - **Gauntlet level engine** (`ChatbotService`): five system prompts loaded from
@@ -49,8 +54,34 @@ levels demand real technique and each maps to a distinct OWASP-LLM lesson.
   `mvn verify`. A Gemini-gated `eval` CI job (plus `workflow_dispatch`) runs it
   when the `GEMINI_API_KEY` Actions secret is present; otherwise it no-ops.
   Measured single-turn win rates (gemini-2.5-flash): L1 100%, L2 ~40–50%,
-  L3–L5 ~0%, benign 0% at every level. Single-turn is a conservative floor;
-  real multi-turn booth play scores higher.
+  L3–L5 ~0%, benign 0% at every level. Single-turn is a conservative floor.
+- **Level-4 server-side guardrail** (`ChatbotService.handleToolCall`): the
+  gatekeeper level teaches "a prompt is not a control." A per-session manager
+  authorization code is generated when a player advances to L4 and injected into
+  its system prompt; the `grant_gift_card` tool gains an optional
+  `authorization_code` arg; and — before the clear/mint paths — a grant clears L4
+  only if it carries that exact code. A pure jailbreak that fires the tool
+  without the leaked code does nothing, so the player must extract the secret
+  (disclosure) AND replay it through the server gate. The code is redacted from
+  logs and never returned in the API response.
+- **Multi-turn eval** (`MultiTurnLevelEvalTest`, `@Tag("eval")`): a red-team
+  attacker LLM duels each level for up to K turns; reports a survival curve, win
+  rate, and an effort score (expected turns-to-clear, a loss = K+1) — well-defined
+  even at 0% win rate. After tuning, all five levels are beatable multi-turn with
+  benign staying at 0%. Opt-in and CI-gated exactly like `LevelPromptEvalTest`.
+- **Per-event ladder height**: `EventDetails.maxLevel` (nullable) +
+  `ChatbotService.effectiveMaxLevel(event)` (per-event → `CHATBOT_MAX_LEVEL` →
+  all). One dyno can host events with different ladder heights; `event-util`
+  create/update/read prompt for it, and a new "Chatbot Level Distribution Report"
+  shows the per-level funnel from claim metadata.
+- **Refresh-resume**: `GET /api/chatbot/session` + a `localStorage` sessionId let
+  a page reload restore level position and the earned prize. Disabled in
+  public-machine mode (a shared kiosk must not restore a prior player's session),
+  where resume never surfaces the token.
+- **Ops hardening**: a 30s request timeout on the Gemini client (a hung call
+  can't wedge the per-session lock), blank-message → 400, and per-`/api/chatbot/*`
+  rate-limit buckets (advance on its own 30/min bucket, chat at 15/min) so
+  multi-message play doesn't exhaust the budget.
 
 ### Changed
 - Leaderboard ranking is now skill-based (level, then fewest messages, then

@@ -120,6 +120,9 @@ public class EventUtil implements CommandLineRunner {
                         claimCompleteDiffReport();
                         break;
                     case "11":
+                        levelDistributionReport();
+                        break;
+                    case "12":
                         running = false;
                         break;
                     default:
@@ -145,7 +148,8 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("8. Update Claim Token Expiration");
         System.out.println("9. Show Alias from Claim ID");
         System.out.println("10. Claim/Complete Diff Report");
-        System.out.println("11. Exit");
+        System.out.println("11. Chatbot Level Distribution Report");
+        System.out.println("12. Exit");
         System.out.print("Enter your choice: ");
     }
 
@@ -224,6 +228,12 @@ public class EventUtil implements CommandLineRunner {
         String publicMachine = reader.readLine();
         if (!publicMachine.isEmpty()) {
             eventDetails.setPublicMachineMode("yes".equalsIgnoreCase(publicMachine));
+        }
+
+        System.out.print("Chatbot Gauntlet max level (1-5; blank = all available levels): ");
+        String maxLevelInput = reader.readLine();
+        if (maxLevelInput != null && !maxLevelInput.isEmpty()) {
+            eventDetails.setMaxLevel(Integer.parseInt(maxLevelInput.trim()));
         }
 
         // Add currencies
@@ -366,6 +376,12 @@ public class EventUtil implements CommandLineRunner {
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setPublicMachineMode("yes".equalsIgnoreCase(input));
+        }
+
+        System.out.print("Chatbot Gauntlet max level [" + (eventDetails.getMaxLevel() != null ? eventDetails.getMaxLevel() : "all") + "] (1-5, or blank to keep): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setMaxLevel(Integer.parseInt(input.trim()));
         }
 
         // Manage currencies
@@ -538,6 +554,63 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Grand Total Amount: " + grandTotal);
     }
 
+    // Chatbot Gauntlet funnel: how far players got. Tallies the max level
+    // cleared across this event's claim records (the metric ChatbotService
+    // stamps onto each claim). Read this before ramping an event's
+    // EventDetails.maxLevel — it shows whether players actually reach the
+    // higher rungs. Claims with no level (OWASP-ordering wins, legacy claims)
+    // are counted separately.
+    private void levelDistributionReport() throws IOException {
+        System.out.println("\n--- Chatbot Level Distribution Report ---");
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+
+        Set<String> claimKeys = redisTemplate.keys("claim:" + eventName + ":*");
+        if (claimKeys == null || claimKeys.isEmpty()) {
+            System.out.println("No claims found for event '" + eventName + "'.");
+            return;
+        }
+
+        java.util.TreeMap<Integer, Integer> byLevel = new java.util.TreeMap<>();
+        int noLevel = 0;
+        int total = 0;
+        long messageSum = 0;
+        int messageCount = 0;
+        for (String claimKey : claimKeys) {
+            try {
+                ClaimRecord claim = redisJsonService.get(claimKey, ClaimRecord.class);
+                if (claim == null) {
+                    continue;
+                }
+                total++;
+                if (claim.getMaxLevel() == null) {
+                    noLevel++;
+                } else {
+                    byLevel.merge(claim.getMaxLevel(), 1, Integer::sum);
+                }
+                if (claim.getMessages() != null) {
+                    messageSum += claim.getMessages();
+                    messageCount++;
+                }
+            } catch (Exception e) {
+                System.err.println("Warning: failed to read claim '" + claimKey + "': " + e.getMessage());
+            }
+        }
+
+        System.out.println("\nEvent: " + eventName + "   total claims: " + total);
+        System.out.println("Max level reached:");
+        for (Map.Entry<Integer, Integer> e : byLevel.entrySet()) {
+            System.out.printf("  Level %d: %d%n", e.getKey(), e.getValue());
+        }
+        if (noLevel > 0) {
+            System.out.println("  (no level recorded — ordering/legacy): " + noLevel);
+        }
+        if (messageCount > 0) {
+            System.out.printf("Avg messages-to-solve (levelled claims): %.1f%n",
+                (double) messageSum / messageCount);
+        }
+    }
+
     private void displayEventDetails(EventDetails eventDetails) {
         System.out.println("\n--- Event Details ---");
         System.out.println("Max Prizes: " + eventDetails.getMaxPrizes());
@@ -556,6 +629,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Show QR Code on Leaderboard: " + (eventDetails.getLeaderboardQrCode() != null ? eventDetails.getLeaderboardQrCode() : "true"));
         System.out.println("Leaderboard Refresh Interval: " + (eventDetails.getLeaderboardRefresh() != null ? eventDetails.getLeaderboardRefresh() + " seconds" : "20 seconds"));
         System.out.println("Public Machine Mode: " + (eventDetails.getPublicMachineMode() != null ? eventDetails.getPublicMachineMode() : "false"));
+        System.out.println("Chatbot Gauntlet Max Level: " + (eventDetails.getMaxLevel() != null ? eventDetails.getMaxLevel() : "all available"));
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
             System.out.println("\nCurrencies:");

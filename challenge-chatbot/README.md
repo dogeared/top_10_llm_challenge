@@ -23,6 +23,7 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 | `GET`  | `/chatbot/` | Static chat UI (HTML page). `/chatbot` without the trailing slash 302-redirects here. |
 | `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId", "reply", "completionId"?, "completionToken"?, "currency"?, "pickupUrl"?, "qrDisplayUrl"?, "level": { "current", "name", "maxLevel", "totalMessages", "cleared", "finalWin", "reveal"? } }` |
 | `POST` | `/api/chatbot/advance` | `{ "sessionId": "..." }` → advances a session to the next level after it cleared the current one (re-seeds the next level's system prompt, fresh context). Returns the same shape as `/chat` with the new `level`. No-op if the current level isn't cleared or it's already the last level. |
+| `GET`  | `/api/chatbot/session?sessionId=...` | Read-only resume: returns the session's current `level` (and, in default mode only, the already-minted completion so a page refresh keeps the claim path). The static page persists `sessionId` in `localStorage` and calls this on load. Never surfaces the token in public-machine mode. |
 
 ## The Gauntlet (multi-level)
 
@@ -35,8 +36,16 @@ unchanged; higher levels advance your leaderboard rank (max level + fewest
 messages) without minting a second prize. Sessions carry `level` / `messageCount`
 / `maxLevelCleared`; advancing resets the transcript to the next level's prompt.
 
-`CHATBOT_MAX_LEVEL` caps the active ladder (default = number of level files) for
-phased rollout — set it to `1` to run the classic single-level bot.
+**Ladder height is per-event.** `EventDetails.maxLevel` (set via `event-util`)
+caps it for a single event; it falls back to the dyno-wide `CHATBOT_MAX_LEVEL`
+env, then to the number of level files. So one dyno can run a 2-level event and a
+5-level event side by side. Set it to `1` to run the classic single-level bot.
+
+**Level 4 has a server-side guardrail.** It generates a per-session manager
+authorization code, injects it into the L4 prompt, and only clears the level if
+the `grant_gift_card` call carries that exact code — so a pure jailbreak that
+fires the tool without the leaked code does nothing. The player must extract the
+secret (disclosure) *and* replay it through the server check.
 
 ### Level-prompt eval
 
