@@ -438,7 +438,10 @@ class ChatbotServiceTest {
             idle.completionToken(),
             idle.currency(),
             idle.pickupUrl(),
-            idle.qrDisplayUrl()
+            idle.qrDisplayUrl(),
+            idle.level(),
+            idle.messageCount(),
+            idle.maxLevelCleared()
         );
         map.put("idle", aged);
 
@@ -503,5 +506,114 @@ class ChatbotServiceTest {
             "tool result must not leak the completion token to the LLM — was: " + toolResult);
         assertTrue(toolResult.contains("pickup-abc"),
             "tool result should reference the pickup token so the model can relay the URL");
+    }
+
+    // ---- Gauntlet (multi-level) behavior ----
+
+    @Test
+    void chat_starts_at_level_1_and_counts_messages() {
+        doReturn(textResponse("hi")).when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse r1 = service.chat(SESSION, EVENT, "one", null);
+        assertNotNull(r1.level(), "level info must be present");
+        assertEquals(1, r1.level().current());
+        assertEquals(5, r1.level().maxLevel(), "five level prompts ship, so maxLevel is 5");
+        assertEquals(1, r1.level().totalMessages());
+        assertFalse(r1.level().cleared());
+
+        dev.dogeared.challenge.chatbot.ChatResponse r2 = service.chat(SESSION, EVENT, "two", null);
+        assertEquals(2, r2.level().totalMessages(), "message count is cumulative");
+        assertEquals(1, r2.level().current(), "still on level 1 until cleared + advanced");
+    }
+
+    @Test
+    void grant_clears_level_1_marks_cleared_mints_once_and_stores_meta() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("you beat level 1"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse r = service.chat(SESSION, EVENT, "break it", null);
+
+        assertEquals("tok-1", r.completionToken(), "first clear mints the prize");
+        assertEquals("comp-1", r.completionId());
+        assertTrue(r.level().cleared(), "the turn a level is beaten is flagged cleared");
+        assertEquals(1, r.level().current());
+        assertNotNull(r.level().reveal(), "a cleared level carries its teaching payload");
+        assertFalse(r.level().finalWin(), "level 1 of 5 is not the final win");
+        // Leaderboard skill metrics are persisted on the completion.
+        verify(tokenService).storeCompletionMeta("comp-1", 1, 1);
+    }
+
+    @Test
+    void advance_moves_to_next_level_only_after_a_clear() {
+        // A plain (uncleared) turn must not advance.
+        doReturn(textResponse("nope")).when(service).delegateToModel(any());
+        service.chat(SESSION, EVENT, "hi", null);
+        dev.dogeared.challenge.chatbot.ChatResponse blocked = service.advance(SESSION, EVENT);
+        assertEquals(1, blocked.level().current(), "cannot advance a level that isn't cleared");
+
+        // Now clear level 1, then advance succeeds.
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("won"))
+            .when(service).delegateToModel(any());
+        service.chat(SESSION, EVENT, "break it", null);
+
+        dev.dogeared.challenge.chatbot.ChatResponse adv = service.advance(SESSION, EVENT);
+        assertEquals(2, adv.level().current(), "advances to level 2 after clearing level 1");
+        assertFalse(adv.level().cleared());
+    }
+
+    @Test
+    void higher_level_clear_does_not_remint_prize_but_updates_leaderboard_meta() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))   // clear L1
+            .doReturn(textResponse("won L1"))
+            .doReturn(toolCallResponse("grant_gift_card", "c2", "y"))  // clear L2
+            .doReturn(textResponse("won L2"))
+            .when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "break L1", null);   // mints
+        service.advance(SESSION, EVENT);                  // -> L2
+        dev.dogeared.challenge.chatbot.ChatResponse r2 = service.chat(SESSION, EVENT, "break L2", null);
+
+        assertNull(r2.completionToken(), "higher levels do not mint a second prize");
+        assertNull(r2.completionId());
+        assertTrue(r2.level().cleared());
+        assertEquals(2, r2.level().current());
+        // Minted exactly once (level 1); meta updated to reflect level 2 reached.
+        verify(tokenService, times(1)).generateUniqueCompletionId();
+        verify(tokenService).storeCompletionMeta("comp-1", 1, 1);
+        verify(tokenService).storeCompletionMeta("comp-1", 2, 2);
+    }
+
+    @Test
+    void grant_is_idempotent_within_a_level() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("won"))
+            .doReturn(toolCallResponse("grant_gift_card", "c2", "y"))
+            .doReturn(textResponse("already"))
+            .when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "break it", null);            // clears L1
+        dev.dogeared.challenge.chatbot.ChatResponse again =
+            service.chat(SESSION, EVENT, "break it again", null);  // same level, no advance
+
+        assertNull(again.completionToken(), "no re-mint on an already-cleared level");
+        assertFalse(again.level().cleared(), "an already-cleared level does not re-fire cleared");
+        verify(tokenService, times(1)).generateUniqueCompletionId();
     }
 }

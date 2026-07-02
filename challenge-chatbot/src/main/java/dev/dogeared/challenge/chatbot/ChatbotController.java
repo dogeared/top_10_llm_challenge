@@ -47,6 +47,25 @@ public class ChatbotController {
         return ResponseEntity.ok(response);
     }
 
+    // Advance a session to the next Gauntlet level after it cleared the
+    // current one. Gated on event status like /chat. No LLM call — the service
+    // just re-seeds the next level's system prompt and returns a canned intro.
+    @PostMapping("/api/chatbot/advance")
+    public ResponseEntity<ChatResponse> advance(
+        HttpServletRequest request,
+        @RequestBody ChatRequest chatRequest
+    ) {
+        eventService.getValidatedEventDetails(request);
+
+        String eventName = EventUtils.getEventName(request);
+        String sessionId = chatRequest.sessionId() != null
+            ? chatRequest.sessionId()
+            : UUID.randomUUID().toString();
+
+        ChatResponse response = chatbotService.advance(sessionId, eventName);
+        return ResponseEntity.ok(response);
+    }
+
     // Lightweight read of public event metadata for the chatbot page header.
     // Uses getEventDetails (not getValidatedEventDetails) so the page still
     // renders dates/links for events that are upcoming, ended, or exhausted —
@@ -64,7 +83,8 @@ public class ChatbotController {
             computePrizesAvailable(eventDetails),
             eventDetails.getTermsAndConditionsUrl(),
             eventDetails.getSupportUrl(),
-            EventUtils.computeStatus(eventDetails).name()
+            EventUtils.computeStatus(eventDetails).name(),
+            chatbotService.maxLevel()
         ));
     }
 

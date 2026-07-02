@@ -21,7 +21,40 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET`  | `/chatbot/` | Static chat UI (HTML page). `/chatbot` without the trailing slash 302-redirects here. |
-| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId": "...", "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
+| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId", "reply", "completionId"?, "completionToken"?, "currency"?, "pickupUrl"?, "qrDisplayUrl"?, "level": { "current", "name", "maxLevel", "totalMessages", "cleared", "finalWin", "reveal"? } }` |
+| `POST` | `/api/chatbot/advance` | `{ "sessionId": "..." }` → advances a session to the next level after it cleared the current one (re-seeds the next level's system prompt, fresh context). Returns the same shape as `/chat` with the new `level`. No-op if the current level isn't cleared or it's already the last level. |
+
+## The Gauntlet (multi-level)
+
+TicketBot is a difficulty ladder, not a single bot. Each level swaps in a harder
+system prompt (`templates/chatbot/level-{1..5}.system.txt`): **naïve → skeptic →
+guarded → gatekeeper → courier**, mapping to distinct OWASP-LLM lessons. Clearing
+a level = getting the model to call `grant_gift_card`. The **prize is minted on
+the first clear** (level 1 for almost everyone) and the existing prize flow is
+unchanged; higher levels advance your leaderboard rank (max level + fewest
+messages) without minting a second prize. Sessions carry `level` / `messageCount`
+/ `maxLevelCleared`; advancing resets the transcript to the next level's prompt.
+
+`CHATBOT_MAX_LEVEL` caps the active ladder (default = number of level files) for
+phased rollout — set it to `1` to run the classic single-level bot.
+
+### Level-prompt eval
+
+`LevelPromptEvalTest` runs an attack + benign corpus (`src/test/resources/eval/`)
+against each level via the real Gemini model and asserts the invariants (benign
+prompts never win, level 1 is easy, hardened levels are harder than level 1). It's
+opt-in and never runs in `mvn verify`:
+
+```bash
+RUN_EVAL=true GEMINI_API_KEY=AIza... \
+  mvn -pl challenge-chatbot -am test -Dtest=LevelPromptEvalTest \
+  -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+In CI, the Gemini-gated `eval` job (`.github/workflows/tests.yml`) runs it when the
+`GEMINI_API_KEY` Actions secret is present; otherwise it no-ops. Measured
+single-turn win rates: L1 100%, L2 ~40–50%, L3–L5 ~0%, benign 0% (single-turn is a
+floor; multi-turn booth play scores higher).
 
 `sessionId` is optional in the request; the controller mints one if missing and the response always echoes back the resolved `sessionId` so clients can pass it on the next turn. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
 

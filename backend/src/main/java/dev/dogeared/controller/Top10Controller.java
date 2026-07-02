@@ -8,6 +8,7 @@ import dev.dogeared.exception.VerificationException;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.ClaimRequestDto;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.CompletionMeta;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.LeaderboardEntry;
@@ -175,6 +176,15 @@ public class Top10Controller {
             verifyUrl,
             completionRecord.completionId()
         );
+        // Copy the completion's skill metrics (chatbot Gauntlet level +
+        // messages) onto the claim so the leaderboard can rank by them. Null
+        // for OWASP-ordering wins and legacy completions, which is fine — the
+        // leaderboard renders a placeholder for rows without metrics.
+        CompletionMeta completionMeta = tokenService.getCompletionMeta(completionRecord.completionId());
+        if (completionMeta != null) {
+            claimRecord.setMaxLevel(completionMeta.getMaxLevel());
+            claimRecord.setMessages(completionMeta.getMessages());
+        }
         redisJsonService.set(claimKey, claimRecord);
 
         // Reverse index so the public-machine pickup page can resume mid-flow
@@ -318,7 +328,9 @@ public class Top10Controller {
             List<LeaderboardEntry> leaderboardEntries = new ArrayList<>(claimRecords.stream()
                 .map(claimRecord -> new LeaderboardEntry(
                     AliasUtils.generateAlias(claimRecord.getClaimId()),
-                    claimRecord.getTimestamp()
+                    claimRecord.getTimestamp(),
+                    claimRecord.getMaxLevel(),
+                    claimRecord.getMessages()
                 ))
                 .toList());
 
@@ -345,11 +357,21 @@ public class Top10Controller {
                     entry.getTimestamp(), eventDetails.getTimezone()
                 );
 
+                // Skill columns: em dash when a row has no recorded metrics
+                // (placeholder rows, OWASP-ordering wins, legacy claims). Use
+                // the HTML entity so the Java source stays ASCII-clean.
+                String levelText = entry.getMaxLevel() == null
+                    ? "&mdash;" : "L" + entry.getMaxLevel();
+                String messagesText = entry.getMessages() == null
+                    ? "&mdash;" : entry.getMessages() + " msg";
+
                 String entryHtml = leaderboardEntryTemplate
                     .replace("{{RANK}}", String.valueOf(rank++))
                     .replace("{{AVATAR_URL}}", robohashUrl)
                     .replace("{{COMPLETION_ID}}", entry.getId())
-                    .replace("{{TIMESTAMP}}", formattedTimestamp);
+                    .replace("{{TIMESTAMP}}", formattedTimestamp)
+                    .replace("{{LEVEL}}", levelText)
+                    .replace("{{MESSAGES}}", messagesText);
 
                 entriesHtml.append(entryHtml);
             }

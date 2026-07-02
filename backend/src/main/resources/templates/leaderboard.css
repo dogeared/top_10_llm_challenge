@@ -172,6 +172,18 @@ h1::before { content: "$ "; color: var(--muted); }
 .leaderboard-row:first-child .completion-id { color: var(--green); }
 .timestamp { margin-top: 4px; color: var(--muted); font-size: 15px; }
 
+/* Skill column: highest level cleared + messages to solve. Right-aligned so
+   the level reads as the dominant metric across the room on the projector. */
+.skill { text-align: right; min-width: 110px; flex-shrink: 0; }
+.skill-level {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--cyan, #2dd4bf);
+    letter-spacing: 0.5px;
+}
+.leaderboard-row:first-child .skill-level { color: var(--green); }
+.skill-messages { margin-top: 4px; color: var(--muted); font-size: 15px; }
+
 /* Phone */
 @media (max-width: 640px) {
     body { padding: 10px; }
@@ -181,6 +193,9 @@ h1::before { content: "$ "; color: var(--muted); }
     .rank-number { min-width: 44px; font-size: 22px; }
     .completion-id { font-size: 20px; }
     .event-info-row { font-size: 14px; }
+    .skill { min-width: 68px; }
+    .skill-level { font-size: 20px; }
+    .skill-messages { font-size: 12px; }
 }
 
 /* Booth projector — scale everything up so it reads across the room */
@@ -191,4 +206,7 @@ h1::before { content: "$ "; color: var(--muted); }
     .timestamp { font-size: 20px; }
     .event-info-row { font-size: 22px; }
     .avatar img { width: 64px; height: 64px; }
+    .skill { min-width: 150px; }
+    .skill-level { font-size: 36px; }
+    .skill-messages { font-size: 20px; }
 }

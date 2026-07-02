@@ -11,6 +11,12 @@ public class ClaimRecord {
     // index without parsing the verifyUrl. Null on records written before
     // this field existed — callers must null-check.
     private String completionId;
+    // Leaderboard skill metrics, copied from the completion's CompletionMeta at
+    // proof time. Null for OWASP-ordering wins and any record written before
+    // this existed — the leaderboard renders a placeholder in that case. Set
+    // via setters (not the constructors) to avoid churning every call site.
+    private Integer maxLevel;
+    private Integer messages;
 
     public ClaimRecord() {}
 
@@ -76,5 +82,21 @@ public class ClaimRecord {
 
     public void setCompletionId(String completionId) {
         this.completionId = completionId;
+    }
+
+    public Integer getMaxLevel() {
+        return maxLevel;
+    }
+
+    public void setMaxLevel(Integer maxLevel) {
+        this.maxLevel = maxLevel;
+    }
+
+    public Integer getMessages() {
+        return messages;
+    }
+
+    public void setMessages(Integer messages) {
+        this.messages = messages;
     }
 }

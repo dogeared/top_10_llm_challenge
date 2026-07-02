@@ -9,6 +9,7 @@ public enum KeyStorePrefix {
     EGIFTER,
     CHALLENGE,
     ORDERED,
+    ORDERED_META,
     COMPLETE,
     CLAIM,
     PICKUP,

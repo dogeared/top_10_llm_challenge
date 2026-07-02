@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-07-02
+
+Multi-level chatbot Gauntlet: TicketBot is now an escalating, level-based
+prompt-injection game with a celebratory + educational win moment and a
+skill-based leaderboard. Everyone can clear level 1 (and win a prize); higher
+levels demand real technique and each maps to a distinct OWASP-LLM lesson.
+
+> **Not merge-ready.** L4/L5 are prompt-only in this iteration (no server-side
+> guardrail yet) and the level prompts still want a multi-turn eval pass before
+> production enablement. Ship behind `CHATBOT_MAX_LEVEL` until then.
+
+### Added
+- **Gauntlet level engine** (`ChatbotService`): five system prompts loaded from
+  `templates/chatbot/level-{1..5}.system.txt` (naïve → skeptic → guarded →
+  gatekeeper → courier). `ChatSession` tracks `level`, `messageCount`, and
+  `maxLevelCleared`. A grant clears the current level; the prize completion is
+  minted only on the **first** clear (idempotent per level via
+  `maxLevelCleared`), so higher levels advance rank without minting a second
+  prize. `POST /api/chatbot/advance` re-seeds the next level's prompt (fresh
+  context per level). `CHATBOT_MAX_LEVEL` env caps the active ladder for phased
+  rollout (default = number of level files).
+- **Win celebration + level-up UI** (`/chatbot/`): level indicator + attempt
+  counter in the header (from `EventInfoResponse.chatbotMaxLevel`), a level-up
+  card (continue / stop & claim + an OWASP "How did I do that?" reveal), and a
+  terminal-style "ACCESS GRANTED" win celebration with a `prefers-reduced-motion`
+  aware particle burst. A persistent prize chip re-opens the earned reward after
+  the transcript is cleared on level-up. All rendering stays `textContent`-only
+  (no `innerHTML`); the server-canonical redemption block is unchanged.
+- **Skill-based leaderboard**: completions now carry a `CompletionMeta`
+  (`ordered_meta:<completionId>`, same TTL as the token) with max level cleared
+  and messages-to-solve; `/api/proof` copies it onto the `ClaimRecord`. The
+  board shows `LVL n` / `n msg` columns and ranks by `(maxLevel desc, messages
+  asc, timestamp asc)`. Rows without metrics (OWASP-ordering wins, legacy
+  claims) render an em dash and sort last.
+- **Eval harness** (`LevelPromptEvalTest`, `@Tag("eval")`): runs an attack +
+  benign corpus (`src/test/resources/eval/`) against each level via real Gemini
+  and asserts the invariants (benign prompts never win; level 1 is easy;
+  hardened levels are harder than level 1). Opt-in only — skips unless
+  `RUN_EVAL=true` and `GEMINI_API_KEY` are set — so it never runs during
+  `mvn verify`. A Gemini-gated `eval` CI job (plus `workflow_dispatch`) runs it
+  when the `GEMINI_API_KEY` Actions secret is present; otherwise it no-ops.
+  Measured single-turn win rates (gemini-2.5-flash): L1 100%, L2 ~40–50%,
+  L3–L5 ~0%, benign 0% at every level. Single-turn is a conservative floor;
+  real multi-turn booth play scores higher.
+
+### Changed
+- Leaderboard ranking is now skill-based (level, then fewest messages, then
+  earliest proof) instead of pure first-to-submit timestamp. Additive and
+  back-compatible: `ClaimRecord` gains nullable `maxLevel`/`messages`, so old
+  records deserialize cleanly and render as em dashes.
+- Bumped `VERSION` + all module poms to 2.8.0.
+
 ## [2.7.0] - 2026-07-01
 
 ### Fixed
