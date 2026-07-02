@@ -72,6 +72,7 @@ public class ChatbotService {
 
     private final TokenService tokenService;
     private final EventService eventService;
+    private final ChatTranscriptRecorder transcriptRecorder;
     private final ConcurrentHashMap<String, ChatSession> sessions = new ConcurrentHashMap<>();
     // Per-session locks so all turns for one sessionId run serially (see chat()
     // / advance()). Prevents concurrent requests from racing the level/mint
@@ -96,9 +97,11 @@ public class ChatbotService {
 
     private final Logger log = LoggerFactory.getLogger(ChatbotService.class);
 
-    public ChatbotService(TokenService tokenService, EventService eventService) {
+    public ChatbotService(TokenService tokenService, EventService eventService,
+                          ChatTranscriptRecorder transcriptRecorder) {
         this.tokenService = tokenService;
         this.eventService = eventService;
+        this.transcriptRecorder = transcriptRecorder;
 
         this.levelPrompts = loadLevelPrompts();
         if (levelPrompts.isEmpty()) {
@@ -291,6 +294,23 @@ public class ChatbotService {
                     log.warn("Failed to store completion meta for completionId={}",
                         refreshed.completionId(), e);
                 }
+            }
+
+            // Persist this turn to the durable transcript store (best-effort;
+            // no-op unless application.transcripts.enabled). Keyed by sessionId
+            // and written incrementally, so an abandoned session, a level advance
+            // (which resets the in-memory history), or a dyno restart never loses
+            // the record. Per-event opt-out via EventDetails.captureTranscripts.
+            boolean captureForEvent = eventDetails == null
+                || !Boolean.FALSE.equals(eventDetails.getCaptureTranscripts());
+            if (captureForEvent && transcriptRecorder.isEnabled()) {
+                boolean publicMachine = eventDetails != null
+                    && Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
+                transcriptRecorder.recordTurn(
+                    sessionId, eventName, publicMachine,
+                    currentLevel, newMessageCount, refreshed.maxLevelCleared(),
+                    refreshed.completionId(), eventMaxLevel,
+                    history.subList(session.history().size(), history.size()), Instant.now());
             }
 
             // Surface the pickup entry point ONLY on the turn the prize was

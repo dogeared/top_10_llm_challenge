@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.dogeared</groupId>
         <artifactId>owasp-top10-llm-parent</artifactId>
-        <version>2.8.0</version>
+        <version>2.9.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -81,6 +81,41 @@
         </dependency>
 
         <!--
+          Chat-transcript persistence (application.transcripts.enabled). We add the
+          RAW jdbc/pooling/driver/flyway libraries, NOT spring-boot-starter-jdbc.
+          Spring Boot 4 splits auto-configuration into per-module jars
+          (spring-boot-jdbc, spring-boot-flyway); pulling the starter would drag in
+          DataSourceAutoConfiguration, which fails at startup when no datasource is
+          configured — and transcripts ship DISABLED by default, so every existing
+          app/test context would break. By depending on the plain libraries only,
+          no datasource auto-config lands on the classpath; TranscriptPersistenceConfig
+          wires DataSource/Flyway/JdbcClient by hand, conditionally on the flag.
+          Versions are managed by the Spring Boot parent BOM.
+        -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!--
           QR code rendering for the public-machine completion flow. core has the
           encoder; javase adds AWT-based PNG output (MatrixToImageWriter). Both
           are required at runtime to produce the PNG returned by /api/qr.
@@ -109,6 +144,12 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Real Postgres for the transcript-store integration/guard tests. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

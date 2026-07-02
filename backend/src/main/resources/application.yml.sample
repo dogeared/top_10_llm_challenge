@@ -8,6 +8,22 @@ application:
   completion-file-max-size: 2048  # Max size in bytes for completion files
   num-leaderboard: 100  # Number of entries shown on leaderboard
 
+  # Chat-transcript persistence (Chatbot Gauntlet). DISABLED by default: with
+  # enabled=false no datasource is wired and the app boots exactly as before.
+  # When enabled, a Postgres datasource is REQUIRED (Flyway migrates on startup).
+  # On Heroku, bridge the buildpack-provided JDBC_DATABASE_URL:
+  #   heroku config:set APPLICATION_TRANSCRIPTS_ENABLED=true \
+  #     APPLICATION_TRANSCRIPTS_DATASOURCE_URL="$(heroku config:get JDBC_DATABASE_URL -a <app>)"
+  transcripts:
+    enabled: false
+    max-messages: 500            # hard cap on rows per session
+    max-chars-per-message: 4000  # per-message content truncation (bounds size / trims PII)
+    datasource:
+      url: jdbc:postgresql://localhost:5432/top10
+      username: top10
+      password: your-db-password
+      max-pool-size: 5
+
   # Token Configuration
   tokens:
     shared-secret: your-secret-key-here

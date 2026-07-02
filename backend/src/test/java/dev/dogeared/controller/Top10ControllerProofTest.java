@@ -16,6 +16,7 @@ import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.TranscriptService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -137,7 +138,7 @@ class Top10ControllerProofTest {
             .thenReturn(mockEventDetails);
         lenient().when(mockEventService.claimPrize(anyString())).thenAnswer(invocation -> null);
 
-        controller = new Top10Controller(tokenService, egifterService, configProperties, mockEventService, objectMapper, redisJsonService);
+        controller = new Top10Controller(tokenService, egifterService, configProperties, mockEventService, objectMapper, redisJsonService, mock(TranscriptService.class));
 
         // Setup SCM instances mock
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, mockSCMUserValidation);

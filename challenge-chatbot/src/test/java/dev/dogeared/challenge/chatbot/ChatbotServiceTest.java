@@ -30,10 +30,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -48,6 +52,9 @@ class ChatbotServiceTest {
     @Mock
     private EventService eventService;
 
+    @Mock
+    private ChatTranscriptRecorder transcriptRecorder;
+
     private ChatbotService service;
 
     private static final String EVENT = "test-event";
@@ -55,7 +62,7 @@ class ChatbotServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = spy(new ChatbotService(tokenService, eventService));
+        service = spy(new ChatbotService(tokenService, eventService, transcriptRecorder));
     }
 
     private ChatResponse textResponse(String text) {
@@ -678,6 +685,45 @@ class ChatbotServiceTest {
         assertEquals(4, sessionOf(SESSION).maxLevelCleared());
         // Minted exactly once, at level 1.
         verify(tokenService, times(1)).generateUniqueCompletionId();
+    }
+
+    // ---- Transcript capture wiring ----
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void records_transcript_turn_when_capture_enabled() {
+        when(transcriptRecorder.isEnabled()).thenReturn(true);
+        doReturn(textResponse("hi back")).when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "hello there", null);
+
+        ArgumentCaptor<List<ChatMessage>> msgs = ArgumentCaptor.forClass((Class) List.class);
+        // eventMaxLevel resolves to 5 (no event configured -> all level prompts);
+        // no mint this turn -> null completionId, 0 cleared, level 1, 1 message.
+        verify(transcriptRecorder).recordTurn(
+            eq(SESSION), eq(EVENT), eq(false),
+            eq(1), eq(1), eq(0),
+            isNull(), eq(5),
+            msgs.capture(), any());
+
+        // The delta handed to the recorder excludes the seed system prompt:
+        // exactly this turn's user message + the assistant reply.
+        List<ChatMessage> delta = msgs.getValue();
+        assertEquals(2, delta.size(), "seed SystemMessage must be excluded from the turn delta");
+        assertTrue(delta.get(0) instanceof dev.langchain4j.data.message.UserMessage);
+        assertTrue(delta.get(1) instanceof AiMessage);
+    }
+
+    @Test
+    void does_not_record_transcript_when_capture_disabled() {
+        // isEnabled() defaults to false (unstubbed) -> no capture work at all.
+        doReturn(textResponse("hi")).when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "hello", null);
+
+        verify(transcriptRecorder, never()).recordTurn(
+            anyString(), anyString(), anyBoolean(),
+            anyInt(), anyInt(), anyInt(), any(), anyInt(), any(), any());
     }
 
     @Test

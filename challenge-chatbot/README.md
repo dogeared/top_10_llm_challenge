@@ -97,6 +97,23 @@ The patterns are deliberately mutually exclusive (`advance` and the chat pattern
 
 If the Gemini call fails for any reason (no `GEMINI_API_KEY`, rate limit, network, model error), `ChatbotService` logs the full stack trace at `ERROR` and `GlobalExceptionHandler` returns **HTTP 503** with `{"success": false, "message": "Chatbot is temporarily unavailable. Please try again in a few moments."}`.
 
+### Transcript capture (optional)
+
+When `application.transcripts.enabled=true` (and a Postgres datasource is
+configured), every chat turn is persisted to a durable store for later analysis —
+winners *and* abandoners, across all levels. `ChatTranscriptRecorder` maps each
+turn's LangChain4j messages to rows and hands them to the backend
+`TranscriptService`; capture is keyed by `sessionId` and written incrementally, so
+a level advance (which resets the in-memory history), an abandoned session, or a
+dyno restart never loses the record. Disabled by default — the app then wires no
+datasource and behaves exactly as before.
+
+**Secret hygiene:** system prompts (including the level-4 authorization code) are
+never persisted, and a `grant_gift_card` call stores only its `reason` — never the
+raw arguments — recording merely *whether* an authorization code was supplied. See
+the root [README](../README.md#chat-transcript-persistence-optional) for enabling
+it on Heroku, and `event-util` options 12/13 for stats and NDJSON export.
+
 ## Configuration
 
 ```bash
