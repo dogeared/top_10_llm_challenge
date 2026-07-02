@@ -74,7 +74,15 @@ Static HTML+CSS+JS page served from `src/main/resources/static/chatbot/index.htm
 
 ### Rate limiting
 
-`/api/chatbot/.*` is capped at **3 req/min per IP** (separate Bucket4j filter declared before the general `/api/.*` filter).
+Three Bucket4j servlet filters (see `backend/src/main/resources/application.yml.sample`):
+
+- `/api/chatbot/chat` — **15 req/min**, tuned for multi-message gauntlet play (decision D3).
+- `/api/chatbot/advance` — its own generous **30 req/min** bucket. This endpoint is cheap (no LLM call), so it rides a separate bucket and never spends the chat budget.
+- everything else under `/api/.*` — **5 req/min**.
+
+The patterns are deliberately mutually exclusive (`advance` and the chat pattern use negative look-ahead). The giffing starter registers each filter independently and charges a request against **every** filter whose `url` matches — there is no cross-filter "first match wins" — so without the look-aheads an `advance` call would also drain the chat and general buckets. Verified by `RateLimitEnabledIntegrationTest` (a bucket4j-*enabled* profile) in the backend module.
+
+> **Prod note:** the live rate-limit config lives in the Heroku `application.yml`, which is **not** in the repo. Updating `application.yml.sample` here does not change production — the same filters must be applied to the Heroku config.
 
 ### Failure mode
 

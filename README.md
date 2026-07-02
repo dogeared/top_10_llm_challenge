@@ -167,7 +167,7 @@ Then in `event-util` create a new event named `snyk-2026` (matches the subdomain
 
 Either way: *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
 
-Rate limiting: `/api/chatbot/.*` is capped at 3 req/min; the rest of `/api/.*` at 5 req/min.
+Rate limiting (Bucket4j): `/api/chatbot/chat` is capped at **15 req/min** (tuned for multi-message gauntlet play), the cheap no-LLM `/api/chatbot/advance` gets its own generous **30 req/min** bucket so it never eats the chat budget, and the rest of `/api/.*` stays at **5 req/min**. The filters are made mutually exclusive on purpose (the starter charges a request against *every* matching filter, so `advance` uses a negative-look-ahead pattern to stay out of the chat + general buckets). **This same filter config must be applied to the PROD Heroku `application.yml` — editing `application.yml.sample` in the repo does not change production.**
 
 ## Configuration
 

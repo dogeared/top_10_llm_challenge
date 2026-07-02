@@ -1,0 +1,62 @@
+# Bucket4j ENABLED profile for the WS-A2 rate-limit integration test.
+#
+# This is deliberately NOT application-ratelimit.yml (that one DISABLES bucket4j).
+# Here the servlet rate-limit filters are ON so RateLimitEnabledIntegrationTest can
+# prove: /api/chatbot/advance rides its own generous bucket (never 429 well past the
+# chat limit), /api/chatbot/chat throttles at the tuned 15/min, and advances never
+# drain the chat bucket.
+#
+# Why the regexes use negative look-ahead instead of the plain /api/chatbot/.* and
+# /api/.* shown in application.yml.sample:
+#   The giffing bucket4j starter registers EACH filter as an independent
+#   OncePerRequestFilter and charges a request against EVERY filter whose `url`
+#   fully matches (java.lang.String#matches). There is no cross-filter
+#   "first match wins". With the plain patterns an /advance call would ALSO match
+#   /api/chatbot/.* and /api/.* and decrement those buckets. Making the patterns
+#   mutually exclusive (advance-only; chatbot-except-advance; api-except-chatbot)
+#   is how we actually realize the intended first-match-wins ordering.
+# The bucket key is `<filter-url> + <cache-key>`, so the three distinct urls map to
+# three distinct buckets in the shared `buckets` cache -- no key collision.
+
+spring:
+  cache:
+    # The SERVLET filters resolve their buckets through the JCache (ehcache) cache
+    # named `buckets`, which JSR-107 only creates when pointed at a config. Prod
+    # does this in its real (git-ignored) application.yml; the test wires it
+    # explicitly here so the context boots on ehcache alone -- no live Redis.
+    type: jcache
+    jcache:
+      config: classpath:ehcache.xml
+
+bucket4j:
+  enabled: true
+  filters:
+    # 1. Advance: cheap, no-LLM endpoint on its own generous bucket so it never
+    #    eats the chat budget (decision D3). Matches ONLY /api/chatbot/advance.
+    - url: '/api/chatbot/advance'
+      rate-limits:
+        - bandwidths:
+            - capacity: 30
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+    # 2. Chat: everything under /api/chatbot/ EXCEPT /advance. Tuned to 15/min.
+    - url: '/api/chatbot/(?!advance$).*'
+      rate-limits:
+        - bandwidths:
+            - capacity: 15
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+    # 3. General: everything else under /api/ (EXCEPT /api/chatbot/*). 5/min.
+    - url: '/api/(?!chatbot/).*'
+      rate-limits:
+        - bandwidths:
+            - capacity: 5
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+
+logging:
+  level:
+    com.giffing.bucket4j: DEBUG

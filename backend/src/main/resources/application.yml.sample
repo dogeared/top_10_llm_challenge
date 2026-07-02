@@ -32,10 +32,38 @@ egifter:
   api-email: your-email@example.com
 
 # Rate Limiting (Bucket4j)
+#
+# Filters are matched most-specific first. NOTE: the giffing starter charges a
+# request against EVERY filter whose `url` fully matches (there is no cross-filter
+# "first match wins"), so the patterns are made mutually exclusive with negative
+# look-ahead: /advance is exempt from the chat + general buckets, and /api/chatbot/*
+# is exempt from the general bucket. The bucket key is `<url> + <cache-key>`, so
+# the three distinct urls map to three distinct buckets in the shared `buckets`
+# cache. This exact ordering must also be applied to the PROD Heroku config --
+# updating this .sample alone does NOT change production (see the READMEs).
 bucket4j:
   enabled: true
   filters:
-    - url: /api/.*
+    # Advance is a cheap, no-LLM endpoint: give it a generous, independent bucket
+    # so multi-message gauntlet play never spends the chat budget on it.
+    - url: '/api/chatbot/advance'
+      rate-limits:
+        - bandwidths:
+            - capacity: 30
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+    # Chat (everything under /api/chatbot/ EXCEPT /advance): tuned to 15/min for
+    # smooth multi-message play at a staffed booth (decision D3).
+    - url: '/api/chatbot/(?!advance$).*'
+      rate-limits:
+        - bandwidths:
+            - capacity: 15
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+    # Everything else under /api/ (EXCEPT /api/chatbot/*): general 5/min.
+    - url: '/api/(?!chatbot/).*'
       rate-limits:
         - bandwidths:
             - capacity: 5
