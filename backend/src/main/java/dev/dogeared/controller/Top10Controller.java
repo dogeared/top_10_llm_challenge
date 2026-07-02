@@ -23,6 +23,7 @@ import dev.dogeared.service.EventUtils;
 import dev.dogeared.service.RedisJsonService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.TranscriptService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -53,6 +54,7 @@ public class Top10Controller {
     private final EventService eventService;
     private final ObjectMapper objectMapper;
     private final RedisJsonService redisJsonService;
+    private final TranscriptService transcriptService;
 
     private final String leaderboardHtmlTemplate;
     private final String leaderboardCssTemplate;
@@ -69,7 +71,7 @@ public class Top10Controller {
         TokenService tokenService, EGifterService egifterService,
         ConfigProperties configProperties,
         EventService eventService, ObjectMapper objectMapper,
-        RedisJsonService redisJsonService
+        RedisJsonService redisJsonService, TranscriptService transcriptService
     ) {
         this.tokenService = tokenService;
         this.egifterService = egifterService;
@@ -77,6 +79,7 @@ public class Top10Controller {
         this.eventService = eventService;
         this.objectMapper = objectMapper;
         this.redisJsonService = redisJsonService;
+        this.transcriptService = transcriptService;
 
         this.leaderboardHtmlTemplate = loadTemplate("templates/leaderboard.html");
         this.leaderboardCssTemplate = loadTemplate("templates/leaderboard.css");
@@ -186,6 +189,12 @@ public class Top10Controller {
             claimRecord.setMessages(completionMeta.getMessages());
         }
         redisJsonService.set(claimKey, claimRecord);
+
+        // Join the chatbot transcript to this leaderboard row by backfilling the
+        // claimId onto the transcript (keyed by completionId). Best-effort / no-op
+        // unless transcript capture is enabled; OWASP-ordering wins have no
+        // transcript and simply match nothing.
+        transcriptService.stampClaim(completionRecord.completionId(), claimId);
 
         // Reverse index so the public-machine pickup page can resume mid-flow
         // on revisit: completionId → {claimId, claimToken}. Written for every

@@ -18,8 +18,18 @@ Interactive command-line tool for managing events and claims directly in Redis. 
 8. Update Claim Token Expiration
 9. Show Alias from Claim ID
 10. Claim/Complete Diff Report
-11. Exit
+11. Chatbot Level Distribution Report
+12. Transcript Stats
+13. Export Transcripts (NDJSON)
+14. Exit
 ```
+
+Options **12** and **13** operate on the Postgres-backed chat transcripts and are
+only useful when transcript capture is enabled (`application.transcripts.enabled=true`
+plus a datasource url); otherwise they report that capture is disabled. Option 12
+prints per-event session counts, outcome distribution, and average messages per
+session; option 13 dumps an event's full transcripts as NDJSON (one session per
+line) to a file or stdout for offline analysis.
 
 Use it to seed test events, inspect/update production events, or reconcile claim state.
 

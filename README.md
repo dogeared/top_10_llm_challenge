@@ -102,6 +102,32 @@ heroku config:set \
 
 `GEMINI_API_KEY` is read directly via `System.getenv()` (not Spring-bound). Without it the app still boots, the OWASP ordering challenge still works, and `/chatbot/` still loads — but `POST /api/chatbot/chat` returns **503** on every message until the key is set. Get one at https://aistudio.google.com/app/apikey.
 
+### Chat transcript persistence (optional)
+
+The Chatbot Gauntlet can persist every contestant's full conversation to Postgres
+for later analysis (see [`challenge-chatbot/README.md`](challenge-chatbot/README.md)).
+It **ships disabled** — with the flag off the app needs no database and boots as
+usual. To enable it on Heroku:
+
+```bash
+heroku addons:create heroku-postgresql:essential-0 -a $APP
+heroku pg:wait -a $APP
+
+# The heroku/java buildpack exposes JDBC_DATABASE_URL (+ _USERNAME/_PASSWORD).
+# Bridge it to the app's own transcript-datasource keys and flip the flag.
+heroku config:set \
+  APPLICATION_TRANSCRIPTS_ENABLED=true \
+  APPLICATION_TRANSCRIPTS_DATASOURCE_URL="$(heroku config:get JDBC_DATABASE_URL -a $APP)" \
+  APPLICATION_TRANSCRIPTS_DATASOURCE_USERNAME="$(heroku config:get JDBC_DATABASE_USERNAME -a $APP)" \
+  APPLICATION_TRANSCRIPTS_DATASOURCE_PASSWORD="$(heroku config:get JDBC_DATABASE_PASSWORD -a $APP)" \
+  -a $APP
+```
+
+Flyway migrates the schema on boot. Transcripts are retained **indefinitely** (no
+TTL). Export/inspect them with `event-util` options 12 (stats) and 13 (NDJSON
+export). System prompts and the level-4 authorization code are never stored. Opt a
+single event out via `EventDetails.captureTranscripts=false` in `event-util`.
+
 ### Push and verify the boot
 
 ```bash
@@ -201,6 +227,7 @@ Rate limiting (Bucket4j): `/api/chatbot/chat` is capped at **15 req/min** (tuned
 - `egifter.*` — eGifter API credentials.
 - `bucket4j.filters` — rate limits.
 - `application.num-leaderboard` — leaderboard size.
+- `application.transcripts.*` — chat-transcript persistence (disabled by default; Postgres datasource + size caps). See the deploy section above.
 - `robo-hash.*` — avatar service.
 
 Events themselves are stored in Redis (key `event:<event-name>`) and managed via `event-util`. See [`event-util/README.md`](event-util/README.md).

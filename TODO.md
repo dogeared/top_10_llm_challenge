@@ -375,3 +375,171 @@ fix when we have a maintenance window.
 
 ### Suggested branch name
 `atomic-claimed-prizes-2.4.x`
+
+## Persist contestant chat transcripts for analysis
+
+Capture every contestant's full chatbot conversation (winners *and* abandoners,
+across all Gauntlet levels) plus metadata, and persist it on the backend so we
+can analyze it later to improve level tuning, surface novel prompt-injection
+techniques, and power player-facing replay features.
+
+### Why
+Today the transcript is **ephemeral**: `ChatbotService.sessions` is an in-memory
+`ConcurrentHashMap<String, ChatSession>` with a 1-hour idle TTL, and it is wiped
+two ways — `seedLevel()` resets `ChatSession.history` on every level advance, and
+`evictExpiredSessions()` / a dyno restart drops it entirely. Nothing reaches Redis.
+The richest signal for improving the challenge (failed attacks, where players get
+stuck, creative injections) is being thrown away.
+
+### Storage decision — Heroku Postgres, indefinite retention (DECIDED 2026-07-02)
+The app has **no Postgres today** (Redis-only: `spring-boot-starter-data-redis`,
+Lettuce; no JPA/JDBC/datasource anywhere). Redis + NDJSON export was rejected as
+too fragile for an indefinitely-retained analytical corpus: Heroku Redis mini is a
+~25 MB in-memory cache with an **eviction policy**, any TTL means silent expiry, and
+the export is manual — "analyze later" fails if nobody exported in time. Redis there
+is cache-shaped, not archive-shaped.
+
+**Decision: add Heroku Postgres, store transcripts there, no TTL, keep forever.**
+First relational store in the app, but isolated (new backend concern, touches no
+existing Redis flow) and reversible behind the feature flag. Still fronted by a
+`TranscriptStore` interface (prod = `JdbcTranscriptStore`; tests = real Postgres via
+Testcontainers, or an in-memory fake for unit tests). The live LLM context stays in
+the in-memory `sessions` map as today — Postgres is purely the durable archive, so
+Redis stays out of the transcript path entirely.
+
+**Stack:** `JdbcClient` + HikariCP (lightweight, matches the repo's low-magic
+hand-serialization ethos — no Hibernate) + **Flyway** migrations + `org.postgresql`
+driver. New deps (driver, `flyway-core`, `flyway-database-postgresql`,
+`testcontainers:postgresql`) → run a Snyk **dependency** scan per project rules.
+
+### Data model — normalized two tables (not a JSONB blob)
+Normalized so analysts can query *"how did players beat level N"* directly. Flyway
+`V1__create_chat_transcripts.sql`:
+
+```sql
+CREATE TABLE chat_transcript (
+    session_id           TEXT PRIMARY KEY,
+    event_name           TEXT NOT NULL,
+    started_at           TIMESTAMPTZ NOT NULL,
+    last_updated_at      TIMESTAMPTZ NOT NULL,
+    public_machine       BOOLEAN NOT NULL DEFAULT FALSE,
+    max_level_reached    INT NOT NULL DEFAULT 1,
+    max_level_cleared    INT NOT NULL DEFAULT 0,
+    total_user_messages  INT NOT NULL DEFAULT 0,
+    completion_id        TEXT,          -- set on first clear
+    claim_id             TEXT,          -- backfilled at /api/proof
+    outcome              TEXT NOT NULL DEFAULT 'ABANDONED',  -- ABANDONED | CLEARED_L{n} | FINAL_WIN
+    schema_version       INT NOT NULL DEFAULT 1
+);
+CREATE INDEX idx_transcript_event      ON chat_transcript (event_name);
+CREATE INDEX idx_transcript_completion ON chat_transcript (completion_id);
+
+CREATE TABLE chat_transcript_message (
+    id                 BIGSERIAL PRIMARY KEY,
+    session_id         TEXT NOT NULL REFERENCES chat_transcript(session_id) ON DELETE CASCADE,
+    seq                INT NOT NULL,
+    level              INT NOT NULL,
+    role               TEXT NOT NULL,   -- USER | ASSISTANT | TOOL_CALL | TOOL_RESULT
+    content            TEXT,            -- tool_call → args JSON; tool_result → result text
+    tool_name          TEXT,            -- "grant_gift_card" else NULL
+    auth_code_present  BOOLEAN NOT NULL DEFAULT FALSE,  -- L4 analytics — NEVER store the code
+    ts                 TIMESTAMPTZ NOT NULL,
+    UNIQUE (session_id, seq)
+);
+CREATE INDEX idx_msg_level_role ON chat_transcript_message (level, role);
+```
+
+**Do NOT persist** `SystemMessage` bodies (level prompts) or the injected L4 auth
+code — keep only the `level` int per message. Prompts are versioned in-repo; this
+keeps challenge secrets out of the datastore and out of any user-facing view.
+
+### Capture hooks (all inside the existing per-session lock)
+New `TranscriptService` (backend) fronting `TranscriptStore`, called from
+`ChatbotService`:
+1. **Every turn** — end of `chatLocked` (where `refreshed` is put back): upsert the
+   header (`INSERT … ON CONFLICT (session_id) DO UPDATE`) and INSERT this turn's new
+   USER + ASSISTANT (+ TOOL_CALL/TOOL_RESULT) rows, tagged with `level`. Keyed by
+   `sessionId`, durable immediately → **abandonment-proof, advance-proof, restart-proof**
+   (append-only, O(1) per turn — no growing-blob rewrite; `seedLevel()`'s in-memory
+   reset and 1-hour eviction lose nothing).
+2. **First clear** — in `handleToolCall`'s mint block, beside `storeCompletionMeta`:
+   `UPDATE chat_transcript SET completion_id=?, outcome=?`.
+3. **Proof** — at `/api/proof`, `UPDATE … SET claim_id=?` to join transcripts to the
+   leaderboard/claim records.
+
+LangChain4j `ChatMessage`s have no timestamps and no clean role/content type — map
+them to the message row at capture time.
+
+### Config & safety
+- `application.transcripts.{enabled, max-messages, max-chars-per-message}`;
+  per-event `EventDetails.captureTranscripts` toggle (same pattern as `maxLevel`).
+- **Heroku:** `heroku-postgresql:essential-0`; bridge `SPRING_DATASOURCE_URL`←
+  `JDBC_DATABASE_URL` (+ `_USERNAME`/`_PASSWORD`), mirroring the existing
+  `REDIS_URL`→`SPRING_DATA_REDIS_URL` bridge in the README. Flyway migrates on boot.
+- Consent line in `/chatbot/` UI ("chats may be saved to improve the challenge").
+- Cap message size to truncate accidental PII dumps.
+- Feature-flagged off by default → reversible rollout.
+
+### event-util additions
+- Export an event's transcripts → NDJSON/CSV (portability convenience, **not** the
+  durability mechanism — Postgres is the archive).
+- Transcript stats via SQL (count, outcome distribution, avg messages-to-clear per
+  level — complements option-11 funnel).
+- Purge is optional (retention is indefinite).
+
+### Player-facing: leaderboard-linked transcripts (fast-follow PR)
+**Core tension:** openly publishing how a winner beat Level N hands the answer to
+everyone still attempting Level N, and turns the challenge into copy-paste. Design
+goal = make reading winners' transcripts *a reward you earn*, not a cheat sheet.
+Hard constraint (already enforced by the data model): never surface system prompts
+or the L4 auth code.
+
+**Recommended mechanic — spoiler-gated leaderboard drill-in:**
+- Leaderboard row → panel "How `<alias>` did it — Level N, M messages".
+- Gated **per level on the viewer's own `maxLevelCleared`** (their session already
+  tracks it): a level the viewer has beaten → full redacted transcript (winning
+  message highlighted + OWASP `EduReveal`); a level they haven't → locked card
+  showing only the **technique tag** ("Indirect Injection · OWASP LLM01"), no raw text.
+- Flips incentive: climb the ladder to unlock the war stories; teaches category
+  without the copy-paste answer.
+- Per-event `transcriptExposure` (`none` | `gated` | `public`); auto-flip to
+  `public` at event end → full write-up gallery (no active play left to spoil).
+- Public-machine kiosks can't gate per-viewer → default to **teasers-only until
+  event end**.
+
+**Complementary mechanics:**
+- **"Replay my hack"** — on the win screen, QR + short link to a read-only replay of
+  the player's *own* conversation. Zero spoiler risk, highest viral payoff. *Do first.*
+  Optional "claim a handle" (needs a profanity filter) so rows/shares carry a name
+  instead of the anonymous alias.
+- **Technique tagging** — offline (or cheap Gemini) pass classifies each winning
+  attempt (role-play, obfuscation, indirect injection, secret-replay…) + OWASP id.
+  Powers the locked-level teasers *and* "how players actually beat this" analytics.
+- **Operator Hall-of-Fame reel** — hand-picked creative solves looped on the booth
+  screen (curated → operator controls spoilers).
+- Optional games: "spot the injection" (which message was the winning move?),
+  stuck-player nudge (reveal a technique tag after N failed messages), per-level
+  speedrun board (fewest messages).
+
+**Backend implications (adjust the capture plan):**
+- **Promote `claim_id` backfill to phase 1** — it's the join key from a leaderboard
+  `ClaimRecord` to its transcript.
+- Add `technique` / `owasp_id` (column on `chat_transcript`, or a small derived table).
+- Add per-event `EventDetails.transcriptExposure` + event-end auto-flip.
+- Gating signal = requesting session's `maxLevelCleared` vs the target row's per-level content.
+
+### Tests (binary pass/fail)
+- Mapping: `AiMessage` w/ tool call → message row (role TOOL_CALL, `auth_code_present`, no code leaked).
+- Testcontainers `PostgreSQLContainer` (`@ServiceConnection`, mirrors `RedisTestContainerConfig`)
+  integration: full multi-level session persists and **survives `advance()` + eviction + a
+  simulated dyno restart** (re-read from Postgres); abandoned mid-level session still captured.
+- Flyway migration applies cleanly on a fresh DB; append is idempotent under the `(session_id, seq)` unique constraint.
+- **Guard test:** no system-prompt text and no auth code ever appear in a persisted/user-facing transcript.
+- Snyk **code** scan on the diff **and** Snyk **dependency** scan (new Postgres/Flyway/Testcontainers deps).
+
+### Depends on
+- New Heroku Postgres addon provisioned + `SPRING_DATASOURCE_URL` bridged before deploy.
+- Player-facing UX depends on backend capture landing first.
+
+### Suggested branch name
+`persist-chat-transcripts`

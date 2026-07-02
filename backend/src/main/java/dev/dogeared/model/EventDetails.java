@@ -51,6 +51,12 @@ public class EventDetails {
     @JsonProperty("maxLevel")
     private Integer maxLevel;
 
+    // Per-event opt-out for chatbot transcript capture. Null/true = capture when
+    // the feature is globally enabled; false = never capture for this event.
+    // Only meaningful when application.transcripts.enabled=true globally.
+    @JsonProperty("captureTranscripts")
+    private Boolean captureTranscripts;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -174,6 +180,14 @@ public class EventDetails {
 
     public void setMaxLevel(Integer maxLevel) {
         this.maxLevel = maxLevel;
+    }
+
+    public Boolean getCaptureTranscripts() {
+        return captureTranscripts;
+    }
+
+    public void setCaptureTranscripts(Boolean captureTranscripts) {
+        this.captureTranscripts = captureTranscripts;
     }
 
     public static class CurrencyDetails {

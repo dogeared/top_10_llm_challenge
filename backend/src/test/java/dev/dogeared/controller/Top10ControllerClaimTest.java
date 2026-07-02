@@ -14,6 +14,7 @@ import dev.dogeared.service.EventService;
 import dev.dogeared.service.RedisJsonService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
+import dev.dogeared.service.TranscriptService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -83,7 +84,8 @@ class Top10ControllerClaimTest {
             configProperties,
             eventService,
             objectMapper,
-            redisJsonService
+            redisJsonService,
+            mock(TranscriptService.class)
         );
 
         // Setup SCM instances mock

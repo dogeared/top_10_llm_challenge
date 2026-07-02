@@ -1,12 +1,16 @@
 package dev.dogeared.util;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.model.ChatTranscript;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.TranscriptStats;
 import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.RedisJsonService;
+import dev.dogeared.service.TranscriptService;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -19,8 +23,11 @@ import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
 import java.io.BufferedReader;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -58,16 +65,22 @@ public class EventUtil implements CommandLineRunner {
     private final RedisTemplate<String, String> redisTemplate;
     private final ConfigurableApplicationContext context;
     private final ConfigProperties configProperties;
+    private final TranscriptService transcriptService;
+    private final ObjectMapper objectMapper;
     private BufferedReader reader;
 
     public EventUtil(RedisJsonService redisJsonService,
                      RedisTemplate<String, String> redisTemplate,
                      ConfigurableApplicationContext context,
-                     ConfigProperties configProperties) {
+                     ConfigProperties configProperties,
+                     TranscriptService transcriptService,
+                     ObjectMapper objectMapper) {
         this.redisJsonService = redisJsonService;
         this.redisTemplate = redisTemplate;
         this.context = context;
         this.configProperties = configProperties;
+        this.transcriptService = transcriptService;
+        this.objectMapper = objectMapper;
     }
 
     public static void main(String[] args) {
@@ -123,6 +136,12 @@ public class EventUtil implements CommandLineRunner {
                         levelDistributionReport();
                         break;
                     case "12":
+                        transcriptStatsReport();
+                        break;
+                    case "13":
+                        exportTranscripts();
+                        break;
+                    case "14":
                         running = false;
                         break;
                     default:
@@ -149,7 +168,9 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("9. Show Alias from Claim ID");
         System.out.println("10. Claim/Complete Diff Report");
         System.out.println("11. Chatbot Level Distribution Report");
-        System.out.println("12. Exit");
+        System.out.println("12. Transcript Stats");
+        System.out.println("13. Export Transcripts (NDJSON)");
+        System.out.println("14. Exit");
         System.out.print("Enter your choice: ");
     }
 
@@ -609,6 +630,79 @@ public class EventUtil implements CommandLineRunner {
             System.out.printf("Avg messages-to-solve (levelled claims): %.1f%n",
                 (double) messageSum / messageCount);
         }
+    }
+
+    // Aggregate transcript metrics for an event (Postgres-backed). Distinct from
+    // the level-distribution report above, which is derived from Redis claims.
+    private void transcriptStatsReport() throws IOException {
+        System.out.println("\n--- Transcript Stats ---");
+        if (!transcriptService.isEnabled()) {
+            System.out.println("Transcript capture is disabled "
+                + "(set application.transcripts.enabled=true + a datasource url). Nothing to report.");
+            return;
+        }
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+
+        TranscriptStats stats = transcriptService.statsForEvent(eventName);
+        if (stats == null || stats.getTotalSessions() == 0) {
+            System.out.println("No transcripts found for event '" + eventName + "'.");
+            return;
+        }
+
+        System.out.println("\nEvent: " + eventName + "   total sessions: " + stats.getTotalSessions());
+        System.out.println("Outcomes:");
+        stats.getOutcomeCounts().forEach((k, v) -> System.out.printf("  %-14s %d%n", k, v));
+        System.out.println("Max level reached:");
+        stats.getMaxLevelReachedCounts().forEach((k, v) -> System.out.printf("  Level %d: %d%n", k, v));
+        if (stats.getAvgUserMessages() != null) {
+            System.out.printf("Avg user messages/session: %.1f%n", stats.getAvgUserMessages());
+        }
+    }
+
+    // Dump an event's full transcripts as NDJSON (one JSON object per session,
+    // header + ordered messages) for offline analysis.
+    private void exportTranscripts() throws IOException {
+        System.out.println("\n--- Export Transcripts (NDJSON) ---");
+        if (!transcriptService.isEnabled()) {
+            System.out.println("Transcript capture is disabled "
+                + "(set application.transcripts.enabled=true + a datasource url). Nothing to export.");
+            return;
+        }
+        System.out.print("Enter event name: ");
+        String eventName = reader.readLine();
+        System.out.print("Output file path (blank = stdout): ");
+        String path = reader.readLine();
+
+        List<String> sessionIds = transcriptService.sessionIdsForEvent(eventName);
+        if (sessionIds.isEmpty()) {
+            System.out.println("No transcripts found for event '" + eventName + "'.");
+            return;
+        }
+
+        boolean toFile = path != null && !path.isBlank();
+        Writer out = toFile
+            ? new FileWriter(path, StandardCharsets.UTF_8)
+            : new OutputStreamWriter(System.out, StandardCharsets.UTF_8);
+        int written = 0;
+        try {
+            for (String sessionId : sessionIds) {
+                ChatTranscript transcript = transcriptService.find(sessionId).orElse(null);
+                if (transcript == null) {
+                    continue;
+                }
+                out.write(objectMapper.writeValueAsString(transcript));
+                out.write("\n");
+                written++;
+            }
+            out.flush();
+        } finally {
+            if (toFile) {
+                out.close();
+            }
+        }
+        System.out.println("\nExported " + written + " transcript(s) for event '" + eventName + "'"
+            + (toFile ? " to " + path : ""));
     }
 
     private void displayEventDetails(EventDetails eventDetails) {

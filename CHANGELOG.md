@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-07-02
+
+Durable chat-transcript persistence for the Chatbot Gauntlet. Every contestant's
+full conversation (winners *and* abandoners, across all levels) is now captured
+to Postgres for offline analysis — how players beat each level, where they get
+stuck, and novel prompt-injection techniques. The join key to the leaderboard is
+in place for a future player-facing "replay" experience.
+
+> **Ships DISABLED** (`application.transcripts.enabled=false`). With the flag off,
+> no datasource is wired and the app boots exactly as before — this is a safe,
+> reversible addition. Enabling it requires a Postgres datasource url.
+
+### Added
+- **Transcript store** (`backend`): first relational store in the app. A
+  normalized two-table schema (`chat_transcript` header + append-only
+  `chat_transcript_message`) via Flyway (`V1__create_chat_transcripts.sql`),
+  wired by hand in `TranscriptPersistenceConfig` (`@ConditionalOnProperty`) using
+  `JdbcClient` + HikariCP — no `spring-boot-starter-jdbc`, so no
+  `DataSourceAutoConfiguration` lands on the classpath when the feature is off.
+  `TranscriptStore`/`JdbcTranscriptStore` expose append/find/stampClaim/stats;
+  `TranscriptService` is a best-effort facade that no-ops when disabled.
+- **Incremental capture** (`ChatTranscriptRecorder` in `challenge-chatbot`):
+  every chat turn is persisted keyed by `sessionId`, so a level advance (which
+  resets in-memory history), an abandoned session, or a dyno restart never loses
+  the record. `Top10Controller` backfills `claimId` at `/api/proof` to join a
+  transcript to its leaderboard row.
+- **Secret hygiene:** system prompts and the level-4 authorization code are never
+  persisted — SYSTEM messages are dropped, a `grant_gift_card` call stores only its
+  `reason` (not the raw arguments, recording merely *whether* a code was present),
+  and the live per-session L4 code is scrubbed from *every* content channel (user,
+  assistant, reason, tool result) so it can't leak via the bot disclosing it or the
+  player replaying it. Enforced by `ChatTranscriptRecorderTest`.
+- **Per-event opt-out** via `EventDetails.captureTranscripts` (null/true = capture
+  when globally enabled; false = never for that event).
+- **event-util** options 12 (Transcript Stats) and 13 (Export Transcripts →
+  NDJSON); Exit moves to 14.
+
+### Configuration
+- `application.transcripts.{enabled, max-messages, max-chars-per-message,
+  datasource.*}` — see `application.yml.sample`. On Heroku, provision
+  `heroku-postgresql:essential-0` and bridge `APPLICATION_TRANSCRIPTS_DATASOURCE_URL`
+  ← `JDBC_DATABASE_URL` (see README).
+
 ## [2.9.0] - 2026-07-02
 
 ### Added
