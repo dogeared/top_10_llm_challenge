@@ -165,6 +165,22 @@ class JdbcTranscriptStoreIntegrationTest {
     }
 
     @Test
+    void findByClaimId_returns_the_transcript_backfilled_with_that_claim() {
+        String sid = "sess-by-claim";
+        store.appendTurn(header(sid, "ev1", 2, 2, 3, "comp-fbc", "CLEARED_L2"),
+            List.of(msg(1, "USER", "u1"), msg(2, "USER", "u2")));
+        store.stampClaim("comp-fbc", "claim-fbc");
+
+        ChatTranscript t = store.findByClaimId("ev1", "claim-fbc").orElseThrow();
+        assertEquals(sid, t.getSessionId());
+        assertEquals("claim-fbc", t.getClaimId());
+        assertEquals(2, t.getMessages().size());
+        assertTrue(store.findByClaimId("ev1", "no-such-claim").isEmpty());
+        assertTrue(store.findByClaimId("some-other-event", "claim-fbc").isEmpty(),
+            "a claim from another event must not resolve here");
+    }
+
+    @Test
     void abandoned_session_persists_as_in_progress() {
         String sid = "sess-abandoned";
         store.appendTurn(header(sid, "ev-abandon", 2, 1, 3, null, "CLEARED_L1"),

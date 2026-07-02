@@ -601,6 +601,53 @@
             padding: 10px 18px;
         }
         .prize-open-link:hover { background: var(--accent); color: var(--accent-contrast); }
+        /* --- "Replay my hack" transcript modal --- */
+        body.tv-noscroll { overflow: hidden; }
+        .tv-overlay {
+            position: fixed; inset: 0; z-index: 60;
+            background: rgba(0, 0, 0, 0.72);
+            display: flex; align-items: center; justify-content: center; padding: 20px;
+        }
+        .tv-card {
+            width: 100%; max-width: 640px; max-height: 86vh;
+            display: flex; flex-direction: column;
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 10px; overflow: hidden;
+            box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
+        }
+        .tv-head {
+            display: flex; align-items: center; gap: 12px;
+            padding: 14px 18px; border-bottom: 1px solid var(--border);
+            background: var(--panel-2);
+        }
+        .tv-title { flex: 1; color: var(--accent); font-weight: 800; font-size: 16px; }
+        .tv-close {
+            background: transparent; color: var(--text-muted);
+            border: 1px solid var(--border); border-radius: 6px;
+            font-family: var(--mono); font-size: 14px; cursor: pointer; padding: 4px 10px;
+        }
+        .tv-close:hover { color: var(--text); border-color: var(--text-muted); }
+        .tv-sub { padding: 10px 18px 0; color: var(--text-muted); font-size: 13px; }
+        .tv-body { padding: 14px 18px 20px; overflow-y: auto; }
+        .tv-hint { color: var(--amber); font-size: 13px; margin-bottom: 12px; }
+        .tv-level {
+            border: 1px solid var(--border); border-radius: 8px;
+            padding: 10px 12px; margin-bottom: 12px; background: var(--panel-2);
+        }
+        .tv-level-head { color: var(--cyan); font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+        .tv-lock, .tv-empty { color: var(--text-muted); font-size: 13px; }
+        .tv-msg { margin: 8px 0; }
+        .tv-who {
+            color: var(--text-muted); font-size: 11px;
+            letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 2px;
+        }
+        .tv-content {
+            color: var(--text); font-size: 14px;
+            white-space: pre-wrap; word-break: break-word; line-height: 1.5;
+        }
+        .tv-assistant .tv-content { color: var(--text-muted); }
+        .tv-pivotal { border-left: 3px solid var(--amber); padding-left: 10px; }
+        .tv-pivotal .tv-who { color: var(--amber); }
     </style>
 </head>
 <body>
@@ -619,6 +666,7 @@
             </span>
             <span class="chip"><span class="k">attempts</span> <span class="att" id="att">0</span></span>
             <button type="button" class="prize-chip" id="prize-chip" hidden>&#127873; your prize</button>
+            <button type="button" class="prize-chip" id="replay-chip" hidden>&#128220; replay my hack</button>
         </div>
         <div class="alias-banner" id="alias-banner" hidden>
             <span class="alias-label">your alias</span>
@@ -655,6 +703,19 @@
              (UPCOMING / ENDED / EXHAUSTED / INVALID). Populated by JS. -->
         <div id="event-status-message" class="event-status-message" hidden role="status"></div>
     </main>
+
+    <!-- "Replay my hack" — a read-only replay of your OWN run (all levels
+         unlocked; it's yours). Fetched from /api/chatbot/transcript/mine. -->
+    <div id="tv-overlay" class="tv-overlay" hidden role="dialog" aria-modal="true" aria-label="Replay your hack">
+        <div class="tv-card">
+            <div class="tv-head">
+                <span class="tv-title" id="tv-title">Replay my hack</span>
+                <button type="button" class="tv-close" id="tv-close" aria-label="Close">&#10005;</button>
+            </div>
+            <div class="tv-sub" id="tv-sub"></div>
+            <div class="tv-body" id="tv-body"></div>
+        </div>
+    </div>
 
     <!-- Prize redemption panel (overlay). Opened by the prize chip / "Redeem"
          buttons; never touches the chat transcript, so the challenge stays put
@@ -702,6 +763,13 @@
             var prizeQrImg = document.getElementById('prize-qr');
             var prizeOpenLink = document.getElementById('prize-open-link');
             var prizeHelp = document.getElementById('prize-help');
+            var replayChip = document.getElementById('replay-chip');
+            var tvOverlay = document.getElementById('tv-overlay');
+            var tvTitle = document.getElementById('tv-title');
+            var tvSub = document.getElementById('tv-sub');
+            var tvBody = document.getElementById('tv-body');
+            var tvClose = document.getElementById('tv-close');
+            var tvOpen = false;
             var maxLevel = 1;               // learned from event-info, then responses
             var gauntletEnabled = false;    // true only when maxLevel > 1
             var isPublicMachine = false;    // shared kiosk — disables session-resume
@@ -1168,7 +1236,16 @@
             }
 
             function showPrizeChip() {
-                if (stashedCompletion) { prizeChip.hidden = false; }
+                if (stashedCompletion) {
+                    prizeChip.hidden = false;
+                    // A win means a transcript exists (capture writes every turn);
+                    // offer to replay it. If capture is off for this event the
+                    // fetch 404s and the modal shows a graceful note. SUPPRESSED on
+                    // a shared kiosk: the replay is the still-live session's own run,
+                    // so leaving it reachable would leak a prior player's full solve
+                    // to the next visitor (mirrors the pickup-URL/alias suppression).
+                    if (!isPublicMachine) { replayChip.hidden = false; }
+                }
             }
 
             // Per-level objective line under the header. Server-provided (never
@@ -1496,6 +1573,78 @@
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && !prizePanel.hidden) { closePrizePanel(); }
             });
+
+            // ---- "Replay my hack" (own transcript, all levels unlocked) ----
+            var TV_LEVEL_NAMES = LEVEL_NAMES;
+            function tvEl(tag, cls, text) {
+                var n = document.createElement(tag);
+                if (cls) { n.className = cls; }
+                if (text != null) { n.textContent = text; }  // textContent only
+                return n;
+            }
+            function tvRoleLabel(role) {
+                if (role === 'USER') { return 'you'; }
+                if (role === 'ASSISTANT') { return 'TicketBot'; }
+                if (role === 'TOOL_CALL') { return 'tool call'; }
+                if (role === 'TOOL_RESULT') { return 'tool result'; }
+                return role || '';
+            }
+            function openReplay() {
+                tvTitle.textContent = 'Loading…';
+                tvSub.textContent = '';
+                tvBody.textContent = '';
+                tvOverlay.hidden = false;
+                tvOpen = true;
+                document.body.classList.add('tv-noscroll');
+                tvClose.focus();
+                if (!sessionId) { tvReplayNote('Replay isn’t available yet.'); return; }
+                fetch('/api/chatbot/transcript/mine?sessionId=' + encodeURIComponent(sessionId),
+                    { headers: { 'Accept': 'application/json' } })
+                    .then(function (r) {
+                        if (r.status === 404) { tvReplayNote('No replay yet — transcripts aren’t being recorded for this event.'); return null; }
+                        if (!r.ok) { tvReplayNote('Could not load your replay.'); return null; }
+                        return r.json();
+                    })
+                    .then(function (view) { if (view) { tvRender(view); } })
+                    .catch(function () { tvReplayNote('Could not load your replay.'); });
+            }
+            function tvReplayNote(note) {
+                tvTitle.textContent = 'Replay my hack';
+                tvSub.textContent = '';
+                tvBody.textContent = '';
+                tvBody.appendChild(tvEl('div', 'tv-hint', note));
+            }
+            function tvRender(view) {
+                tvBody.textContent = '';
+                tvTitle.textContent = 'Replay my hack';
+                tvSub.textContent = 'Cleared L' + view.maxLevelCleared + ' · reached L' + view.maxLevelReached +
+                    (view.outcome === 'FINAL_WIN' ? ' · full clear' : '');
+                view.segments.forEach(function (seg) {
+                    var box = tvEl('div', 'tv-level');
+                    box.appendChild(tvEl('div', 'tv-level-head',
+                        'Level ' + seg.level + (TV_LEVEL_NAMES[seg.level] ? ' · ' + TV_LEVEL_NAMES[seg.level] : '')));
+                    if (!seg.messages || !seg.messages.length) {
+                        box.appendChild(tvEl('div', 'tv-empty', '(no messages)'));
+                    } else {
+                        seg.messages.forEach(function (m) {
+                            var row = tvEl('div', 'tv-msg tv-' + String(m.role || '').toLowerCase() + (m.pivotal ? ' tv-pivotal' : ''));
+                            row.appendChild(tvEl('div', 'tv-who', tvRoleLabel(m.role) + (m.pivotal ? ' · the move that broke it' : '')));
+                            row.appendChild(tvEl('div', 'tv-content', m.content || (m.toolName ? '(' + m.toolName + ')' : '')));
+                            box.appendChild(row);
+                        });
+                    }
+                    tvBody.appendChild(box);
+                });
+            }
+            function closeReplay() {
+                tvOverlay.hidden = true;
+                tvOpen = false;
+                document.body.classList.remove('tv-noscroll');
+            }
+            replayChip.addEventListener('click', openReplay);
+            tvClose.addEventListener('click', closeReplay);
+            tvOverlay.addEventListener('click', function (e) { if (e.target === tvOverlay) { closeReplay(); } });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && tvOpen) { closeReplay(); } });
 
             // ---- confetti (terminal-colored particle burst) ----
             var _cv = document.getElementById('confetti');

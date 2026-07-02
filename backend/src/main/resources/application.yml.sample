@@ -69,9 +69,19 @@ bucket4j:
               refill-capacity: 1
               time: 1
               unit: minutes
-    # Chat (everything under /api/chatbot/ EXCEPT /advance): tuned to 15/min for
-    # smooth multi-message play at a staffed booth (decision D3).
-    - url: '/api/chatbot/(?!advance$).*'
+    # Read-only transcript views (leaderboard drill-in + "replay my hack"). Their
+    # own generous bucket so browsing transcripts never spends the chat budget —
+    # same rationale as /advance. Must be excluded from the chat pattern below.
+    - url: '/api/chatbot/transcript.*'
+      rate-limits:
+        - bandwidths:
+            - capacity: 30
+              refill-capacity: 1
+              time: 1
+              unit: minutes
+    # Chat (everything under /api/chatbot/ EXCEPT /advance and /transcript*):
+    # tuned to 15/min for smooth multi-message play at a staffed booth (decision D3).
+    - url: '/api/chatbot/(?!advance$)(?!transcript).*'
       rate-limits:
         - bandwidths:
             - capacity: 15

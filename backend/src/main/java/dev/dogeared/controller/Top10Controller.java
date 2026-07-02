@@ -12,6 +12,7 @@ import dev.dogeared.model.CompletionMeta;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.LeaderboardEntry;
+import dev.dogeared.model.TranscriptExposure;
 import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
@@ -335,12 +336,16 @@ public class Top10Controller {
             List<ClaimRecord> claimRecords = tokenService.getClaimsByPattern(keyPattern, numLeaderboard);
 
             List<LeaderboardEntry> leaderboardEntries = new ArrayList<>(claimRecords.stream()
-                .map(claimRecord -> new LeaderboardEntry(
-                    AliasUtils.generateAlias(claimRecord.getClaimId()),
-                    claimRecord.getTimestamp(),
-                    claimRecord.getMaxLevel(),
-                    claimRecord.getMessages()
-                ))
+                .map(claimRecord -> {
+                    LeaderboardEntry entry = new LeaderboardEntry(
+                        AliasUtils.generateAlias(claimRecord.getClaimId()),
+                        claimRecord.getTimestamp(),
+                        claimRecord.getMaxLevel(),
+                        claimRecord.getMessages());
+                    // Join key for the transcript drill-in (data-claim-id on the row).
+                    entry.setClaimId(claimRecord.getClaimId());
+                    return entry;
+                })
                 .toList());
 
             int actualWinners = leaderboardEntries.size();
@@ -378,6 +383,7 @@ public class Top10Controller {
                     .replace("{{RANK}}", String.valueOf(rank++))
                     .replace("{{AVATAR_URL}}", robohashUrl)
                     .replace("{{COMPLETION_ID}}", entry.getId())
+                    .replace("{{CLAIM_ID}}", entry.getClaimId() == null ? "" : entry.getClaimId())
                     .replace("{{TIMESTAMP}}", formattedTimestamp)
                     .replace("{{LEVEL}}", levelText)
                     .replace("{{MESSAGES}}", messagesText);
@@ -423,13 +429,20 @@ public class Top10Controller {
                 );
             }
 
+            // A small head script drives the page: (1) which exposure the event
+            // uses, so rows are only made clickable when transcripts are shown;
+            // (2) a JS-driven reload rather than <meta http-equiv="refresh"> so
+            // the drill-in can pause auto-refresh while a viewer reads a transcript
+            // (a hard meta refresh would close the modal).
+            TranscriptExposure exposure = TranscriptExposure.parse(eventDetails.getTranscriptExposure());
+            StringBuilder headScript = new StringBuilder("<script>window.__transcriptExposure=\"")
+                .append(exposure.name().toLowerCase()).append("\";");
             Integer refreshInterval = eventDetails.getLeaderboardRefresh();
             if (refreshInterval != null && refreshInterval > 0) {
-                String metaRefresh = "<meta http-equiv=\"refresh\" content=\"" + refreshInterval + "\">";
-                html = html.replace("{{META_REFRESH}}", metaRefresh);
-            } else {
-                html = html.replace("{{META_REFRESH}}", "");
+                headScript.append("window.__lbRefreshSeconds=").append(refreshInterval).append(";");
             }
+            headScript.append("</script>");
+            html = html.replace("{{META_REFRESH}}", headScript.toString());
 
             return ResponseEntity
                 .status(HttpStatus.OK)

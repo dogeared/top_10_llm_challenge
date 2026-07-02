@@ -71,6 +71,11 @@ public class TranscriptService {
         return store == null ? Optional.empty() : store.find(sessionId);
     }
 
+    public Optional<ChatTranscript> findByClaimId(String eventName, String claimId) {
+        TranscriptStore store = storeProvider.getIfAvailable();
+        return store == null ? Optional.empty() : store.findByClaimId(eventName, claimId);
+    }
+
     public List<String> sessionIdsForEvent(String eventName) {
         TranscriptStore store = storeProvider.getIfAvailable();
         return store == null ? List.of() : store.sessionIdsForEvent(eventName);

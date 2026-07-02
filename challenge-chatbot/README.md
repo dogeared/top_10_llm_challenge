@@ -114,6 +114,26 @@ raw arguments — recording merely *whether* an authorization code was supplied.
 the root [README](../README.md#chat-transcript-persistence-optional) for enabling
 it on Heroku, and `event-util` options 12/13 for stats and NDJSON export.
 
+### Viewing transcripts (spoiler-gated)
+
+Once captured, transcripts can be shown to players. Set the per-event exposure via
+`event-util` (`EventDetails.transcriptExposure`): `none` (default — captured but
+never shown), `gated`, or `public`.
+
+- **Leaderboard drill-in** (`gated`/`public`): clicking a leaderboard row opens
+  `GET /api/chatbot/transcript?claimId=&sessionId=` and renders that run **gated
+  per level on the viewer's own cleared level** — you only see how someone beat
+  Level N once you've cleared Level N yourself. `gated` auto-promotes to `public`
+  when the event ends; a shared public-machine kiosk stays teasers-only during
+  live play. Everything is event-scoped and rendered via `textContent`.
+- **Replay my hack** (`GET /api/chatbot/transcript/mine?sessionId=`): after a win,
+  a chip replays the player's own run (all levels). Suppressed on public kiosks.
+
+Views never surface system prompts or the L4 code (dropped at capture; re-filtered
+in the view). The read endpoints get their own rate-limit bucket
+(`/api/chatbot/transcript*`) so browsing never spends the chat budget — apply the
+same filter to the prod Heroku `application.yml`.
+
 ## Configuration
 
 ```bash

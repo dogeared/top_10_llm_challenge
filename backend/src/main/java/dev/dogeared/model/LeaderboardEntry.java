@@ -9,6 +9,10 @@ public class LeaderboardEntry {
     // leaderboard renders a placeholder glyph in that case.
     private Integer maxLevel;
     private Integer messages;
+    // The row's claim id — the join key the drill-in uses to fetch this
+    // contestant's transcript. Null for placeholder rows. Not sensitive on its
+    // own (claiming a prize also requires the signed claim token).
+    private String claimId;
 
     public LeaderboardEntry() {}
 
@@ -53,5 +57,13 @@ public class LeaderboardEntry {
 
     public void setMessages(Integer messages) {
         this.messages = messages;
+    }
+
+    public String getClaimId() {
+        return claimId;
+    }
+
+    public void setClaimId(String claimId) {
+        this.claimId = claimId;
     }
 }

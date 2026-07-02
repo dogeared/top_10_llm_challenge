@@ -379,6 +379,39 @@ class StaticChatbotPageTest {
     }
 
     @Test
+    void chatbotPage_wires_replay_my_hack() {
+        // "Replay my hack" surfaces the player's own transcript (all levels
+        // unlocked) in a modal. Assert the chip, the modal dialog, the endpoint,
+        // and the open/render wiring are present so a refactor trips at CI time.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+        Document doc = Jsoup.parse(body);
+
+        Element chip = doc.selectFirst("#replay-chip");
+        assertThat(chip).as("#replay-chip missing").isNotNull();
+        assertThat(chip.hasAttr("hidden"))
+            .as("#replay-chip should start hidden until a win").isTrue();
+
+        Element overlay = doc.selectFirst("#tv-overlay");
+        assertThat(overlay).as("#tv-overlay (replay modal) missing").isNotNull();
+        assertThat(overlay.attr("role")).isEqualTo("dialog");
+        assertThat(overlay.hasAttr("hidden"))
+            .as("#tv-overlay should start hidden").isTrue();
+
+        assertThat(body).as("openReplay must be present in inline JS").contains("openReplay");
+        assertThat(body).as("the own-transcript endpoint must be wired")
+            .contains("/api/chatbot/transcript/mine");
+        // Transcript content is prompt-injectable player/model text — must be
+        // rendered via textContent (the innerHTML guard test covers the file-wide
+        // invariant; this documents the replay renderer relies on it too).
+        assertThat(body).as("tvRender must be present").contains("tvRender");
+    }
+
+    @Test
     void chatbotPage_declaresUtf8Charset() {
         // Same bug class as the leaderboard mojibake fix: the served page carries
         // non-ASCII glyphs (em dash, middle dot, arrows), so it must declare UTF-8
