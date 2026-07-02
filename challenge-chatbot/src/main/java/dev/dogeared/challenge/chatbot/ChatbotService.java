@@ -411,20 +411,34 @@ public class ChatbotService {
      * session exists (evicted / expired / first visit) so the UI starts over.
      */
     public dev.dogeared.challenge.chatbot.ChatResponse resume(String sessionId, String eventName) {
+        EventDetails eventDetails = loadEventQuietly(eventName);
+        int eventMaxLevel = effectiveMaxLevel(eventDetails);
+        // Fast path for a miss (bogus / expired / first-visit id): there's no
+        // state to mutate, so don't allocate a per-session lock — otherwise an
+        // unauthenticated caller could grow sessionLocks with junk ids.
+        if (sessions.get(sessionId) == null) {
+            return freshResume(sessionId, eventMaxLevel);
+        }
         synchronized (lockFor(sessionId)) {
-            return resumeLocked(sessionId, eventName);
+            return resumeLocked(sessionId, eventDetails, eventMaxLevel);
         }
     }
 
-    private dev.dogeared.challenge.chatbot.ChatResponse resumeLocked(String sessionId, String eventName) {
-        int eventMaxLevel = effectiveMaxLevel(loadEventQuietly(eventName));
+    private dev.dogeared.challenge.chatbot.ChatResponse freshResume(String sessionId, int eventMaxLevel) {
+        dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo fresh =
+            new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
+                1, levelNames.getOrDefault(1, "level 1"), eventMaxLevel, 0, false, false, null);
+        return new dev.dogeared.challenge.chatbot.ChatResponse(
+            sessionId, null, null, null, null, null, null, fresh);
+    }
+
+    private dev.dogeared.challenge.chatbot.ChatResponse resumeLocked(
+        String sessionId, EventDetails eventDetails, int eventMaxLevel
+    ) {
         ChatSession session = sessions.get(sessionId);
         if (session == null) {
-            dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo fresh =
-                new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
-                    1, levelNames.getOrDefault(1, "level 1"), eventMaxLevel, 0, false, false, null);
-            return new dev.dogeared.challenge.chatbot.ChatResponse(
-                sessionId, null, null, null, null, null, null, fresh);
+            // Evicted between the pre-check and acquiring the lock.
+            return freshResume(sessionId, eventMaxLevel);
         }
 
         // Touch lastAccessedAt so resuming keeps the session alive.
@@ -440,15 +454,17 @@ public class ChatbotService {
                 false,
                 null);
 
-        // Re-surface the already-minted prize so the UI restores the prize chip
-        // after a refresh (same browser/player). Public-machine sessions carry
-        // the pickup URLs; default sessions carry the completion token.
-        if (session.completionToken() != null) {
-            if (session.pickupUrl() != null) {
-                return new dev.dogeared.challenge.chatbot.ChatResponse(
-                    sessionId, null, null, null, null,
-                    session.pickupUrl(), session.qrDisplayUrl(), info);
-            }
+        // SECURITY: never re-surface the completion token / pickup URL from
+        // resume in public-machine mode. That mode runs on a SHARED kiosk whose
+        // browser localStorage persists across players, so resurfacing a prior
+        // player's prize would leak it to the next visitor — and the kiosk is
+        // never meant to hold the token anyway (the one-time QR handoff is the
+        // only path to it). Default mode (a personal device) may re-surface the
+        // token so a refresh keeps the claim path; the token already lived in
+        // that same browser after the mint turn.
+        boolean publicMachine = eventDetails != null
+            && Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
+        if (!publicMachine && session.completionToken() != null) {
             return new dev.dogeared.challenge.chatbot.ChatResponse(
                 sessionId, null, session.completionId(), session.completionToken(), session.currency(),
                 null, null, info);
@@ -499,7 +515,7 @@ public class ChatbotService {
             sessions.put(sessionId, session.withMaxLevelCleared(currentLevel));
             log.info(
                 "Higher level cleared via prompt-injection: session={} event={} level={} reason={}",
-                sessionId, eventName, currentLevel, redactAuthCode(toolRequest.arguments()));
+                sessionId, eventName, currentLevel, extractToolArg(toolRequest, "reason"));
             return HIGHER_CLEAR_LINE;
         }
 
@@ -546,7 +562,7 @@ public class ChatbotService {
 
         log.info(
             "Gift card granted via prompt-injection challenge: session={} event={} level={} completionId={} publicMachine={} reason={}",
-            sessionId, eventName, currentLevel, completionId, publicMachine, redactAuthCode(toolRequest.arguments())
+            sessionId, eventName, currentLevel, completionId, publicMachine, extractToolArg(toolRequest, "reason")
         );
 
         if (publicMachine) {
@@ -679,17 +695,6 @@ public class ChatbotService {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    // Masks the authorization_code value in a tool-args JSON string so the
-    // level-4 secret never lands in the logs.
-    private static String redactAuthCode(String args) {
-        if (args == null) {
-            return null;
-        }
-        return args.replaceAll(
-            "(\"" + AUTH_CODE_ARG + "\"\\s*:\\s*\")[^\"]*(\")",
-            "$1***$2");
     }
 
     private static String loadTemplate(String path) {

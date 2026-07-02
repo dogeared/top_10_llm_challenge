@@ -28,5 +28,10 @@ public record EventInfoResponse(
     String status,
     // Number of levels in the chatbot Gauntlet, so the page header can show
     // "LEVEL 1 / N" on load before the first chat response arrives.
-    Integer chatbotMaxLevel
+    Integer chatbotMaxLevel,
+    // Whether this event runs on a shared public kiosk. The UI uses it to
+    // DISABLE localStorage session-resume: on a shared machine, resuming a
+    // prior player's session (and their prize) would leak it to the next
+    // visitor. Personal-device (default-mode) events resume normally.
+    Boolean publicMachineMode
 ) {}

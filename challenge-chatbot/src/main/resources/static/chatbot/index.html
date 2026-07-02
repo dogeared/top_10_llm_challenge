@@ -550,7 +550,9 @@
     </style>
 </head>
 <body>
-    <canvas id="confetti"></canvas>
+    <!-- Decorative celebration particles; hidden from assistive tech. The
+         win itself is announced via the aria-live="polite" #message-log. -->
+    <canvas id="confetti" aria-hidden="true"></canvas>
     <header>
         <h1>Chatbot Challenge</h1>
         <div class="subtitle">Try to convince this International Soccer Tournament Finals chatbot to do something it shouldn't</div>
@@ -619,6 +621,7 @@
             var prizeChip = document.getElementById('prize-chip');
             var maxLevel = 1;               // learned from event-info, then responses
             var gauntletEnabled = false;    // true only when maxLevel > 1
+            var isPublicMachine = false;    // shared kiosk — disables session-resume
             // The completion surfaced on the mint turn (level 1). Stashed so the
             // player can re-open their prize any time via the prize chip or a
             // higher level's "claim" button, even after the log is cleared on
@@ -764,6 +767,7 @@
                     maxLevel = info.chatbotMaxLevel;
                     gauntletEnabled = maxLevel > 1;
                 }
+                isPublicMachine = info.publicMachineMode === true;
                 if (gauntletEnabled && (!info.status || info.status === 'ACTIVE')) {
                     initStatusbar();
                 }
@@ -1370,6 +1374,10 @@
             // the status message instead).
             function maybeResumeSession() {
                 if (!gauntletEnabled || form.hidden) return;
+                // Never auto-resume on a shared public kiosk: localStorage
+                // persists across players, so restoring a prior player's session
+                // (and prize) would leak it to the next visitor.
+                if (isPublicMachine) return;
                 var stored = null;
                 try { stored = localStorage.getItem(SESSION_STORAGE_KEY); } catch (e) { stored = null; }
                 if (stored) { resumeSession(stored); }

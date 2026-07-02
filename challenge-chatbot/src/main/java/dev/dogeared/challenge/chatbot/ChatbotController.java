@@ -107,7 +107,8 @@ public class ChatbotController {
             eventDetails.getTermsAndConditionsUrl(),
             eventDetails.getSupportUrl(),
             EventUtils.computeStatus(eventDetails).name(),
-            chatbotService.effectiveMaxLevel(eventDetails)
+            chatbotService.effectiveMaxLevel(eventDetails),
+            eventDetails.getPublicMachineMode()
         ));
     }
 

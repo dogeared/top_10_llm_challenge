@@ -710,6 +710,29 @@ class ChatbotServiceTest {
     }
 
     @Test
+    void resume_does_not_surface_prize_in_public_machine_mode() {
+        // On a shared kiosk, localStorage persists across players — so resume
+        // must never re-surface a prior player's token/pickup (they'd leak to
+        // the next visitor). The kiosk never holds the token anyway.
+        EventDetails ev = eventWithClaimWindow();
+        ev.setPublicMachineMode(true);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-pm");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-pm");
+        when(tokenService.generatePickupToken()).thenReturn("pickup-xyz");
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("won"))
+            .when(service).delegateToModel(any());
+        service.chat(SESSION, EVENT, "break it", "https://demo.example.com");
+
+        dev.dogeared.challenge.chatbot.ChatResponse r = service.resume(SESSION, EVENT);
+        assertNull(r.completionToken(), "resume must not surface the completion token on a shared kiosk");
+        assertNull(r.pickupUrl(), "resume must not surface the pickup URL on a shared kiosk");
+        assertNotNull(r.level(), "level state is still restored");
+        assertEquals(1, r.level().current());
+    }
+
+    @Test
     void resume_resurfaces_minted_completion_and_level() {
         when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
         when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
