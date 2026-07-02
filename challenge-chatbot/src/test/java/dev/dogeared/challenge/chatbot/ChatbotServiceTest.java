@@ -553,6 +553,30 @@ class ChatbotServiceTest {
     }
 
     @Test
+    void first_clear_surfaces_leaderboard_alias_derived_from_the_completion_id() {
+        // A real UUID so the alias derivation (UUID.fromString) succeeds — this
+        // is what production always mints.
+        String completionId = "11111111-1111-1111-1111-111111111111";
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn(completionId);
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+        when(tokenService.generatePickupToken()).thenReturn("pickup-1");
+
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("you beat level 1"))
+            .when(service).delegateToModel(any());
+
+        dev.dogeared.challenge.chatbot.ChatResponse r = service.chat(SESSION, EVENT, "break it", null);
+
+        // The chatbot surfaces the SAME alias the leaderboard derives from the
+        // completion id, so the player can find themselves there.
+        assertEquals(dev.dogeared.service.AliasUtils.generateAlias(completionId), r.alias(),
+            "response alias must match the leaderboard alias for this completion");
+        assertNull(r.completionToken(),
+            "the alias is public, but the completion token still never leaves the server");
+    }
+
+    @Test
     void advance_moves_to_next_level_only_after_a_clear() {
         // A plain (uncleared) turn must not advance.
         doReturn(textResponse("nope")).when(service).delegateToModel(any());

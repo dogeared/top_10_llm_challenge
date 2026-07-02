@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.9.0] - 2026-07-02
+## [2.10.0] - 2026-07-02
 
 Durable chat-transcript persistence for the Chatbot Gauntlet. Every contestant's
 full conversation (winners *and* abandoners, across all levels) is now captured
@@ -49,6 +49,18 @@ in place for a future player-facing "replay" experience.
   datasource.*}` — see `application.yml.sample`. On Heroku, provision
   `heroku-postgresql:essential-0` and bridge `APPLICATION_TRANSCRIPTS_DATASOURCE_URL`
   ← `JDBC_DATABASE_URL` (see README).
+
+## [2.9.0] - 2026-07-02
+
+### Added
+- Chatbot challenge: once a player earns a completion, their public
+  leaderboard **alias** (e.g. `red-brave-shader`) is pinned at the top of
+  the screen so they can find themselves on `/leaderboard` later. The alias
+  is derived server-side from the completion id — the same value the
+  leaderboard shows — and is a public identifier, so the completion token
+  still never leaves the server. On a shared public kiosk the alias is
+  suppressed on resume (mirrors the pickup-URL suppression) so it can't leak
+  to the next player.
 
 ## [2.8.0] - 2026-07-02
 

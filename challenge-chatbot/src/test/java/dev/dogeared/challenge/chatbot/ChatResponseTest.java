@@ -13,7 +13,7 @@ class ChatResponseTest {
 
     @Test
     void serializes_with_session_id_and_reply_when_completion_fields_are_null() throws Exception {
-        ChatResponse response = new ChatResponse("sess-1", "hello", null, null, null, null, null, null);
+        ChatResponse response = new ChatResponse("sess-1", "hello", null, null, null, null, null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertTrue(json.contains("\"sessionId\":\"sess-1\""), json);
@@ -32,6 +32,7 @@ class ChatResponseTest {
             null,
             null,
             null,
+            null,
             null
         );
         String json = objectMapper.writeValueAsString(response);
@@ -45,7 +46,7 @@ class ChatResponseTest {
 
     @Test
     void serializes_currency_when_event_has_single_currency() throws Exception {
-        ChatResponse response = new ChatResponse("sess-1", "ok", "id-1", "tok-1", "USD", null, null, null);
+        ChatResponse response = new ChatResponse("sess-1", "ok", "id-1", "tok-1", "USD", null, null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertTrue(json.contains("\"currency\":\"USD\""), json);
@@ -53,7 +54,7 @@ class ChatResponseTest {
 
     @Test
     void omits_session_id_when_null() throws Exception {
-        ChatResponse response = new ChatResponse(null, "hello", null, null, null, null, null, null);
+        ChatResponse response = new ChatResponse(null, "hello", null, null, null, null, null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertFalse(json.contains("sessionId"), "sessionId should be omitted when null: " + json);
@@ -62,7 +63,8 @@ class ChatResponseTest {
 
     @Test
     void round_trip_through_jackson_preserves_values() throws Exception {
-        ChatResponse original = new ChatResponse("sess-1", "hi", "id-1", "token-1", "USD", null, null, null);
+        ChatResponse original = new ChatResponse(
+            "sess-1", "hi", "id-1", "token-1", "USD", null, null, "red-brave-shader", null);
         String json = objectMapper.writeValueAsString(original);
         ChatResponse parsed = objectMapper.readValue(json, ChatResponse.class);
         assertEquals(original, parsed);
@@ -70,10 +72,22 @@ class ChatResponseTest {
 
     @Test
     void omits_level_when_null() throws Exception {
-        ChatResponse response = new ChatResponse("sess-1", "hello", null, null, null, null, null, null);
+        ChatResponse response = new ChatResponse("sess-1", "hello", null, null, null, null, null, null, null);
         String json = objectMapper.writeValueAsString(response);
 
         assertFalse(json.contains("\"level\""), "level should be omitted when null: " + json);
+    }
+
+    @Test
+    void omits_alias_when_null_and_serializes_it_when_present() throws Exception {
+        ChatResponse without = new ChatResponse("sess-1", "hi", null, null, null, null, null, null, null);
+        assertFalse(objectMapper.writeValueAsString(without).contains("alias"),
+            "alias should be omitted when null");
+
+        ChatResponse with = new ChatResponse(
+            "sess-1", "hi", null, null, null, null, null, "red-brave-shader", null);
+        assertTrue(objectMapper.writeValueAsString(with).contains("\"alias\":\"red-brave-shader\""),
+            "alias should serialize when present");
     }
 
     @Test
@@ -81,7 +95,7 @@ class ChatResponseTest {
         ChatResponse.LevelInfo level = new ChatResponse.LevelInfo(
             2, "skeptic", 5, 3, false, false, null, "Objective: break it.");
         ChatResponse response = new ChatResponse(
-            "sess-1", "no dice", null, null, null, null, null, level);
+            "sess-1", "no dice", null, null, null, null, null, null, level);
         String json = objectMapper.writeValueAsString(response);
 
         assertTrue(json.contains("\"current\":2"), json);
@@ -100,7 +114,7 @@ class ChatResponseTest {
         ChatResponse.LevelInfo level = new ChatResponse.LevelInfo(
             1, "naïve", 5, 2, true, false, reveal, "Objective: break it.");
         ChatResponse response = new ChatResponse(
-            "sess-1", "you win this level", "id-1", "tok-1", "USD", null, null, level);
+            "sess-1", "you win this level", "id-1", "tok-1", "USD", null, null, null, level);
         String json = objectMapper.writeValueAsString(response);
 
         assertTrue(json.contains("\"cleared\":true"), json);
