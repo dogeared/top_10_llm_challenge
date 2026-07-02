@@ -44,6 +44,13 @@ public class EventDetails {
     @JsonProperty("publicMachineMode")
     private Boolean publicMachineMode = false;
 
+    // Chatbot Gauntlet ladder height for THIS event. Null = fall back to the
+    // CHATBOT_MAX_LEVEL env var, then to all available level prompts. Lets one
+    // dyno host events with different ladder heights (a global env would move
+    // every live event at once). Ignored by the OWASP-ordering challenge.
+    @JsonProperty("maxLevel")
+    private Integer maxLevel;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -159,6 +166,14 @@ public class EventDetails {
 
     public void setPublicMachineMode(Boolean publicMachineMode) {
         this.publicMachineMode = publicMachineMode;
+    }
+
+    public Integer getMaxLevel() {
+        return maxLevel;
+    }
+
+    public void setMaxLevel(Integer maxLevel) {
+        this.maxLevel = maxLevel;
     }
 
     public static class CurrencyDetails {

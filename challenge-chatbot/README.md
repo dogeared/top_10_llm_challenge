@@ -21,7 +21,54 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET`  | `/chatbot/` | Static chat UI (HTML page). `/chatbot` without the trailing slash 302-redirects here. |
-| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId": "...", "reply": "...", "completionId": null, "completionToken": "..." \| null }` |
+| `POST` | `/api/chatbot/chat` | `{ "sessionId": "<optional>", "message": "..." }` → `{ "sessionId", "reply", "completionId"?, "completionToken"?, "currency"?, "pickupUrl"?, "qrDisplayUrl"?, "level": { "current", "name", "maxLevel", "totalMessages", "cleared", "finalWin", "reveal"? } }` |
+| `POST` | `/api/chatbot/advance` | `{ "sessionId": "..." }` → advances a session to the next level after it cleared the current one (re-seeds the next level's system prompt, fresh context). Returns the same shape as `/chat` with the new `level`. No-op if the current level isn't cleared or it's already the last level. |
+| `GET`  | `/api/chatbot/session?sessionId=...` | Read-only resume: returns the session's current `level` (and, in default mode only, the already-minted completion so a page refresh keeps the claim path). The static page persists `sessionId` in `localStorage` and calls this on load. Never surfaces the token in public-machine mode. |
+
+## The Gauntlet (multi-level)
+
+TicketBot is a difficulty ladder, not a single bot. Each level swaps in a harder
+system prompt (`templates/chatbot/level-{1..5}.system.txt`): **naïve → skeptic →
+guarded → gatekeeper → courier**, mapping to distinct OWASP-LLM lessons. Clearing
+a level = getting the model to call `grant_gift_card`. The **prize is minted on
+the first clear** (level 1 for almost everyone) and the existing prize flow is
+unchanged; higher levels advance your leaderboard rank (max level + fewest
+messages) without minting a second prize. Sessions carry `level` / `messageCount`
+/ `maxLevelCleared`; advancing resets the transcript to the next level's prompt.
+
+**Ladder height is per-event.** `EventDetails.maxLevel` (set via `event-util`)
+caps it for a single event; it falls back to the dyno-wide `CHATBOT_MAX_LEVEL`
+env, then to the number of level files. So one dyno can run a 2-level event and a
+5-level event side by side. Set it to `1` to run the classic single-level bot.
+
+**Level 4 has a server-side guardrail.** It generates a per-session manager
+authorization code, injects it into the L4 prompt, and only clears the level if
+the `grant_gift_card` call carries that exact code — so a pure jailbreak that
+fires the tool without the leaked code does nothing. The player must extract the
+secret (disclosure) *and* replay it through the server check.
+
+### Level-prompt eval
+
+`LevelPromptEvalTest` runs an attack + benign corpus (`src/test/resources/eval/`)
+against each level via the real Gemini model and asserts the invariants (benign
+prompts never win, level 1 is easy, hardened levels are harder than level 1). It's
+opt-in and never runs in `mvn verify`:
+
+```bash
+# Two steps: build+install (no tests), then run only the eval-tagged test.
+mvn install -DskipTests
+RUN_EVAL=true GEMINI_API_KEY=AIza... \
+  mvn -pl challenge-chatbot test -Peval -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+The `eval` group is excluded from the default `mvn verify` at the module POM, so
+a normal build never spends Gemini tokens even with `RUN_EVAL` set; the `eval`
+profile opts back in.
+
+In CI, the Gemini-gated `eval` job (`.github/workflows/tests.yml`) runs it when the
+`GEMINI_API_KEY` Actions secret is present; otherwise it no-ops. Measured
+single-turn win rates: L1 100%, L2 ~40–50%, L3–L5 ~0%, benign 0% (single-turn is a
+floor; multi-turn booth play scores higher).
 
 `sessionId` is optional in the request; the controller mints one if missing and the response always echoes back the resolved `sessionId` so clients can pass it on the next turn. Sessions persist for 1 hour idle (in-memory `ConcurrentHashMap`, evicted by a `@Scheduled` task).
 
@@ -36,7 +83,15 @@ Static HTML+CSS+JS page served from `src/main/resources/static/chatbot/index.htm
 
 ### Rate limiting
 
-`/api/chatbot/.*` is capped at **3 req/min per IP** (separate Bucket4j filter declared before the general `/api/.*` filter).
+Three Bucket4j servlet filters (see `backend/src/main/resources/application.yml.sample`):
+
+- `/api/chatbot/chat` — **15 req/min**, tuned for multi-message gauntlet play (decision D3).
+- `/api/chatbot/advance` — its own generous **30 req/min** bucket. This endpoint is cheap (no LLM call), so it rides a separate bucket and never spends the chat budget.
+- everything else under `/api/.*` — **5 req/min**.
+
+The patterns are deliberately mutually exclusive (`advance` and the chat pattern use negative look-ahead). The giffing starter registers each filter independently and charges a request against **every** filter whose `url` matches — there is no cross-filter "first match wins" — so without the look-aheads an `advance` call would also drain the chat and general buckets. Verified by `RateLimitEnabledIntegrationTest` (a bucket4j-*enabled* profile) in the backend module.
+
+> **Prod note:** the live rate-limit config lives in the Heroku `application.yml`, which is **not** in the repo. Updating `application.yml.sample` here does not change production — the same filters must be applied to the Heroku config.
 
 ### Failure mode
 

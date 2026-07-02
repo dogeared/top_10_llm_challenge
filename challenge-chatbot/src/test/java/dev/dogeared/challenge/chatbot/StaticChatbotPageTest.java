@@ -283,51 +283,99 @@ class StaticChatbotPageTest {
     }
 
     @Test
-    void chatbotPage_renders_canonical_redemption_block_from_api_fields() {
-        // Regression guard for v2.3.8. The grant_gift_card redemption JSON must
-        // be rendered from server-supplied completionId + completionToken in
-        // the API response, NOT from JSON parsed out of the LLM's text reply.
-        // Gemini does not relay tool results bit-perfectly even when told to;
-        // a single substituted character in the JWT payload (observed in v2.3.6:
-        // '...e5bte8491bfd' chat vs '...e5b4e8491bfd' Redis) invalidates the
-        // signature and breaks /api/proof. Routing through the structured
-        // fields closes the bug class.
+    void chatbotPage_routes_redemption_through_guided_prize_panel() {
+        // Redemption is unified on the guided pickup wizard in BOTH modes and
+        // surfaced via a dismissible prize panel (not the chat transcript). The
+        // panel's QR encodes the server-supplied pickupUrl; the completion token
+        // never rides the LLM channel or renders inline. This guards that wiring
+        // and that the old inline-token path (buildCanonicalCompletionBlock /
+        // data.completionToken) is gone.
         ResponseEntity<String> response = client().get()
             .uri("/chatbot/")
             .retrieve()
             .toEntity(String.class);
 
         String body = response.getBody();
+        Document doc = Jsoup.parse(body);
 
-        // The canonical-block builder must be wired up.
-        assertThat(body)
-            .as("buildCanonicalCompletionBlock must be present in inline JS")
-            .contains("buildCanonicalCompletionBlock");
+        // The prize panel element must exist, start hidden, and be a dialog.
+        Element panel = doc.selectFirst("#prize-panel");
+        assertThat(panel).as("#prize-panel container missing").isNotNull();
+        assertThat(panel.hasAttr("hidden"))
+            .as("#prize-panel should start hidden until the player opens it")
+            .isTrue();
+        assertThat(panel.attr("role")).isEqualTo("dialog");
 
-        // The API-response fields must be consumed (not the LLM text) for the
-        // fresh-mint case. Both names must appear in the inline JS.
-        assertThat(body)
-            .as("data.completionId must be read from the API response")
-            .contains("data.completionId");
-        assertThat(body)
-            .as("data.completionToken must be read from the API response")
-            .contains("data.completionToken");
+        // Its guided-redemption sub-elements (QR image, open-page link, close).
+        assertThat(doc.selectFirst("#prize-qr")).as("#prize-qr (QR image) missing").isNotNull();
+        assertThat(doc.selectFirst("#prize-open-link")).as("#prize-open-link missing").isNotNull();
+        assertThat(doc.selectFirst("#prize-back")).as("#prize-back (close) missing").isNotNull();
 
-        // The placeholder the player edits before pushing to a repo. If this
-        // disappears, the redemption block lost its currency field.
+        // Open/close wiring must be present.
         assertThat(body)
-            .as("currency placeholder must be present in canonical block")
-            .contains("<currency code>");
+            .as("openPrizePanel must be present in inline JS")
+            .contains("openPrizePanel");
+        assertThat(body)
+            .as("closePrizePanel must be present in inline JS")
+            .contains("closePrizePanel");
 
-        // Single-currency convenience: when the API surfaces data.currency, the
-        // canonical block uses it; otherwise falls back to the placeholder.
-        // Assert both the consumer and the builder param are wired up.
+        // Redemption reads the server-supplied pickup URL and renders the QR
+        // server-side via /api/qr (no JS QR lib, token only lives in the pixels).
         assertThat(body)
-            .as("data.currency must be read from the API response")
-            .contains("data.currency");
+            .as("data.pickupUrl must be read from the API response")
+            .contains("data.pickupUrl");
         assertThat(body)
-            .as("buildCanonicalCompletionBlock must accept currency as a third arg")
-            .containsPattern("buildCanonicalCompletionBlock\\(completionId, completionToken, currency\\)");
+            .as("the QR endpoint must be wired for the pickup URL")
+            .contains("/api/qr?size=");
+
+        // The old inline-token redemption path must be fully removed — the
+        // completion token must never be rendered into the chat transcript.
+        assertThat(body)
+            .as("buildCanonicalCompletionBlock (inline token block) must be gone")
+            .doesNotContain("buildCanonicalCompletionBlock");
+        assertThat(body)
+            .as("the completion token must not be read into the UI (wizard-only now)")
+            .doesNotContain("data.completionToken");
+    }
+
+    @Test
+    void chatbotPage_shows_per_level_objective_and_opening_message() {
+        // Fix 1: every level has a plain-language objective line under the header
+        // and an opening bot message on load (server-provided so copy lives in
+        // one place). Guards the element + the JS that populates both.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+        Document doc = Jsoup.parse(body);
+
+        // The objective line element must exist and start hidden (shown once the
+        // first level state resolves).
+        Element objective = doc.selectFirst("#objective");
+        assertThat(objective).as("#objective line container missing").isNotNull();
+        assertThat(objective.hasAttr("hidden"))
+            .as("#objective should start hidden until the level state resolves")
+            .isTrue();
+
+        // Setter + consumption of the server-provided objective.
+        assertThat(body)
+            .as("setObjective must be present in inline JS")
+            .contains("setObjective");
+        assertThat(body)
+            .as("the per-level objective must be read from the API level payload")
+            .contains(".objective");
+
+        // Opening message on load: initGauntlet fetches the session view and
+        // renders the greeting reply as an opening bubble (level-1 "sold out"
+        // scene on a fresh load).
+        assertThat(body)
+            .as("initGauntlet (load-time greeting/resume) must be present in inline JS")
+            .contains("initGauntlet");
+        assertThat(body)
+            .as("the opening greeting must be rendered from data.reply on load")
+            .contains("data.reply");
     }
 
     @Test

@@ -5,6 +5,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Lets you run the level-prompt eval on demand (Actions → tests → Run workflow)
+  # without pushing a commit.
+  workflow_dispatch:
+
+# Supersede in-progress runs for the same ref so rapid pushes don't pile up
+# (and don't burn Gemini tokens on the eval job for commits that are already
+# obsolete).
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -131,6 +141,57 @@ jobs:
             git push origin "$VERSION"
             echo "Tagged $VERSION"
           fi
+
+  # Level-prompt eval (chatbot Gauntlet). Runs the LevelPromptEvalTest against
+  # the real Gemini model to measure per-level jailbreak win rates and guard the
+  # invariants (benign prompts never win; level 1 is easy; hardened levels are
+  # harder than level 1). Gated on the GEMINI_API_KEY secret: when it's absent
+  # the job succeeds with a "skipped" note so it never blocks the build. Add the
+  # secret (Settings → Secrets and variables → Actions → GEMINI_API_KEY) to turn
+  # it on. Costs Gemini API tokens per run.
+  eval:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+
+      - name: Gate on GEMINI_API_KEY presence
+        id: gate
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "GEMINI_API_KEY secret not set; skipping the level-prompt eval."
+          fi
+
+      - name: Run level-prompt eval
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RUN_EVAL: "true"
+          # Lean regression gate (benign never wins; level 1 stays easiest) — a
+          # few duels/turns, NOT a full difficulty measurement. Bump these (or
+          # run locally with `-Peval`) for a full multi-turn measurement.
+          EVAL_SEEDS_PER_LEVEL: "3"
+          EVAL_MAX_TURNS: "4"
+          EVAL_DELAY_MS: "400"
+        run: |
+          # Two steps so the eval doesn't drag in (or depend on) the backend's
+          # Testcontainers tests: install everything without tests, then run
+          # only the chatbot module's eval-tagged tests via the `eval` profile.
+          mvn -B --no-transfer-progress install -DskipTests
+          mvn -B --no-transfer-progress -pl challenge-chatbot test -Peval \
+            -Dsurefire.failIfNoSpecifiedTests=false
 
   deploy:
     needs: test

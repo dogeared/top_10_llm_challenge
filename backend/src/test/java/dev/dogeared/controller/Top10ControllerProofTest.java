@@ -4,7 +4,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.CompleteSubmissionRequest;
+import dev.dogeared.model.CompletionMeta;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -31,6 +34,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -875,6 +879,56 @@ class Top10ControllerProofTest {
             verify(tokenService, never()).generateUniqueClaimId();
             verify(tokenService, never()).generateClaimToken(anyString(), any(Date.class));
             verify(tokenService, never()).removeCompletionToken(anyString());
+        }
+    }
+
+    @Nested
+    class MetaCopy {
+
+        @Test
+        void proof_copies_completion_meta_onto_the_stored_claim() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+
+            setupSuccessfulMocks();
+            // Gauntlet completion: skill metrics were recorded against completionId.
+            when(tokenService.getCompletionMeta(VALID_COMPLETION_ID))
+                .thenReturn(new CompletionMeta(4, 11));
+
+            HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            ResponseEntity<String> response = controller.proof(mockRequest, request);
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+
+            // The ClaimRecord persisted to Redis must carry the meta's level/messages.
+            ArgumentCaptor<ClaimRecord> claimCaptor = ArgumentCaptor.forClass(ClaimRecord.class);
+            verify(redisJsonService).set(anyString(), claimCaptor.capture());
+            ClaimRecord stored = claimCaptor.getValue();
+            assertEquals(4, stored.getMaxLevel());
+            assertEquals(11, stored.getMessages());
+        }
+
+        @Test
+        void proof_leaves_skill_metrics_null_when_no_completion_meta() throws Exception {
+            CompleteSubmissionRequest request = new CompleteSubmissionRequest();
+            request.setVerifyUrl(VALID_GITHUB_URL);
+
+            setupSuccessfulMocks();
+            // OWASP-ordering / legacy completion: no meta recorded.
+            when(tokenService.getCompletionMeta(VALID_COMPLETION_ID)).thenReturn(null);
+
+            HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+            ResponseEntity<String> response = controller.proof(mockRequest, request);
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+
+            ArgumentCaptor<ClaimRecord> claimCaptor = ArgumentCaptor.forClass(ClaimRecord.class);
+            verify(redisJsonService).set(anyString(), claimCaptor.capture());
+            ClaimRecord stored = claimCaptor.getValue();
+            assertNull(stored.getMaxLevel());
+            assertNull(stored.getMessages());
         }
     }
 

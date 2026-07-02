@@ -3,6 +3,7 @@ package dev.dogeared.service;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
+import dev.dogeared.model.CompletionMeta;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
@@ -19,7 +20,9 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -136,6 +139,22 @@ public class TokenService {
         return redisTemplate.opsForValue().get(orderSuccessKey);
     }
 
+    // Leaderboard skill metrics for a completion (chatbot Gauntlet). Stored
+    // under a side key with the same TTL as the completion token so it lives
+    // exactly as long as the token is redeemable. Updated on each level clear.
+    public void storeCompletionMeta(String completionId, int maxLevel, int messages) {
+        long expirationMs = configProperties.getApplication().getTokens().getCompletion().getExpiration();
+        String key = KeyStorePrefix.ORDERED_META + ":" + completionId;
+        redisJsonService.set(key, new CompletionMeta(maxLevel, messages), expirationMs, TimeUnit.MILLISECONDS);
+    }
+
+    // Returns the completion's skill metrics, or null when none were recorded
+    // (OWASP ordering completions, or completions minted before this existed).
+    public CompletionMeta getCompletionMeta(String completionId) {
+        String key = KeyStorePrefix.ORDERED_META + ":" + completionId;
+        return redisJsonService.get(key, CompletionMeta.class);
+    }
+
     public boolean isValidCompletionId(String completionId) {
         String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         return redisTemplate.hasKey(orderSuccessKey);
@@ -207,13 +226,36 @@ public class TokenService {
 
         log.debug("Deserialized {} completion records. Will sort and limit to {}", claimRecords.size(), limit);
 
-        // Sort by timestamp (earliest first) and then limit to the requested number
-        // This ensures we get the truly earliest N entries, not just N random entries
+        // Skill-based ranking: highest Gauntlet level first, then fewest
+        // messages to solve, then earliest proof as the final tiebreak. Records
+        // with no level (OWASP ordering / legacy) sort as level 0 and rank
+        // below any levelled entry but are still shown; null message counts and
+        // null/blank/malformed timestamps sort last within a tie (not first).
         return claimRecords.stream()
-                .sorted((a, b) -> DateFormatter.parseTimestamp(a.getTimestamp()).compareTo(
-                        DateFormatter.parseTimestamp(b.getTimestamp())))
+                .sorted(Comparator
+                    .comparingInt((ClaimRecord c) -> c.getMaxLevel() == null ? 0 : c.getMaxLevel())
+                    .reversed()
+                    .thenComparingInt(c -> c.getMessages() == null ? Integer.MAX_VALUE : c.getMessages())
+                    .thenComparing(c -> timestampSortKey(c.getTimestamp())))
                 .limit(limit)
                 .toList();
+    }
+
+    // Timestamp key for the leaderboard tiebreak: a valid ISO-8601 timestamp
+    // sorts ascending (earliest proof wins), while null/blank/unparseable values
+    // sort LAST so a bad timestamp can't jump ahead of legitimate rows.
+    // DateFormatter.parseTimestamp maps these to Instant.MIN, which would sort
+    // them FIRST — wrong for a tiebreak — so we map to Instant.MAX here instead.
+    // Valid timestamps parse identically to DateFormatter.parseTimestamp.
+    private static Instant timestampSortKey(String timestamp) {
+        if (timestamp == null || timestamp.isBlank()) {
+            return Instant.MAX;
+        }
+        try {
+            return Instant.parse(timestamp);
+        } catch (Exception e) {
+            return Instant.MAX;
+        }
     }
 
     public void removeCompletionToken(String completionId) {
