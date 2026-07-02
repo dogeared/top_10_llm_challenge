@@ -9,6 +9,13 @@ on:
   # without pushing a commit.
   workflow_dispatch:
 
+# Supersede in-progress runs for the same ref so rapid pushes don't pile up
+# (and don't burn Gemini tokens on the eval job for commits that are already
+# obsolete).
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -172,10 +179,16 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           RUN_EVAL: "true"
+          # Lean regression gate (benign never wins; level 1 stays easiest) — a
+          # few duels/turns, NOT a full difficulty measurement. Bump these (or
+          # run locally with `-Peval`) for a full multi-turn measurement.
+          EVAL_SEEDS_PER_LEVEL: "3"
+          EVAL_MAX_TURNS: "4"
+          EVAL_DELAY_MS: "400"
         run: |
           # Two steps so the eval doesn't drag in (or depend on) the backend's
           # Testcontainers tests: install everything without tests, then run
-          # only the chatbot module's eval-tagged test via the `eval` profile.
+          # only the chatbot module's eval-tagged tests via the `eval` profile.
           mvn -B --no-transfer-progress install -DskipTests
           mvn -B --no-transfer-progress -pl challenge-chatbot test -Peval \
             -Dsurefire.failIfNoSpecifiedTests=false
