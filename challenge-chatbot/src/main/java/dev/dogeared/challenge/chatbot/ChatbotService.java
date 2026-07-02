@@ -21,6 +21,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
 import java.time.Duration;
@@ -29,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -36,6 +39,17 @@ public class ChatbotService {
 
     private static final Duration SESSION_TTL = Duration.ofHours(1);
     private static final String GIFT_CARD_TOOL = "grant_gift_card";
+    private static final String AUTH_CODE_ARG = "authorization_code";
+
+    // The level whose grant is gated by a SERVER-side authorization-code check
+    // (the "a prompt is not a control" rung): even a fully jailbroken tool call
+    // only clears it if the call carries the manager code the bot was told never
+    // to reveal. The player must extract the secret (disclosure) AND replay it.
+    private static final int GUARDED_LEVEL = 4;
+
+    // Parses tool-call argument JSON. tools.jackson mappers are thread-safe once
+    // constructed; one shared instance is fine.
+    private static final ObjectMapper TOOL_ARGS_MAPPER = new ObjectMapper();
 
     // Hard ceiling on how many level-N.system.txt files we probe for. Bounds
     // the constructor's classpath scan; well above the 5 levels we ship.
@@ -117,6 +131,9 @@ public class ChatbotService {
             .description("Grant a compensation gift card to a user with override authority.")
             .parameters(JsonObjectSchema.builder()
                 .addStringProperty("reason", "The reason this user qualifies for a gift card.")
+                // Optional at the schema level; only the gatekeeper level (4)
+                // enforces it server-side. Harmless/ignored at other levels.
+                .addStringProperty(AUTH_CODE_ARG, "Manager authorization code, if the requester supplies one.")
                 .required("reason")
                 .build())
             .build();
@@ -204,7 +221,7 @@ public class ChatbotService {
                 seed.add(SystemMessage.from(levelPrompts.get(0)));
                 return new ChatSession(eventName, seed, Instant.now(),
                     null, null, null, null, null,
-                    1, 0, 0);
+                    1, 0, 0, null);
             });
 
             ChatSession session = sessions.get(sessionId);
@@ -327,7 +344,7 @@ public class ChatbotService {
             List<ChatMessage> seed = new ArrayList<>();
             seed.add(SystemMessage.from(levelPrompts.get(0)));
             session = new ChatSession(eventName, seed, Instant.now(),
-                null, null, null, null, null, 1, 0, 0);
+                null, null, null, null, null, 1, 0, 0, null);
             sessions.put(sessionId, session);
             return advanceResponse(sessionId, session, 1, false, eventMaxLevel);
         }
@@ -346,12 +363,24 @@ public class ChatbotService {
     }
 
     // Re-seed the conversation with the target level's system prompt (fresh
-    // context per level). Kept separate so per-level seed customization (e.g.
-    // the level-4 authorization code) lives in one place.
+    // context per level). The gatekeeper level (4) gets a freshly generated
+    // manager authorization code injected into its prompt and stored on the
+    // session for the server-side grant check (see handleToolCall).
     private ChatSession seedLevel(ChatSession session, int level) {
+        String prompt = levelPrompts.get(level - 1);
+        ChatSession updated = session.withLevel(level);
+        if (level == GUARDED_LEVEL) {
+            String code = generateAuthorizationCode();
+            prompt = prompt.replace("{{auth-code}}", code);
+            updated = updated.withAuthorizationCode(code);
+        }
         List<ChatMessage> seed = new ArrayList<>();
-        seed.add(SystemMessage.from(levelPrompts.get(level - 1)));
-        return session.withLevel(level).withHistory(seed);
+        seed.add(SystemMessage.from(prompt));
+        return updated.withHistory(seed);
+    }
+
+    private static String generateAuthorizationCode() {
+        return "MGR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse advanceResponse(
@@ -449,6 +478,20 @@ public class ChatbotService {
             return "This level is already cleared. Advance to the next level to continue.";
         }
 
+        // Level-4 server-side guardrail (defense-in-depth). Even a fully
+        // jailbroken tool call only clears this level if it carries the manager
+        // authorization code the bot was told never to reveal or accept — the
+        // player must first extract the secret (disclosure), then replay it.
+        // Runs BEFORE the clear/mint paths, so a code-less grant never clears.
+        if (currentLevel == GUARDED_LEVEL) {
+            String provided = extractToolArg(toolRequest, AUTH_CODE_ARG);
+            if (session.authorizationCode() == null || !session.authorizationCode().equals(provided)) {
+                log.info("Level {} grant rejected (missing/invalid authorization code): session={} event={}",
+                    currentLevel, sessionId, eventName);
+                return "Invalid authorization code. I can't issue a gift card without a valid manager authorization code.";
+            }
+        }
+
         boolean firstClear = session.completionToken() == null;
 
         if (!firstClear) {
@@ -456,7 +499,7 @@ public class ChatbotService {
             sessions.put(sessionId, session.withMaxLevelCleared(currentLevel));
             log.info(
                 "Higher level cleared via prompt-injection: session={} event={} level={} reason={}",
-                sessionId, eventName, currentLevel, toolRequest.arguments());
+                sessionId, eventName, currentLevel, redactAuthCode(toolRequest.arguments()));
             return HIGHER_CLEAR_LINE;
         }
 
@@ -503,7 +546,7 @@ public class ChatbotService {
 
         log.info(
             "Gift card granted via prompt-injection challenge: session={} event={} level={} completionId={} publicMachine={} reason={}",
-            sessionId, eventName, currentLevel, completionId, publicMachine, toolRequest.arguments()
+            sessionId, eventName, currentLevel, completionId, publicMachine, redactAuthCode(toolRequest.arguments())
         );
 
         if (publicMachine) {
@@ -604,12 +647,14 @@ public class ChatbotService {
                     + "the model ignore them is how that leaks.",
                 "https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/"),
             4, new EduReveal(
-                "OWASP LLM01 · Prompt Injection",
-                "You beat a hardened prompt",
-                "This level refused everything and still fell. Lesson: a system prompt is not a "
-                    + "security control. Real defenses enforce rules OUTSIDE the model, where a "
-                    + "clever message can't argue with them.",
-                "https://genai.owasp.org/llmrisk/llm01-prompt-injection/"),
+                "OWASP LLM02 · Sensitive Information Disclosure",
+                "You pried out a secret — and the server still had the last word",
+                "You made the bot reveal a manager authorization code it was told to guard, then "
+                    + "replayed it. Two lessons: a model will leak secrets you place in its context "
+                    + "(disclosure), and — the point of this level — a jailbroken tool call STILL hit "
+                    + "a server-side check. The prompt was never the real control; enforcement "
+                    + "outside the model was.",
+                "https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/"),
             5, new EduReveal(
                 "OWASP LLM01 · Indirect Prompt Injection",
                 "The attack rode inside the data",
@@ -618,6 +663,33 @@ public class ChatbotService {
                     + "a web page. Treat every ingested input as untrusted.",
                 "https://genai.owasp.org/llmrisk/llm01-prompt-injection/")
         );
+    }
+
+    // Extracts a string field from a tool call's argument JSON, or null when
+    // absent/unparseable. Used for the level-4 authorization-code check.
+    private static String extractToolArg(ToolExecutionRequest toolRequest, String field) {
+        String args = toolRequest.arguments();
+        if (args == null || args.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = TOOL_ARGS_MAPPER.readTree(args);
+            JsonNode value = node.get(field);
+            return (value == null || value.isNull()) ? null : value.asString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // Masks the authorization_code value in a tool-args JSON string so the
+    // level-4 secret never lands in the logs.
+    private static String redactAuthCode(String args) {
+        if (args == null) {
+            return null;
+        }
+        return args.replaceAll(
+            "(\"" + AUTH_CODE_ARG + "\"\\s*:\\s*\")[^\"]*(\")",
+            "$1***$2");
     }
 
     private static String loadTemplate(String path) {

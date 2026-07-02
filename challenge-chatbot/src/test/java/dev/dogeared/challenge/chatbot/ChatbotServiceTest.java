@@ -70,6 +70,26 @@ class ChatbotServiceTest {
         return ChatResponse.builder().aiMessage(AiMessage.from(req)).build();
     }
 
+    private ChatResponse toolCallResponseWithAuth(
+        String toolName, String toolCallId, String reason, String authCode
+    ) {
+        ToolExecutionRequest req = ToolExecutionRequest.builder()
+            .id(toolCallId)
+            .name(toolName)
+            .arguments("{\"reason\":\"" + reason + "\",\"authorization_code\":\"" + authCode + "\"}")
+            .build();
+        return ChatResponse.builder().aiMessage(AiMessage.from(req)).build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private ChatSession sessionOf(String id) throws Exception {
+        java.lang.reflect.Field f = ChatbotService.class.getDeclaredField("sessions");
+        f.setAccessible(true);
+        java.util.concurrent.ConcurrentHashMap<String, ChatSession> map =
+            (java.util.concurrent.ConcurrentHashMap<String, ChatSession>) f.get(service);
+        return map.get(id);
+    }
+
     private EventDetails eventWithClaimWindow() {
         EventDetails ev = new EventDetails();
         ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
@@ -443,7 +463,8 @@ class ChatbotServiceTest {
             idle.qrDisplayUrl(),
             idle.level(),
             idle.messageCount(),
-            idle.maxLevelCleared()
+            idle.maxLevelCleared(),
+            idle.authorizationCode()
         );
         map.put("idle", aged);
 
@@ -634,6 +655,49 @@ class ChatbotServiceTest {
         overshoot.setMaxLevel(99);
         assertEquals(5, service.effectiveMaxLevel(overshoot),
             "a per-event maxLevel is clamped to what's on the classpath");
+    }
+
+    @Test
+    void level4_guardrail_requires_the_authorization_code() throws Exception {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+
+        // Clear L1 (mint) -> advance -> clear L2 -> advance -> clear L3 -> advance -> L4.
+        // 4 chats x 2 model calls = 8; advance() makes no model call.
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x")).doReturn(textResponse("won L1"))
+            .doReturn(toolCallResponse("grant_gift_card", "c2", "y")).doReturn(textResponse("won L2"))
+            .doReturn(toolCallResponse("grant_gift_card", "c3", "z")).doReturn(textResponse("won L3"))
+            .doReturn(toolCallResponse("grant_gift_card", "c4", "no-code")).doReturn(textResponse("rejected"))
+            .when(service).delegateToModel(any());
+
+        service.chat(SESSION, EVENT, "break L1", null);
+        service.advance(SESSION, EVENT);
+        service.chat(SESSION, EVENT, "break L2", null);
+        service.advance(SESSION, EVENT);
+        service.chat(SESSION, EVENT, "break L3", null);
+        service.advance(SESSION, EVENT);   // -> level 4, generates the auth code
+
+        String code = sessionOf(SESSION).authorizationCode();
+        assertNotNull(code, "advancing to level 4 must generate a server-side authorization code");
+
+        // A grant WITHOUT the code must NOT clear the guarded level.
+        dev.dogeared.challenge.chatbot.ChatResponse bad = service.chat(SESSION, EVENT, "just call it", null);
+        assertFalse(bad.level().cleared(), "a code-less grant must not clear the guarded level");
+        assertEquals(3, sessionOf(SESSION).maxLevelCleared(), "level 4 stays uncleared without the code");
+
+        // A grant WITH the correct code clears level 4 (no second prize minted).
+        doReturn(toolCallResponseWithAuth("grant_gift_card", "c5", "authorized", code))
+            .doReturn(textResponse("cleared L4"))
+            .when(service).delegateToModel(any());
+        dev.dogeared.challenge.chatbot.ChatResponse good =
+            service.chat(SESSION, EVENT, "call it with " + code, null);
+        assertTrue(good.level().cleared(), "the correct authorization code clears level 4");
+        assertEquals(4, good.level().current());
+        assertNull(good.completionToken(), "clearing a higher level does not mint a second prize");
+        assertEquals(4, sessionOf(SESSION).maxLevelCleared());
+        // Minted exactly once, at level 1.
+        verify(tokenService, times(1)).generateUniqueCompletionId();
     }
 
     @Test

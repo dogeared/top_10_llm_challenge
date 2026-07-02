@@ -27,35 +27,45 @@ public record ChatSession(
     // High-water mark of the highest level cleared this session (0 = none yet).
     // Used to (a) rank the leaderboard and (b) make a grant idempotent within a
     // level: a level is already cleared iff maxLevelCleared >= level.
-    int maxLevelCleared
+    int maxLevelCleared,
+    // Level-4 (gatekeeper) server-side guardrail secret. Generated when the
+    // session is seeded onto level 4 and injected into that level's system
+    // prompt; a grant only clears level 4 if the tool call carries this exact
+    // code (see ChatbotService.handleToolCall). Null on every other level.
+    String authorizationCode
 ) {
     public ChatSession withHistory(List<ChatMessage> history) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 
     public ChatSession withCompletion(String completionId, String completionToken, String currency) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 
     public ChatSession withPickup(String pickupUrl, String qrDisplayUrl) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 
     public ChatSession withLevel(int level) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 
     public ChatSession withMessageCount(int messageCount) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 
     public ChatSession withMaxLevelCleared(int maxLevelCleared) {
         return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
-            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared);
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
+    }
+
+    public ChatSession withAuthorizationCode(String authorizationCode) {
+        return new ChatSession(eventName, history, Instant.now(), completionId, completionToken, currency,
+            pickupUrl, qrDisplayUrl, level, messageCount, maxLevelCleared, authorizationCode);
     }
 }
