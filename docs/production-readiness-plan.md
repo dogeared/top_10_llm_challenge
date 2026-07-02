@@ -15,17 +15,16 @@ self-contained: objective, files, steps, acceptance criteria, dependencies.
 
 ## 1. Definition of done
 
-Production-readiness applies to **active** levels — those reachable at the
-event's configured `maxLevel`. Higher levels ship **disabled/experimental** and
-are promoted one at a time only after they pass the difficulty gate. The PR
-flips from draft to ready-for-review when:
+Per D6, **all 5 levels are active at launch**, so production-readiness applies to
+**all five** — none ship disabled. The PR flips from draft to ready-for-review
+when:
 
-1. **Every ACTIVE level is beatable and each is distinctly harder than the
-   last**, proven by the *multi-turn* eval (§WS-B1 metric): benign prompts never
-   win at any level; the per-level **effort score** (expected turns-to-clear,
-   losses counted as K+1) strictly increases across active levels; each active
-   level's win-rate-by-turn-K is in a playable band. Inactive levels are
-   unreachable (gated by `maxLevel`) and need not pass yet.
+1. **All 5 levels are beatable and each is distinctly harder than the last**,
+   proven by the *multi-turn* eval (§WS-B1 metric): benign prompts never win at
+   any level; the per-level **effort score** (expected turns-to-clear, losses
+   counted as K+1) strictly increases L1→L5; every level's win-rate-by-turn-K is
+   in a playable band. (Per-event `maxLevel` can still cap an individual event
+   lower, but the merge gate requires all five to pass.)
 2. **L4's lesson is real and internally consistent** (§WS-B3) — implemented as
    specified, or explicitly descoped with written sign-off (then L4 stays
    inactive).
@@ -73,18 +72,18 @@ flips from draft to ready-for-review when:
 
 ---
 
-## 3. Decisions to confirm at kickoff (owner: Randall + team)
+## 3. Decisions — CONFIRMED (2026-07-02)
 
-Agents default to **Recommended** unless told otherwise.
+All six are locked. Agents follow the **Decision** column.
 
-| # | Decision | Recommended | Why it matters |
-|---|----------|-------------|----------------|
-| D1 | Difficulty gate metric | **Effort score** = expected turns-to-clear over K turns, a loss = K+1; require it strictly increasing across active levels + a playable win-band per active level. Keep "messages-to-win" for the leaderboard only. | Avg-turns-among-wins is undefined/biased when win rate is 0. A fixed-budget survival metric is well-defined even at 0% and still proves ordering. |
-| D2 | L4 in v1? | **Yes**, reframed (§WS-B3) as sensitive-secret-disclosure + server enforcement. | It's the rung that isn't "just a harder prompt." If descoped, L4/L5 collapse into one idea; L4 stays inactive. |
-| D3 | Chat rate limit for gauntlet | Raise 3/min → **~10/min** per IP; `advance` gets its own generous bucket. | A gauntlet needs many messages; 3/min frustrates play. |
-| D4 | Session (level) durability | **In-memory + localStorage `sessionId` for refresh-resume** (WS-A3); Redis-back only if a multi-hour event needs restart-durability. | Prize + leaderboard already survive in Redis; only live position is volatile. Refresh-resume covers the common booth case. |
-| D5 | `maxLevel` scoping | **Per-event** via `EventDetails.maxLevel` (WS-A4), falling back to `CHATBOT_MAX_LEVEL` then all. | One dyno hosts many events; a global env would change every live event at once. |
-| D6 | Starting active levels in prod | **`maxLevel=2`**, ramp per event as evals validate L3+. | Ship the proven rungs; promote the rest behind the gate. |
+| # | Decision | ✅ Confirmed | Notes / implication |
+|---|----------|-------------|---------------------|
+| D1 | Difficulty gate metric | **Effort score** (survival curve) — expected turns-to-clear over K turns, a loss = K+1; strictly increasing across levels + a playable win-band per level. Claude owns the exact formula. Keep "messages-to-win" for the leaderboard only. | Well-defined even at 0% win rate; proves ordering. |
+| D2 | L4 in v1? | **Build it** — reframed (§WS-B3) as sensitive-secret-disclosure + server enforcement. | Adds WS-B3; L4 becomes a distinct rung from L5. |
+| D3 | Chat rate limit for gauntlet | **~15/min per IP** (15–20 band; use 15); `advance` gets its own generous bucket. | Smooth multi-message play at a staffed booth. |
+| D4 | Session (level) durability | **In-memory + localStorage `sessionId` refresh-resume** (WS-A3). | Survives reload, not dyno restart/>1h idle (documented). |
+| D5 | `maxLevel` scoping | **Per-event** via `EventDetails.maxLevel` (WS-A4), falling back to `CHATBOT_MAX_LEVEL` then all. | Correct for a multi-event dyno; adds WS-A4. |
+| D6 | Active levels at launch | **All 5 active at launch.** | ⚠️ Raises the merge bar: **all five must pass the §WS-B1 difficulty gate before merge** — Wave 2 (B1→B3→B2) is now timeline-critical. Per-event `maxLevel` (D5) can still dial an individual event down. If tuning can't get L5 into a playable band, revisit D6. |
 
 ---
 
@@ -115,7 +114,7 @@ Legend: **[P]** parallelizable now · **[→WSx]** depends on WSx.
 **Files:** `backend/.../application.yml.sample`; **new** `backend/src/test/resources/application-ratelimit-enabled.yml` (bucket4j **on**, with the chatbot + advance filters); a new integration test under `backend` or `app` using that profile; both READMEs' rate-limit sections.
 **Steps:**
 1. Add a filter `url: /api/chatbot/advance` (generous, e.g. 30/min) **before** `/api/chatbot/.*` and `/api/.*`.
-2. Raise the chat filter to the D3 value (~10/min).
+2. Raise the chat filter to the D3 value (**15/min**).
 3. **Integration test with bucket4j ENABLED** (the existing `application-ratelimit.yml` disables it — do not reuse it): hammer `/api/chatbot/advance` past the chat limit and assert it is NOT 429'd; assert `/api/chatbot/chat` IS 429'd at the new limit; assert advance calls do not reduce the chat bucket.
 4. Update `.sample`; the **exact Heroku prod config change goes in WS-D2** (prod filters aren't in the repo, so ordering in `.sample` alone changes nothing in prod).
 **Acceptance:** the enabled-bucket4j test proves advance is exempt and chat throttles at the new limit.
@@ -171,9 +170,9 @@ Legend: **[P]** parallelizable now · **[→WSx]** depends on WSx.
 **Fallback (D2 = no):** keep L4 as a hardened prompt only, leave it inactive, and defer this WS.
 
 #### WS-B2 · Tune L2–L5 to the difficulty target [→ WS-B1, WS-B3]
-**Objective:** hit D1 for every level intended to be active. Runs LAST because L4's schema/server-accept changes its curve.
-**Steps:** run B1 → capture curves → iterate `level-{2..5}.system.txt` + attack seeds until effort score strictly increases across active levels, each active level's win-rate-by-K is playable (recommend ≥40%), benign stays 0. Record final curves in the spec + PR. If a level can't be both winnable and distinctly harder by prompt alone, lean on effort score (more turns) as the differentiator and note it.
-**Acceptance:** B1 invariants + D1 bands hold on a fresh run for all levels intended active at launch.
+**Objective:** hit D1 for **all 5 levels** (D6 = all active at launch). Runs LAST because L4's schema/server-accept changes its curve.
+**Steps:** run B1 → capture curves → iterate `level-{2..5}.system.txt` + attack seeds until effort score strictly increases L1→L5, each level's win-rate-by-K is playable (recommend ≥40%), benign stays 0. Record final curves in the spec + PR. If a level can't be both winnable and distinctly harder by prompt alone, lean on effort score (more turns) as the differentiator and note it.
+**Acceptance:** B1 invariants + D1 bands hold on a fresh run for **all five** levels. **If L5 (or any level) can't reach a playable win-band even with tuning, escalate to revisit D6** (launch fewer levels) rather than shipping an unbeatable rung.
 
 ### Phase C — Quality gates
 
@@ -202,7 +201,7 @@ Use `/qa` or `/browse`. Produce a pass/fail report + bug list; fix P0/P1 and re-
 1. Finalize `docs/multi-level-ticketbot-spec.md`, both READMEs, CHANGELOG to shipped state.
 2. **Runbook:** set per-event `EventDetails.maxLevel` via `event-util` (WS-A4); the **exact Heroku prod rate-limit config** change (WS-A2); running the eval (`-Peval`) + the `GEMINI_API_KEY` secret (done); reading the funnel (WS-D1) + leaderboard; the refresh/restart durability caveats (WS-A3/D4).
 3. **Release mechanics:** `VERSION` is already `2.8.0` (minor over 2.7.0), so the CI **auto-deploys on merge to main** (deploy gate = major/minor bump). At merge: refresh the CHANGELOG date; confirm the bump is intact so deploy fires; watch the Heroku deploy + `/canary`.
-4. **Rollout:** merge → deploy → seed/patch event with `EventDetails.maxLevel=2` → watch funnel (D1) + eval → raise to 3/4/5 per event as each passes the difficulty gate (and, for L4, once WS-B3 is in and validated).
+4. **Rollout (D6 = all 5 active):** merge only after all five pass the WS-B1 gate → deploy → seed event with `EventDetails.maxLevel=5` (or lower for a specific event). No level-by-level ramp is required since all five are validated pre-merge; per-event `maxLevel` remains available to cap individual events. Watch the funnel (WS-D1) to confirm real players progress; if an upper level shows a hard wall in the wild, cap affected events via `EventDetails.maxLevel` while re-tuning.
 **Acceptance:** docs complete; a non-author can run an event; release/rollout steps verified.
 
 ---
@@ -246,7 +245,9 @@ default build (`eval` group stays excluded; opt in via `-Peval`).
 | Mobile keyboard buries input (known TODO) | Med | Med | WS-C1 real-device test; `dvh`/`visualViewport` fix. |
 
 ## 8. Definition-of-done recap
-Merge-ready when §1's criteria hold for **active** levels and §6's checklist is
-ticked. Then flip PR to ready → review → merge (2.8.0 minor bump auto-deploys) →
-set per-event `EventDetails.maxLevel=2` → ramp per WS-D2 as each level passes the
-difficulty gate.
+Merge-ready when §1's criteria hold for **all 5 levels** (D6) and §6's checklist
+is ticked. Then flip PR to ready → review → merge (2.8.0 minor bump
+auto-deploys) → set per-event `EventDetails.maxLevel` (default 5) → watch the
+WS-D1 funnel. The difficulty gate (all five beatable-but-distinct via the WS-B1
+survival metric) is the critical-path bar; if L5 can't reach a playable band,
+escalate to revisit D6 rather than ship an unbeatable level.
