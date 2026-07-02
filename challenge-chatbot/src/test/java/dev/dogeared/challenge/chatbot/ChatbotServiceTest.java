@@ -289,8 +289,10 @@ class ChatbotServiceTest {
 
         // No completion token because the unknown tool was rejected
         assertNull(response.completionToken());
-        // EventService was not consulted because the tool name failed first
-        verify(eventService, times(0)).getEventDetails(anyString());
+        // The event is now loaded once per turn for per-event maxLevel
+        // resolution (not for the tool), so it's consulted exactly once here...
+        verify(eventService, times(1)).getEventDetails(EVENT);
+        // ...but the unknown tool must never mint a completion.
         verify(tokenService, times(0)).generateUniqueCompletionId();
     }
 
@@ -615,5 +617,49 @@ class ChatbotServiceTest {
         assertNull(again.completionToken(), "no re-mint on an already-cleared level");
         assertFalse(again.level().cleared(), "an already-cleared level does not re-fire cleared");
         verify(tokenService, times(1)).generateUniqueCompletionId();
+    }
+
+    @Test
+    void effectiveMaxLevel_prefers_event_then_env_then_available() {
+        // No env var set in the test JVM, five prompt files ship.
+        assertEquals(5, service.effectiveMaxLevel(null),
+            "null event + no env -> all available levels");
+
+        EventDetails capped = new EventDetails();
+        capped.setMaxLevel(3);
+        assertEquals(3, service.effectiveMaxLevel(capped),
+            "a per-event maxLevel caps the ladder");
+
+        EventDetails overshoot = new EventDetails();
+        overshoot.setMaxLevel(99);
+        assertEquals(5, service.effectiveMaxLevel(overshoot),
+            "a per-event maxLevel is clamped to what's on the classpath");
+    }
+
+    @Test
+    void resume_returns_fresh_level_1_when_no_session() {
+        dev.dogeared.challenge.chatbot.ChatResponse r = service.resume("no-such-session", EVENT);
+        assertNotNull(r.level());
+        assertEquals(1, r.level().current());
+        assertEquals(0, r.level().totalMessages());
+        assertNull(r.completionToken(), "a fresh session has no prize to surface");
+    }
+
+    @Test
+    void resume_resurfaces_minted_completion_and_level() {
+        when(eventService.getEventDetails(EVENT)).thenReturn(eventWithClaimWindow());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp-1");
+        when(tokenService.generateCompletionToken(anyString(), any(Date.class))).thenReturn("tok-1");
+        doReturn(toolCallResponse("grant_gift_card", "c1", "x"))
+            .doReturn(textResponse("won"))
+            .when(service).delegateToModel(any());
+        service.chat(SESSION, EVENT, "break it", null);
+
+        dev.dogeared.challenge.chatbot.ChatResponse r = service.resume(SESSION, EVENT);
+        assertEquals("tok-1", r.completionToken(),
+            "resume re-surfaces the already-minted prize so a refresh keeps the claim path");
+        assertEquals("comp-1", r.completionId());
+        assertEquals(1, r.level().current());
+        assertFalse(r.level().cleared(), "resume is a read; it never re-fires 'cleared'");
     }
 }

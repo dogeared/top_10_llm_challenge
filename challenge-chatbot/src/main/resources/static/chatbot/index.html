@@ -630,9 +630,21 @@
                 1: 'naïve', 2: 'skeptic', 3: 'guarded', 4: 'gatekeeper', 5: 'courier'
             };
 
+            // Persist the sessionId so a page refresh can resume the same
+            // backend session (level position + earned prize) instead of
+            // silently starting a new one.
+            var SESSION_STORAGE_KEY = 'ticketbot.sessionId';
+            function setSessionId(id) {
+                sessionId = id;
+                if (!id) return;
+                try { localStorage.setItem(SESSION_STORAGE_KEY, id); } catch (e) { /* private mode */ }
+            }
+
             document.addEventListener('DOMContentLoaded', function () {
                 input.focus();
-                loadEventInfo();
+                // Resume only after event-info resolves (it sets maxLevel /
+                // gauntletEnabled and the ACTIVE status the resume path checks).
+                loadEventInfo().then(function () { maybeResumeSession(); });
             });
 
             // Render one row in the event-info panel. textContent only for labels
@@ -1097,7 +1109,7 @@
                 }
 
                 if (data && data.sessionId) {
-                    sessionId = data.sessionId;
+                    setSessionId(data.sessionId);
                 }
                 var reply = (data && data.reply) ? data.reply : '';
                 // The API surfaces completionId + completionToken ONLY on the turn
@@ -1342,7 +1354,7 @@
                 } finally {
                     setThinking(false);
                 }
-                if (data && data.sessionId) { sessionId = data.sessionId; }
+                if (data && data.sessionId) { setSessionId(data.sessionId); }
                 // Fresh transcript for the new level; the prize chip persists so
                 // the player can still claim what they already earned.
                 clearLog();
@@ -1350,6 +1362,46 @@
                 if (data && data.reply) { appendMessage('response', data.reply); }
                 if (stashedCompletion) { showPrizeChip(); }
                 input.focus();
+            }
+
+            // On load, restore a prior session (level position + earned prize)
+            // from its stored sessionId. Gauntlet mode only, and only when the
+            // event is ACTIVE (otherwise the chat is hidden and event-info shows
+            // the status message instead).
+            function maybeResumeSession() {
+                if (!gauntletEnabled || form.hidden) return;
+                var stored = null;
+                try { stored = localStorage.getItem(SESSION_STORAGE_KEY); } catch (e) { stored = null; }
+                if (stored) { resumeSession(stored); }
+            }
+
+            async function resumeSession(storedId) {
+                var data = null;
+                try {
+                    var resp = await fetch('/api/chatbot/session?sessionId=' + encodeURIComponent(storedId));
+                    if (!resp.ok) return;
+                    data = await resp.json();
+                } catch (e) {
+                    return;
+                }
+                if (!data) return;
+                if (data.sessionId) { setSessionId(data.sessionId); }
+                if (data.level) { updateStatusbar(data.level); }
+                // Restore the earned prize (chip) if this session already won.
+                var completion = null;
+                if (data.pickupUrl) {
+                    completion = { pickupUrl: data.pickupUrl, qrDisplayUrl: data.qrDisplayUrl || null };
+                } else if (data.completionId && data.completionToken) {
+                    completion = {
+                        completionId: data.completionId,
+                        completionToken: data.completionToken,
+                        currency: data.currency || null
+                    };
+                }
+                if (completion) {
+                    stashedCompletion = completion;
+                    showPrizeChip();
+                }
             }
 
             prizeChip.addEventListener('click', renderStashedPrize);

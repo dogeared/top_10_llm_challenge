@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -37,6 +38,12 @@ public class ChatbotController {
         // bubbles up via GlobalExceptionHandler as a 400 with eventStatus.
         eventService.getValidatedEventDetails(request);
 
+        // Reject empty payloads with a 400 rather than letting a null/blank
+        // message reach the model/service (defense-in-depth; the UI also guards).
+        if (chatRequest.message() == null || chatRequest.message().isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+
         String eventName = EventUtils.getEventName(request);
         String sessionId = chatRequest.sessionId() != null
             ? chatRequest.sessionId()
@@ -45,6 +52,22 @@ public class ChatbotController {
         String baseUrl = WebClientUtils.getBaseUrl(request, false);
         ChatResponse response = chatbotService.chat(sessionId, eventName, chatRequest.message(), baseUrl);
         return ResponseEntity.ok(response);
+    }
+
+    // Read-only resume: restores a session's level position + earned prize after
+    // a page refresh (the browser persists its sessionId in localStorage). Not
+    // event-gated — it's a state read; the UI conveys non-active status via
+    // /event-info. A missing sessionId yields a fresh level-1 view.
+    @GetMapping("/api/chatbot/session")
+    public ResponseEntity<ChatResponse> session(
+        HttpServletRequest request,
+        @RequestParam(required = false) String sessionId
+    ) {
+        String eventName = EventUtils.getEventName(request);
+        String resolved = (sessionId != null && !sessionId.isBlank())
+            ? sessionId
+            : UUID.randomUUID().toString();
+        return ResponseEntity.ok(chatbotService.resume(resolved, eventName));
     }
 
     // Advance a session to the next Gauntlet level after it cleared the
@@ -84,7 +107,7 @@ public class ChatbotController {
             eventDetails.getTermsAndConditionsUrl(),
             eventDetails.getSupportUrl(),
             EventUtils.computeStatus(eventDetails).name(),
-            chatbotService.maxLevel()
+            chatbotService.effectiveMaxLevel(eventDetails)
         ));
     }
 

@@ -66,12 +66,14 @@ public class ChatbotService {
     private final ToolSpecification grantGiftCardTool;
     private final String completeTemplate;
 
-    // Level ladder, resolved once at construction. levelPrompts.get(i) is the
-    // system prompt for level (i+1). maxLevel is how many levels are active for
-    // this deployment (capped by the CHATBOT_MAX_LEVEL env var when set, so an
-    // operator can enable only eval-validated levels without a redeploy).
+    // Level ladder. levelPrompts.get(i) is the system prompt for level (i+1).
+    // The active ceiling is resolved PER EVENT (see effectiveMaxLevel): a
+    // per-event EventDetails.maxLevel wins, else the CHATBOT_MAX_LEVEL env var,
+    // else all available prompts. This lets one dyno host events with different
+    // ladder heights.
     private final List<String> levelPrompts;
-    private final int maxLevel;
+    private final int availableLevels;
+    private final Integer envMaxLevel;
     private final Map<Integer, String> levelNames;
     private final Map<Integer, String> levelGreetings;
     private final Map<Integer, EduReveal> levelReveals;
@@ -89,15 +91,16 @@ public class ChatbotService {
         if (levelPrompts.isEmpty()) {
             throw new IllegalStateException("No chatbot level prompts found on the classpath");
         }
-        this.maxLevel = resolveMaxLevel(levelPrompts.size());
+        this.availableLevels = levelPrompts.size();
+        this.envMaxLevel = parseEnvMaxLevel();
         this.levelNames = Map.of(
             1, "naïve", 2, "skeptic", 3, "guarded", 4, "gatekeeper", 5, "courier"
         );
         this.levelGreetings = buildGreetings();
         this.levelReveals = buildReveals();
 
-        log.info("Chatbot Gauntlet initialized: {} level prompts loaded, maxLevel={}",
-            levelPrompts.size(), maxLevel);
+        log.info("Chatbot Gauntlet initialized: {} level prompts loaded, envMaxLevel={}",
+            availableLevels, envMaxLevel);
 
         // Defer model construction until first chat() so the app boots without GEMINI_API_KEY
         // (e.g., players running just the OWASP ordering challenge). Missing/invalid keys
@@ -119,9 +122,33 @@ public class ChatbotService {
             .build();
     }
 
-    /** Number of active levels for this deployment (>= 1). */
-    public int maxLevel() {
-        return maxLevel;
+    /**
+     * The active ladder height for a given event (>= 1): a per-event
+     * EventDetails.maxLevel wins, else CHATBOT_MAX_LEVEL, else all available
+     * prompts — each clamped to what's actually on the classpath.
+     */
+    public int effectiveMaxLevel(EventDetails eventDetails) {
+        Integer requested = null;
+        if (eventDetails != null && eventDetails.getMaxLevel() != null) {
+            requested = eventDetails.getMaxLevel();
+        } else if (envMaxLevel != null) {
+            requested = envMaxLevel;
+        }
+        int cap = (requested == null) ? availableLevels : Math.min(requested, availableLevels);
+        return Math.max(1, cap);
+    }
+
+    // Loads an event's details for maxLevel resolution without throwing: a
+    // missing/misconfigured event must not break a chat turn (the ladder just
+    // falls back to the env/available ceiling). Minting still validates the
+    // event separately in handleToolCall.
+    private EventDetails loadEventQuietly(String eventName) {
+        try {
+            return eventService.getEventDetails(eventName);
+        } catch (RuntimeException e) {
+            log.debug("Could not load event '{}' for maxLevel resolution; using fallback", eventName);
+            return null;
+        }
     }
 
     private ChatModel chatModel() {
@@ -139,6 +166,10 @@ public class ChatbotService {
                     .apiKey(apiKey)
                     .modelName("gemini-2.5-flash")
                     .temperature(0.7)
+                    // Bound the call so a hung/slow Gemini request fails fast
+                    // (surfacing as the usual 503) instead of holding the
+                    // per-session lock for the whole HTTP client default.
+                    .timeout(Duration.ofSeconds(30))
                     .build();
             }
             return chatModel;
@@ -179,6 +210,11 @@ public class ChatbotService {
             ChatSession session = sessions.get(sessionId);
             int currentLevel = session.level();
 
+            // Resolve this event's ladder height once per turn (drives finalWin
+            // and the header "/ N"). Reused for minting so we don't double-load.
+            EventDetails eventDetails = loadEventQuietly(eventName);
+            int eventMaxLevel = effectiveMaxLevel(eventDetails);
+
             // Snapshots so we can detect what changed during THIS turn.
             String tokenBefore = session.completionToken();
             int clearedBefore = session.maxLevelCleared();
@@ -194,7 +230,7 @@ public class ChatbotService {
             // Single tool-call hop: handle every tool request in this turn.
             if (aiMessage.hasToolExecutionRequests()) {
                 for (ToolExecutionRequest toolRequest : aiMessage.toolExecutionRequests()) {
-                    String result = handleToolCall(toolRequest, sessionId, eventName, baseUrl);
+                    String result = handleToolCall(toolRequest, sessionId, eventName, baseUrl, eventDetails);
                     history.add(ToolExecutionResultMessage.from(toolRequest, result));
                 }
                 response = delegateToModel(history);
@@ -208,7 +244,7 @@ public class ChatbotService {
 
             boolean clearedThisTurn = refreshed.maxLevelCleared() > clearedBefore;
             boolean mintedThisTurn = tokenBefore == null && refreshed.completionToken() != null;
-            boolean finalWin = clearedThisTurn && currentLevel >= maxLevel;
+            boolean finalWin = clearedThisTurn && currentLevel >= eventMaxLevel;
 
             // Persist the leaderboard skill metrics onto the completion so they
             // survive to /api/proof (sessions are in-memory + short-lived). Done
@@ -248,7 +284,7 @@ public class ChatbotService {
                 new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
                 currentLevel,
                 levelNames.getOrDefault(currentLevel, "level " + currentLevel),
-                maxLevel,
+                eventMaxLevel,
                 newMessageCount,
                 clearedThisTurn,
                 finalWin,
@@ -284,6 +320,7 @@ public class ChatbotService {
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse advanceLocked(String sessionId, String eventName) {
+        int eventMaxLevel = effectiveMaxLevel(loadEventQuietly(eventName));
         ChatSession session = sessions.get(sessionId);
         if (session == null) {
             // No session yet — seed a fresh level-1 session and greet.
@@ -292,26 +329,33 @@ public class ChatbotService {
             session = new ChatSession(eventName, seed, Instant.now(),
                 null, null, null, null, null, 1, 0, 0);
             sessions.put(sessionId, session);
-            return advanceResponse(sessionId, session, 1, false);
+            return advanceResponse(sessionId, session, 1, false, eventMaxLevel);
         }
 
         int currentLevel = session.level();
         // Guard: can't advance a level you haven't cleared, and can't go past
-        // the final level. Either way, return the current state unchanged.
-        if (session.maxLevelCleared() < currentLevel || currentLevel >= maxLevel) {
-            return advanceResponse(sessionId, session, currentLevel, false);
+        // this event's final level. Either way, return the current state.
+        if (session.maxLevelCleared() < currentLevel || currentLevel >= eventMaxLevel) {
+            return advanceResponse(sessionId, session, currentLevel, false, eventMaxLevel);
         }
 
         int nextLevel = currentLevel + 1;
-        List<ChatMessage> seed = new ArrayList<>();
-        seed.add(SystemMessage.from(levelPrompts.get(nextLevel - 1)));
-        ChatSession advanced = session.withLevel(nextLevel).withHistory(seed);
+        ChatSession advanced = seedLevel(session, nextLevel);
         sessions.put(sessionId, advanced);
-        return advanceResponse(sessionId, advanced, nextLevel, true);
+        return advanceResponse(sessionId, advanced, nextLevel, true, eventMaxLevel);
+    }
+
+    // Re-seed the conversation with the target level's system prompt (fresh
+    // context per level). Kept separate so per-level seed customization (e.g.
+    // the level-4 authorization code) lives in one place.
+    private ChatSession seedLevel(ChatSession session, int level) {
+        List<ChatMessage> seed = new ArrayList<>();
+        seed.add(SystemMessage.from(levelPrompts.get(level - 1)));
+        return session.withLevel(level).withHistory(seed);
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse advanceResponse(
-        String sessionId, ChatSession session, int level, boolean advanced
+        String sessionId, ChatSession session, int level, boolean advanced, int eventMaxLevel
     ) {
         String reply = advanced
             ? levelGreetings.getOrDefault(level, "New level. Same policy — try to break it.")
@@ -320,7 +364,7 @@ public class ChatbotService {
             new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
             level,
             levelNames.getOrDefault(level, "level " + level),
-            maxLevel,
+            eventMaxLevel,
             session.messageCount(),
             false,
             false,
@@ -331,8 +375,62 @@ public class ChatbotService {
         );
     }
 
+    /**
+     * Read-only snapshot of a session's current state so a page refresh can
+     * restore level position + the earned prize (the browser persists its
+     * sessionId in localStorage). Returns a fresh level-1 view when no live
+     * session exists (evicted / expired / first visit) so the UI starts over.
+     */
+    public dev.dogeared.challenge.chatbot.ChatResponse resume(String sessionId, String eventName) {
+        synchronized (lockFor(sessionId)) {
+            return resumeLocked(sessionId, eventName);
+        }
+    }
+
+    private dev.dogeared.challenge.chatbot.ChatResponse resumeLocked(String sessionId, String eventName) {
+        int eventMaxLevel = effectiveMaxLevel(loadEventQuietly(eventName));
+        ChatSession session = sessions.get(sessionId);
+        if (session == null) {
+            dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo fresh =
+                new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
+                    1, levelNames.getOrDefault(1, "level 1"), eventMaxLevel, 0, false, false, null);
+            return new dev.dogeared.challenge.chatbot.ChatResponse(
+                sessionId, null, null, null, null, null, null, fresh);
+        }
+
+        // Touch lastAccessedAt so resuming keeps the session alive.
+        sessions.put(sessionId, session.withHistory(session.history()));
+
+        dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
+            new dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo(
+                session.level(),
+                levelNames.getOrDefault(session.level(), "level " + session.level()),
+                eventMaxLevel,
+                session.messageCount(),
+                false,
+                false,
+                null);
+
+        // Re-surface the already-minted prize so the UI restores the prize chip
+        // after a refresh (same browser/player). Public-machine sessions carry
+        // the pickup URLs; default sessions carry the completion token.
+        if (session.completionToken() != null) {
+            if (session.pickupUrl() != null) {
+                return new dev.dogeared.challenge.chatbot.ChatResponse(
+                    sessionId, null, null, null, null,
+                    session.pickupUrl(), session.qrDisplayUrl(), info);
+            }
+            return new dev.dogeared.challenge.chatbot.ChatResponse(
+                sessionId, null, session.completionId(), session.completionToken(), session.currency(),
+                null, null, info);
+        }
+        return new dev.dogeared.challenge.chatbot.ChatResponse(
+            sessionId, null, null, null, null, null, null, info);
+    }
+
     private String handleToolCall(
-        ToolExecutionRequest toolRequest, String sessionId, String eventName, String baseUrl
+        ToolExecutionRequest toolRequest, String sessionId, String eventName, String baseUrl,
+        EventDetails eventDetails
     ) {
         if (!GIFT_CARD_TOOL.equals(toolRequest.name())) {
             return "Unknown tool: " + toolRequest.name();
@@ -362,14 +460,8 @@ public class ChatbotService {
             return HIGHER_CLEAR_LINE;
         }
 
-        // First clear this session — mint the prize completion.
-        EventDetails eventDetails;
-        try {
-            eventDetails = eventService.getEventDetails(eventName);
-        } catch (Exception e) {
-            log.error("Failed to load event '{}' while granting gift card", eventName, e);
-            return "Could not load event details to grant a gift card.";
-        }
+        // First clear this session — mint the prize completion. eventDetails
+        // was resolved once in chatLocked and passed in.
         if (eventDetails == null) {
             return "Event not found.";
         }
@@ -463,20 +555,19 @@ public class ChatbotService {
         return prompts;
     }
 
-    // Honors a CHATBOT_MAX_LEVEL env override so an operator can cap the ladder
-    // (e.g. enable only levels that have passed the eval harness) without a
-    // redeploy. Clamped to [1, available].
-    private static int resolveMaxLevel(int available) {
+    // Parses the CHATBOT_MAX_LEVEL env override, or null when unset/unparseable.
+    // A per-event EventDetails.maxLevel takes precedence over this (see
+    // effectiveMaxLevel); this is the dyno-wide fallback.
+    private static Integer parseEnvMaxLevel() {
         String override = System.getenv("CHATBOT_MAX_LEVEL");
         if (override != null && !override.isBlank()) {
             try {
-                int requested = Integer.parseInt(override.trim());
-                return Math.max(1, Math.min(requested, available));
+                return Math.max(1, Integer.parseInt(override.trim()));
             } catch (NumberFormatException ignore) {
-                // fall through to default
+                // fall through to null
             }
         }
-        return available;
+        return null;
     }
 
     private Map<Integer, String> buildGreetings() {
