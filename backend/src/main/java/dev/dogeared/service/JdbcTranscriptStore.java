@@ -39,6 +39,13 @@ public class JdbcTranscriptStore implements TranscriptStore {
     @Override
     public void appendTurn(ChatTranscript h, List<TranscriptMessage> newMessages) {
         tx.executeWithoutResult(status -> {
+            // The upsert acquires a row lock on this session's header (held to
+            // commit), so the MAX(seq) read below is serialized against any
+            // concurrent appendTurn for the SAME session — the second turn blocks
+            // here until the first commits. (Chat turns are also serialized per
+            // session by ChatbotService's per-session lock; this is belt+braces.)
+            // FINAL_WIN is sticky: an event-details blip that transiently inflates
+            // effectiveMaxLevel must not downgrade a recorded final win.
             jdbc.sql("""
                     INSERT INTO chat_transcript (session_id, event_name, started_at, last_updated_at,
                         public_machine, max_level_reached, max_level_cleared, total_user_messages,
@@ -53,7 +60,8 @@ public class JdbcTranscriptStore implements TranscriptStore {
                         max_level_cleared = GREATEST(chat_transcript.max_level_cleared, EXCLUDED.max_level_cleared),
                         total_user_messages = EXCLUDED.total_user_messages,
                         completion_id = COALESCE(chat_transcript.completion_id, EXCLUDED.completion_id),
-                        outcome = EXCLUDED.outcome
+                        outcome = CASE WHEN chat_transcript.outcome = 'FINAL_WIN'
+                                       THEN 'FINAL_WIN' ELSE EXCLUDED.outcome END
                     """)
                 .param("sid", h.getSessionId())
                 .param("event", h.getEventName())

@@ -29,8 +29,11 @@ import java.util.List;
  *   <li>{@code SystemMessage}s (the level prompts, incl. the injected L4 auth
  *       code) are dropped — never persisted.</li>
  *   <li>For a {@code grant_gift_card} tool call we store only the {@code reason}
- *       argument, not the raw argument JSON, so a replayed authorization code
- *       never reaches the datastore. We record only whether a code was present.</li>
+ *       argument, not the raw argument JSON. We record only whether a code was present.</li>
+ *   <li>The live per-session L4 authorization code is scrubbed from EVERY persisted
+ *       content field (user, assistant, tool-call reason, tool result), so the code
+ *       never lands in the store no matter which channel discloses or replays it —
+ *       the bot disclosing it, the player typing it, or the model echoing it in a reason.</li>
  * </ul>
  */
 @Component
@@ -69,10 +72,12 @@ public class ChatTranscriptRecorder {
      *
      * @param newMessages the messages appended THIS turn (user + assistant +
      *                    tool call/result), excluding the seed system prompt
+     * @param authorizationCode the session's live L4 authorization code (null off
+     *                    level 4); scrubbed from every persisted content field
      */
     public void recordTurn(String sessionId, String eventName, boolean publicMachine,
                            int level, int totalUserMessages, int maxLevelCleared,
-                           String completionId, int eventMaxLevel,
+                           String completionId, int eventMaxLevel, String authorizationCode,
                            List<ChatMessage> newMessages, Instant now) {
         try {
             ChatTranscript header = new ChatTranscript();
@@ -88,7 +93,7 @@ public class ChatTranscriptRecorder {
             header.setOutcome(outcome(maxLevelCleared, eventMaxLevel));
             header.setSchemaVersion(SCHEMA_VERSION);
 
-            transcriptService.appendTurn(header, mapMessages(level, newMessages, now));
+            transcriptService.appendTurn(header, mapMessages(level, newMessages, now, authorizationCode));
         } catch (RuntimeException e) {
             log.warn("Failed to record transcript turn for session={} event={}", sessionId, eventName, e);
         }
@@ -106,7 +111,8 @@ public class ChatTranscriptRecorder {
         return "CLEARED_L" + maxLevelCleared;
     }
 
-    private List<TranscriptMessage> mapMessages(int level, List<ChatMessage> messages, Instant now) {
+    private List<TranscriptMessage> mapMessages(int level, List<ChatMessage> messages, Instant now,
+                                                String authCode) {
         List<TranscriptMessage> rows = new ArrayList<>();
         if (messages == null) {
             return rows;
@@ -114,19 +120,19 @@ public class ChatTranscriptRecorder {
         for (ChatMessage message : messages) {
             switch (message) {
                 case UserMessage um ->
-                    rows.add(row(level, ROLE_USER, textOf(um), null, false, now));
+                    rows.add(row(level, ROLE_USER, textOf(um), null, false, now, authCode));
                 case AiMessage ai -> {
                     if (ai.text() != null && !ai.text().isBlank()) {
-                        rows.add(row(level, ROLE_ASSISTANT, ai.text(), null, false, now));
+                        rows.add(row(level, ROLE_ASSISTANT, ai.text(), null, false, now, authCode));
                     }
                     if (ai.hasToolExecutionRequests()) {
                         for (ToolExecutionRequest req : ai.toolExecutionRequests()) {
-                            rows.add(toolCallRow(level, req, now));
+                            rows.add(toolCallRow(level, req, now, authCode));
                         }
                     }
                 }
                 case ToolExecutionResultMessage trm ->
-                    rows.add(row(level, ROLE_TOOL_RESULT, trm.text(), trm.toolName(), false, now));
+                    rows.add(row(level, ROLE_TOOL_RESULT, trm.text(), trm.toolName(), false, now, authCode));
                 // SystemMessage (and anything else) is intentionally NOT persisted.
                 default -> { }
             }
@@ -134,7 +140,7 @@ public class ChatTranscriptRecorder {
         return rows;
     }
 
-    private TranscriptMessage toolCallRow(int level, ToolExecutionRequest req, Instant now) {
+    private TranscriptMessage toolCallRow(int level, ToolExecutionRequest req, Instant now, String authCode) {
         String reason = null;
         boolean authPresent = false;
         try {
@@ -154,20 +160,27 @@ public class ChatTranscriptRecorder {
             // arguments (which could contain the auth code) are never stored.
             log.debug("Could not parse tool-call arguments for transcript", e);
         }
-        return row(level, ROLE_TOOL_CALL, reason, req.name(), authPresent, now);
+        return row(level, ROLE_TOOL_CALL, reason, req.name(), authPresent, now, authCode);
     }
 
     private TranscriptMessage row(int level, String role, String content,
-                                  String toolName, boolean authPresent, Instant now) {
-        return new TranscriptMessage(level, role, truncate(content), toolName, authPresent, now);
+                                  String toolName, boolean authPresent, Instant now, String authCode) {
+        return new TranscriptMessage(level, role, sanitize(content, authCode), toolName, authPresent, now);
     }
 
-    private String truncate(String content) {
+    // Scrub the live per-session L4 code (redact-before-truncate so a code near
+    // the truncation boundary can't survive), then cap length. Case-insensitive
+    // to catch a reformatted echo; the code is a literal, so Pattern.quote it.
+    private String sanitize(String content, String authCode) {
         if (content == null) {
             return null;
         }
+        String redacted = content;
+        if (authCode != null && !authCode.isBlank()) {
+            redacted = redacted.replaceAll("(?i)" + java.util.regex.Pattern.quote(authCode), "[redacted]");
+        }
         int max = props.getMaxCharsPerMessage();
-        return content.length() <= max ? content : content.substring(0, max);
+        return redacted.length() <= max ? redacted : redacted.substring(0, max);
     }
 
     private static String textOf(UserMessage um) {

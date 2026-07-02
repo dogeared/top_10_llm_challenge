@@ -144,6 +144,18 @@ class JdbcTranscriptStoreIntegrationTest {
     }
 
     @Test
+    void final_win_outcome_is_sticky_across_a_later_lower_outcome_turn() {
+        String sid = "sess-finalwin";
+        store.appendTurn(header(sid, "ev-fw", 1, 1, 1, "c-fw", "FINAL_WIN"),
+            List.of(msg(1, "ASSISTANT", "won it all")));
+        // A later turn during an event-details blip recomputes a lower outcome.
+        store.appendTurn(header(sid, "ev-fw", 1, 1, 2, null, "CLEARED_L1"),
+            List.of(msg(1, "USER", "post-win chatter")));
+        assertEquals("FINAL_WIN", store.find(sid).orElseThrow().getOutcome(),
+            "a recorded FINAL_WIN must never be downgraded by a later turn");
+    }
+
+    @Test
     void stampClaim_backfills_claim_id_by_completion_id() {
         String sid = "sess-claim";
         store.appendTurn(header(sid, "ev1", 1, 1, 1, "comp-claim", "CLEARED_L1"),

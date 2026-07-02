@@ -34,9 +34,11 @@ in place for a future player-facing "replay" experience.
   the record. `Top10Controller` backfills `claimId` at `/api/proof` to join a
   transcript to its leaderboard row.
 - **Secret hygiene:** system prompts and the level-4 authorization code are never
-  persisted — SYSTEM messages are dropped, and a `grant_gift_card` call stores
-  only its `reason` (not the raw arguments), recording merely *whether* a code was
-  present. Enforced by `ChatTranscriptRecorderTest`.
+  persisted — SYSTEM messages are dropped, a `grant_gift_card` call stores only its
+  `reason` (not the raw arguments, recording merely *whether* a code was present),
+  and the live per-session L4 code is scrubbed from *every* content channel (user,
+  assistant, reason, tool result) so it can't leak via the bot disclosing it or the
+  player replaying it. Enforced by `ChatTranscriptRecorderTest`.
 - **Per-event opt-out** via `EventDetails.captureTranscripts` (null/true = capture
   when globally enabled; false = never for that event).
 - **event-util** options 12 (Transcript Stats) and 13 (Export Transcripts →

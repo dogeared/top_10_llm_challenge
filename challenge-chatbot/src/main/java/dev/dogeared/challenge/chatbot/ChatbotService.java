@@ -309,7 +309,7 @@ public class ChatbotService {
                 transcriptRecorder.recordTurn(
                     sessionId, eventName, publicMachine,
                     currentLevel, newMessageCount, refreshed.maxLevelCleared(),
-                    refreshed.completionId(), eventMaxLevel,
+                    refreshed.completionId(), eventMaxLevel, refreshed.authorizationCode(),
                     history.subList(session.history().size(), history.size()), Instant.now());
             }
 

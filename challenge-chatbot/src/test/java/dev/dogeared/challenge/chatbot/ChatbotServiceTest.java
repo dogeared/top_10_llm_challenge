@@ -703,7 +703,7 @@ class ChatbotServiceTest {
         verify(transcriptRecorder).recordTurn(
             eq(SESSION), eq(EVENT), eq(false),
             eq(1), eq(1), eq(0),
-            isNull(), eq(5),
+            isNull(), eq(5), isNull(),
             msgs.capture(), any());
 
         // The delta handed to the recorder excludes the seed system prompt:
@@ -723,7 +723,7 @@ class ChatbotServiceTest {
 
         verify(transcriptRecorder, never()).recordTurn(
             anyString(), anyString(), anyBoolean(),
-            anyInt(), anyInt(), anyInt(), any(), anyInt(), any(), any());
+            anyInt(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any());
     }
 
     @Test

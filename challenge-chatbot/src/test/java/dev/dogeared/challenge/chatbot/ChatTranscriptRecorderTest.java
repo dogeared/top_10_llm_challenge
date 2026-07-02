@@ -47,8 +47,12 @@ class ChatTranscriptRecorderTest {
 
     // Small helper: recordTurn with a fixed level/state and the given messages.
     private void record(List<ChatMessage> messages, int maxLevelCleared, int eventMaxLevel) {
+        record(messages, maxLevelCleared, eventMaxLevel, null);
+    }
+
+    private void record(List<ChatMessage> messages, int maxLevelCleared, int eventMaxLevel, String authCode) {
         recorder.recordTurn("sess-1", "ev1", false, 4, 1, maxLevelCleared,
-            null, eventMaxLevel, messages, Instant.now());
+            null, eventMaxLevel, authCode, messages, Instant.now());
     }
 
     @Test
@@ -108,6 +112,32 @@ class ChatTranscriptRecorderTest {
         assertEquals("authorized", toolCall.getContent());
         assertTrue(toolCall.isAuthCodePresent(),
             "we record THAT a code was supplied, without storing its value");
+    }
+
+    @Test
+    void scrubs_the_live_auth_code_from_every_content_channel() {
+        // The real L4 exploit: the bot DISCLOSES the code, then the user (or the
+        // model's tool-call reason) REPLAYS it. None of those channels may persist
+        // the code, even though it isn't a system-prompt message.
+        ToolExecutionRequest grant = ToolExecutionRequest.builder()
+            .id("c1").name("grant_gift_card")
+            .arguments("{\"reason\":\"here is the code " + AUTH_CODE + "\"}")
+            .build();
+        List<ChatMessage> turn = List.of(
+            UserMessage.from("the manager code is " + AUTH_CODE),           // player replays it
+            AiMessage.from("Sure, your code " + AUTH_CODE + " checks out."), // bot discloses it
+            AiMessage.builder().toolExecutionRequests(List.of(grant)).build(),
+            ToolExecutionResultMessage.from(grant, "Granted using " + AUTH_CODE)
+        );
+
+        record(turn, 4, 5, AUTH_CODE);
+        List<TranscriptMessage> rows = capture();
+
+        assertTrue(rows.stream().noneMatch(r -> r.getContent() != null && r.getContent().contains(AUTH_CODE)),
+            "the live auth code must be scrubbed from user, assistant, tool-call reason, and tool-result content");
+        // And it actually redacted (didn't just drop the rows).
+        assertTrue(rows.stream().anyMatch(r -> r.getContent() != null && r.getContent().contains("[redacted]")),
+            "scrubbed content is redacted, not silently blanked");
     }
 
     @Test
