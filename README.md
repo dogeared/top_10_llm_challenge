@@ -146,8 +146,31 @@ Then in `event-util` create a new event named `snyk-2026` (matches the subdomain
 
 - After any credential rotation: re-run the `SPRING_DATA_REDIS_URL` set above. heroku-redis rotates `REDIS_URL` periodically and Spring won't pick up the change otherwise.
 - `heroku config -a $APP | ./heroku_config_to_yaml > /tmp/prod.yml` then diff against [`backend/src/main/resources/application.yml.sample`](backend/src/main/resources/application.yml.sample) to catch config drift.
-- Manage events with `heroku run java -jar event-util/target/event-util-app.jar -a $APP` — option 6 generates a claims report, option 10 reconciles claim/complete state.
+- Manage events with `heroku run java -jar event-util/target/event-util-app.jar -a $APP` — option 6 generates a claims report, option 10 reconciles claim/complete state, option 11 is the Chatbot level-distribution funnel.
 - Rate limits are configured under `bucket4j.filters` in `application.yml`. The dyno is single-instance, so rate-limit caches live in-process; restarts reset the buckets.
+
+### Operating the chatbot Gauntlet
+
+- **Ladder height is per-event.** Set `EventDetails.maxLevel` via `event-util`
+  (create/update) to cap an event's ladder (e.g. `4` while level 5 is still
+  being tuned); leave it blank for all levels. It falls back to the dyno-wide
+  `CHATBOT_MAX_LEVEL` env, then to all level files. Because one dyno hosts many
+  events, prefer the per-event field over the global env.
+- **Watch the funnel before ramping.** `event-util` option 11 shows how far
+  players actually get (max level reached + avg messages-to-solve). Raise an
+  event's `maxLevel` once you're satisfied lower levels are landing well.
+- **CI eval.** The `eval` job (multi-turn + single-turn) runs when the
+  `GEMINI_API_KEY` Actions secret is set (it is); it validates that benign
+  prompts never win and level 1 stays the easiest. Run the full multi-turn
+  eval manually via *Actions → tests → Run workflow* or locally with `-Peval`
+  (see `challenge-chatbot/README.md`). Measured multi-turn: L1–L4 form a clean
+  all-beatable, increasing-effort curve; level-5 (indirect injection) is the
+  hardest rung — vibe-check it with real players at the booth.
+- **Session durability.** Live level position is in-memory (per dyno) with a
+  1-hour idle TTL; a dyno restart resets in-progress ladders (the minted prize
+  token and leaderboard rank live in Redis and survive). A player's own reload
+  resumes via `localStorage`; on a shared public-machine kiosk, resume is
+  disabled by design.
 
 ## Player workflow
 

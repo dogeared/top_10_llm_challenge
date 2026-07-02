@@ -11,6 +11,33 @@ self-contained: objective, files, steps, acceptance criteria, dependencies.
 > win set), `maxLevel` is made per-event, the rate-limit acceptance is a real
 > bucket4j-enabled test, and refresh/resume + Gemini-timeout gaps are added.
 
+## Status (2026-07-02) — implemented
+
+Built, tested (`mvn clean verify` green), and pushed to `feat/multi-level-ticketbot`:
+- **Phase A:** A1 test backfill · A2 rate-limit (bucket4j-enabled test; advance on
+  its own bucket) · A3 refresh-resume (`/api/chatbot/session` + localStorage;
+  disabled on shared kiosks) · A4 per-event `EventDetails.maxLevel`
+  (+ event-util prompt) · A5 Gemini 30s timeout + blank→400.
+- **Phase B:** B1 multi-turn eval harness · B3 level-4 server-side guardrail
+  (extract-the-secret + server gate) · B2 difficulty tuning. **Multi-turn result:
+  L1–L4 form a clean all-beatable, increasing-effort curve (1.4/2.2/2.4/2.8),
+  benign 0% everywhere; level 5 (indirect injection) is the hardest rung — bimodal
+  on gemini-2.5-flash, retuned toward a middle band (final measurement pending).**
+- **Phase C:** C2 Codex security review (no guardrail bypass; 3 hardening items
+  fixed) · C3 partial (aria-hidden confetti; OWASP-link/content pass pending).
+- **Phase D:** D1 level-distribution funnel (event-util) · D2 CHANGELOG + READMEs +
+  this runbook.
+
+**Remaining before merge:**
+- **C1 live QA** — end-to-end on a running app (needs Redis + Gemini + a seeded
+  event): the full flow, public-machine QR handoff, mobile keyboard,
+  reduced-motion, refresh-resume, non-active states. This is the main open gate.
+- Confirm the level-5 difficulty band with a final multi-turn eval + a human
+  vibe-check; cap events at `maxLevel=4` via `EventDetails.maxLevel` if L5 isn't
+  landing.
+- Snyk Code SAST couldn't run locally (host CLI OAuth token expired — needs
+  `snyk auth`); rely on the CI Snyk step or re-auth and re-scan.
+
 ---
 
 ## 1. Definition of done
