@@ -1,6 +1,7 @@
 package dev.dogeared.service;
 
 import dev.dogeared.model.ClaimRecord;
+import dev.dogeared.model.CompletionMeta;
 import dev.dogeared.model.KeyStorePrefix;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +12,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -100,5 +103,44 @@ class TokenServiceLeaderboardSortTest {
 
         assertEquals(2, ranked.size());
         assertEquals(List.of("A", "B"), claimIds(ranked));
+    }
+
+    /**
+     * Closes the one gap the mocked tests leave: the meta write (chatbot side,
+     * {@code storeCompletionMeta}) and the meta read (proof side,
+     * {@code getCompletionMeta}) round-trip through the SAME real Redis + Jackson
+     * under the SAME completionId, and the copied values survive all the way to
+     * the leaderboard. This is the exact link the live booth relies on — a
+     * player's level/messages reaching the projector after they finish.
+     */
+    @Test
+    void completionMeta_written_by_chatbot_is_readable_at_proof_and_reaches_the_leaderboard() {
+        String event = "meta-" + UUID.randomUUID();
+        String pattern = KeyStorePrefix.CLAIM + ":" + event + ":*";
+        String completionId = "cmp-" + UUID.randomUUID();
+
+        // Chatbot side: a level-3 clear in 7 messages.
+        tokenService.storeCompletionMeta(completionId, 3, 7);
+
+        // Proof side: read it back by the SAME completionId it was keyed under.
+        CompletionMeta meta = tokenService.getCompletionMeta(completionId);
+        assertNotNull(meta, "meta stored on level clear must be readable at proof time");
+        assertEquals(3, meta.getMaxLevel());
+        assertEquals(7, meta.getMessages());
+
+        // Proof copies the meta onto the ClaimRecord; the leaderboard reads it.
+        seed(event, claim("meta-row", meta.getMaxLevel(), meta.getMessages(), "2026-07-02T18:00:00Z"));
+        List<ClaimRecord> ranked = tokenService.getClaimsByPattern(pattern, 100);
+        assertEquals(1, ranked.size());
+        assertEquals(3, ranked.getFirst().getMaxLevel(), "level must survive to the leaderboard");
+        assertEquals(7, ranked.getFirst().getMessages(), "messages must survive to the leaderboard");
+    }
+
+    @Test
+    void getCompletionMeta_returns_null_for_a_completion_that_recorded_none() {
+        // OWASP-ordering wins and pre-feature completions never wrote meta; the
+        // read must be null (so the leaderboard shows its em-dash placeholder),
+        // never a bogus zero.
+        assertNull(tokenService.getCompletionMeta("cmp-absent-" + UUID.randomUUID()));
     }
 }
