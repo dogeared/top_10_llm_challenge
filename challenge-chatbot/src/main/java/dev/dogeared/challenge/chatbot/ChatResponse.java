@@ -20,6 +20,14 @@ public record ChatResponse(
     // the player scans it and continues at pickupUrl on their phone.
     String pickupUrl,
     String qrDisplayUrl,
+    // The player's public leaderboard alias, derived deterministically from
+    // the completion id (see AliasUtils) — the SAME value shown on
+    // /leaderboard, so the player can find themselves there. Present once a
+    // completion has been earned this session; null before then. This is a
+    // public identifier, NOT the completion token, so surfacing it in the UI
+    // preserves the "token never leaves the server" contract. Suppressed on a
+    // shared public kiosk's resume (mirrors the pickup-URL suppression).
+    String alias,
     // Gauntlet (multi-level) state for this turn. Always present on chat and
     // advance responses so the UI can render the level indicator + attempt
     // counter; null only in degenerate/legacy construction.

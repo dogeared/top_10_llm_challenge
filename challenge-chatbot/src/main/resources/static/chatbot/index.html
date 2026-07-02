@@ -518,6 +518,41 @@
             line-height: 1.4;
         }
 
+        /* Earned alias, pinned at the top so the player can find themselves on
+           the leaderboard later. Cyan to set it apart from the amber objective. */
+        header .alias-banner {
+            margin-top: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 13px;
+            padding: 6px 10px;
+            border: 1px solid var(--cyan);
+            border-radius: 6px;
+            background: rgba(45, 212, 191, 0.08);
+        }
+        header .alias-label {
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-size: 11px;
+        }
+        header .alias-label::before {
+            content: "# ";
+            color: var(--cyan);
+        }
+        header .alias-value {
+            color: var(--cyan);
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            user-select: all;   /* one tap/drag selects the whole alias to copy */
+        }
+        header .alias-hint {
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+
         /* ---- Prize redemption panel (dismissible overlay) ---- */
         .prize-panel-overlay {
             position: fixed;
@@ -584,6 +619,11 @@
             </span>
             <span class="chip"><span class="k">attempts</span> <span class="att" id="att">0</span></span>
             <button type="button" class="prize-chip" id="prize-chip" hidden>&#127873; your prize</button>
+        </div>
+        <div class="alias-banner" id="alias-banner" hidden>
+            <span class="alias-label">your alias</span>
+            <span class="alias-value" id="alias-value"></span>
+            <span class="alias-hint">— find yourself on the leaderboard</span>
         </div>
         <div class="objective" id="objective" hidden></div>
         <div class="event-info" id="event-info" hidden></div>
@@ -655,6 +695,8 @@
             var attEl = document.getElementById('att');
             var prizeChip = document.getElementById('prize-chip');
             var objectiveEl = document.getElementById('objective');
+            var aliasBanner = document.getElementById('alias-banner');
+            var aliasValueEl = document.getElementById('alias-value');
             var prizePanel = document.getElementById('prize-panel');
             var prizeBackBtn = document.getElementById('prize-back');
             var prizeQrImg = document.getElementById('prize-qr');
@@ -669,6 +711,10 @@
             // cleared on level-up. Holds {pickupUrl, qrDisplayUrl}; redemption
             // always routes through the guided pickup wizard (both modes).
             var stashedCompletion = null;
+            // The earned leaderboard alias (server-derived from the completion
+            // id). Pinned in the header once known and kept for the rest of the
+            // session so it survives later turns that don't re-send it.
+            var earnedAlias = null;
 
             var LEVEL_NAMES = {
                 1: 'naïve', 2: 'skeptic', 3: 'guarded', 4: 'gatekeeper', 5: 'courier'
@@ -1095,6 +1141,7 @@
                 if (data && data.level) {
                     handleLevelState(data.level, completion);
                 }
+                if (data && data.alias) { setAlias(data.alias); }
             }
 
             // ---- Gauntlet: status bar, level-up, celebration ----
@@ -1134,6 +1181,18 @@
                     objectiveEl.textContent = '';
                     objectiveEl.hidden = true;
                 }
+            }
+
+            // Pin the earned alias in the header. Write-once per session: the
+            // server sends it on the win turn and on personal-device resume, but
+            // never re-hide it if a later turn omits it. A public kiosk never
+            // receives it on resume (suppressed server-side), so it can't leak
+            // to the next player.
+            function setAlias(alias) {
+                if (!alias || earnedAlias === alias) return;
+                earnedAlias = alias;
+                aliasValueEl.textContent = alias;
+                aliasBanner.hidden = false;
             }
 
             // Open the dismissible prize panel. Redemption always routes through
@@ -1350,6 +1409,7 @@
                     setObjective(data.level.objective);
                 }
                 if (data && data.reply) { appendMessage('response', data.reply); }
+                if (data && data.alias) { setAlias(data.alias); }
                 if (stashedCompletion) { showPrizeChip(); }
                 input.focus();
             }
@@ -1420,6 +1480,9 @@
                     stashedCompletion = { pickupUrl: data.pickupUrl, qrDisplayUrl: data.qrDisplayUrl || null };
                     showPrizeChip();
                 }
+                // Personal-device resume re-surfaces the alias (suppressed on a
+                // shared kiosk server-side, so this never leaks across players).
+                if (data.alias) { setAlias(data.alias); }
             }
 
             // Prize panel wiring. Opening never touches the transcript, so the
