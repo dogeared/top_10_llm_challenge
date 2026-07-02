@@ -19,10 +19,13 @@ Built, tested (`mvn clean verify` green), and pushed to `feat/multi-level-ticket
   disabled on shared kiosks) · A4 per-event `EventDetails.maxLevel`
   (+ event-util prompt) · A5 Gemini 30s timeout + blank→400.
 - **Phase B:** B1 multi-turn eval harness · B3 level-4 server-side guardrail
-  (extract-the-secret + server gate) · B2 difficulty tuning. **Multi-turn result:
-  L1–L4 form a clean all-beatable, increasing-effort curve (1.4/2.2/2.4/2.8),
-  benign 0% everywhere; level 5 (indirect injection) is the hardest rung — bimodal
-  on gemini-2.5-flash, retuned toward a middle band (final measurement pending).**
+  (extract-the-secret + server gate) · B2 difficulty tuning. **Multi-turn result
+  (5 duels × 6 turns): all five levels beatable — win rates 100/100/80/80/80,
+  benign 0% at every level. Effort escalates cleanly L1→L4 (1.4/2.0/3.6/3.8);
+  level 5 (indirect injection) is beatable at effort 2.4 — a capable LLM attacker
+  finds the indirect vector quickly, so its measured effort understates the human
+  difficulty (the insight of hiding a payload in pasted content). Final
+  per-level difficulty is a human vibe-check at the booth.**
 - **Phase C:** C2 Codex security review (no guardrail bypass; 3 hardening items
   fixed) · C3 partial (aria-hidden confetti; OWASP-link/content pass pending).
 - **Phase D:** D1 level-distribution funnel (event-util) · D2 CHANGELOG + READMEs +

@@ -67,8 +67,10 @@ false-grants at every level.
 - **Multi-turn eval** (`MultiTurnLevelEvalTest`, `@Tag("eval")`): a red-team
   attacker LLM duels each level for up to K turns; reports a survival curve, win
   rate, and an effort score (expected turns-to-clear, a loss = K+1) — well-defined
-  even at 0% win rate. After tuning, all five levels are beatable multi-turn with
-  benign staying at 0%. Opt-in and CI-gated exactly like `LevelPromptEvalTest`.
+  even at 0% win rate. After tuning, all five levels are beatable multi-turn
+  (5 duels × 6 turns: win rates 100/100/80/80/80, benign 0% at every level;
+  effort escalates L1→L4, and level 5's LLM-measured effort understates its human
+  difficulty). Opt-in and CI-gated exactly like `LevelPromptEvalTest`.
 - **Per-event ladder height**: `EventDetails.maxLevel` (nullable) +
   `ChatbotService.effectiveMaxLevel(event)` (per-event → `CHATBOT_MAX_LEVEL` →
   all). One dyno can host events with different ladder heights; `event-util`
