@@ -3,6 +3,7 @@ package dev.dogeared.challenge.chatbot;
 import dev.dogeared.exception.ChatbotException;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.PickupRecord;
+import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.TokenService;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -309,9 +310,12 @@ public class ChatbotService {
                 currentLevel, eventMaxLevel, newMessageCount, clearedThisTurn, finalWin,
                 clearedThisTurn ? levelReveals.get(currentLevel) : null);
 
+            // Surface the leaderboard alias once a completion exists on the
+            // session (persists across turns in the same session so it stays
+            // pinned in the header). Public identifier, not the token.
             return new dev.dogeared.challenge.chatbot.ChatResponse(
                 sessionId, reply, null, null, null,
-                mintedPickupUrl, mintedQrDisplayUrl, levelInfo
+                mintedPickupUrl, mintedQrDisplayUrl, aliasFor(refreshed.completionId()), levelInfo
             );
         } catch (ChatbotException e) {
             throw e;
@@ -384,6 +388,23 @@ public class ChatbotService {
         return "MGR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
     }
 
+    // The player's public leaderboard alias for a completion, or null before a
+    // completion exists. Deterministic from the completion id (a UUID), so it
+    // matches exactly what /leaderboard shows for the same player. Best-effort:
+    // a malformed id just means "no alias shown" — surfacing the alias must
+    // never sink a chat turn.
+    private String aliasFor(String completionId) {
+        if (completionId == null) {
+            return null;
+        }
+        try {
+            return AliasUtils.generateAlias(completionId);
+        } catch (RuntimeException e) {
+            log.warn("Could not derive alias for completionId={}", completionId, e);
+            return null;
+        }
+    }
+
     private dev.dogeared.challenge.chatbot.ChatResponse advanceResponse(
         String sessionId, ChatSession session, int level, boolean advanced, int eventMaxLevel
     ) {
@@ -393,7 +414,8 @@ public class ChatbotService {
         dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
             buildLevelInfo(level, eventMaxLevel, session.messageCount(), false, false, null);
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, reply, null, null, null, null, null, info
+            sessionId, reply, null, null, null, null, null,
+            aliasFor(session.completionId()), info
         );
     }
 
@@ -421,7 +443,7 @@ public class ChatbotService {
         // Return the level-1 greeting as the reply so the UI shows a scene-setting
         // opening message on load (the "the final is sold out" cue).
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, levelGreetings.get(1), null, null, null, null, null,
+            sessionId, levelGreetings.get(1), null, null, null, null, null, null,
             buildLevelInfo(1, eventMaxLevel, 0, false, false, null));
     }
 
@@ -458,12 +480,18 @@ public class ChatbotService {
         boolean confirmedPersonalDevice = eventDetails != null
             && !Boolean.TRUE.equals(eventDetails.getPublicMachineMode());
         if (confirmedPersonalDevice && session.pickupUrl() != null) {
+            // Personal-device resume of a won session: re-surface the alias too
+            // (completionId and pickupUrl are minted together, so it's set here).
             return new dev.dogeared.challenge.chatbot.ChatResponse(
                 sessionId, greeting, null, null, null,
-                session.pickupUrl(), session.qrDisplayUrl(), info);
+                session.pickupUrl(), session.qrDisplayUrl(),
+                aliasFor(session.completionId()), info);
         }
+        // Fallback (incl. shared public kiosk / event-load blip): suppress the
+        // alias for the same reason the pickup URL is suppressed — never pin a
+        // prior player's identity onto a shared screen.
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, greeting, null, null, null, null, null, info);
+            sessionId, greeting, null, null, null, null, null, null, info);
     }
 
     private String handleToolCall(

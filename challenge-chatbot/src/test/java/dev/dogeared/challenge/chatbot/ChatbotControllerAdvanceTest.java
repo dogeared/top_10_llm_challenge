@@ -49,7 +49,7 @@ class ChatbotControllerAdvanceTest {
     private static ChatResponse sampleResponse(String sessionId) {
         // Minimal advance response; the controller returns whatever the service
         // hands back verbatim, so the exact contents don't matter here.
-        return new ChatResponse(sessionId, "Level 2 unlocked.", null, null, null, null, null, null);
+        return new ChatResponse(sessionId, "Level 2 unlocked.", null, null, null, null, null, null, null);
     }
 
     @Test
