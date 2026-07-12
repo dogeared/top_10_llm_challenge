@@ -16,7 +16,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(
     classes = ChatbotTestApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {"bucket4j.enabled=false"}
+    // JPA is on the classpath (via backend) so a datasource is required; this test
+    // has no active profile, so override the (Postgres) main config to in-memory H2.
+    properties = {
+        "bucket4j.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:chatbot;DB_CLOSE_DELAY=-1;MODE=LEGACY",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
+        "spring.flyway.enabled=false"
+    }
 )
 class StaticChatbotPageTest {
 

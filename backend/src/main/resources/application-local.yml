@@ -1,0 +1,9 @@
+# Local dev profile (SPRING_PROFILES_ACTIVE=local). Run over plain http on
+# localhost during OAuth testing: the session cookie must not be Secure-only, or
+# the browser drops it and the OAuth round-trip fails. same-site stays lax
+# (inherited from application.yml) so the cookie rides the return from Snyk.
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false

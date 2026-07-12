@@ -62,6 +62,31 @@
             </dependency>
 
             <!--
+              Admin console pulls in Vaadin 25 (Jackson 2.x) and spring-data-jpa
+              (spring-data-commons). Pin the transitive versions Snyk flags to their
+              patched releases:
+                - com.fasterxml Jackson 2.x → 2.22.1 (via jackson-bom) patches the
+                  critical databind deserialization advisories
+                  (SNYK-JAVA-COMFASTERXMLJACKSONCORE-17440366, -17440598).
+                - spring-data-commons → 4.0.6 patches the Snyk-flagged DoS advisories
+                  (SNYK-JAVA-ORGSPRINGFRAMEWORKDATA-17279540/-17295727/-17304742/-17308778).
+              The app's own JSON handling uses Jackson 3 (tools.jackson); this Jackson 2
+              line is Vaadin-internal only.
+            -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>2.22.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.data</groupId>
+                <artifactId>spring-data-commons</artifactId>
+                <version>4.0.6</version>
+            </dependency>
+
+            <!--
               Override Spring Boot 4.0.6's transitive tomcat-embed-core 11.0.21
               to 11.0.22, patching two CVEs flagged by Snyk:
                 - SNYK-JAVA-ORGAPACHETOMCATEMBED-16691231 (Critical: improper authentication)

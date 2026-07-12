@@ -4,4 +4,13 @@ test.sh
 application.yml
 .dccache
 .gstack/
+.context/
 .env
+
+# Vaadin build artifacts (generated during the frontend build; not source)
+node_modules/
+**/src/main/frontend/generated/
+**/src/main/frontend/index.html
+**/src/main/bundles/
+vite.generated.ts
+.vaadin/

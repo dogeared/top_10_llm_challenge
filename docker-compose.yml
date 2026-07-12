@@ -1,0 +1,25 @@
+# Local infra for the app + admin console.
+#   Redis    — events, claims, leaderboard (the app's primary store)
+#   Postgres — admin RBAC (JPA) and the optional chat-transcript store
+#
+# Bring up:  docker compose up -d
+# The app's defaults (application.yml) already point at these ports.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: top10
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

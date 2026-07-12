@@ -21,5 +21,20 @@ application:
     completion:
       expiration: 31536000000  # 1 year in milliseconds
 
+# JPA is on the classpath (via backend); full-context tests use in-memory H2.
+spring:
+  datasource:
+    url: "jdbc:h2:mem:owaspordering;DB_CLOSE_DELAY=-1;MODE=LEGACY"
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate.dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false
+
 bucket4j:
   enabled: false
