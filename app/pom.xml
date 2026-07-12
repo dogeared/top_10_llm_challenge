@@ -52,6 +52,19 @@
             <artifactId>vaadin-spring-boot-starter</artifactId>
         </dependency>
 
+        <!--
+          Vaadin dev server. Enables development mode when launching the app from
+          the IDE / `spring-boot:run` (hot reload + breakpoints in the views).
+          optional=true so it isn't a transitive dependency; the production jar is
+          built with productionMode=true (see the `production` profile below), where
+          the dev server is inert and never started.
+        -->
+        <dependency>
+            <groupId>com.vaadin</groupId>
+            <artifactId>vaadin-dev</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
