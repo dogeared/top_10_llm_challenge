@@ -41,14 +41,14 @@ public class EventsTab extends VerticalLayout {
 
     private final EventService eventService;
 
-    private final Grid<String> eventGrid = new Grid<>();
+    final Grid<String> eventGrid = new Grid<>();
     private final Binder<EventDetails> binder = new Binder<>(EventDetails.class);
 
     /** Every IANA zone the JVM knows, sorted -- the timezone dropdown's items. */
     private static final List<String> ZONE_IDS = ZoneId.getAvailableZoneIds().stream().sorted().toList();
 
-    private final TextField eventName = new TextField("Event name (Redis key)");
-    private final IntegerField maxPrizes = new IntegerField("Max prizes");
+    final TextField eventName = new TextField("Event name (Redis key)");
+    final IntegerField maxPrizes = new IntegerField("Max prizes");
     private final IntegerField claimedPrizes = new IntegerField("Claimed prizes");
     private final DateTimePicker startDate = new DateTimePicker("Start date (UTC)");
     private final DateTimePicker endDate = new DateTimePicker("End date (UTC)");
@@ -66,6 +66,20 @@ public class EventsTab extends VerticalLayout {
 
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
+
+    final Button newButton = new Button("New event");
+    final Button editButton = new Button("Edit event");
+    final Button deleteButton = new Button("Delete");
+    final Button addCurrency = new Button("Add currency");
+    // Save/cancel appear twice (above and below the currency grid); a Vaadin component can only
+    // live at one place in the tree, so each bar gets its own instances, toggled together.
+    final List<Button> saveButtons = new ArrayList<>();
+    final List<Button> cancelButtons = new ArrayList<>();
+
+    // The form is a read-only viewer until "New event" or "Edit event" is pressed. Without this,
+    // every field was always live: selecting an event and typing looked like an edit but silently
+    // did nothing until Save, and there was no obvious way back to creating one.
+    private boolean editing;
 
     // The prize-claim window mirrors the event window until an admin edits it by hand -- after
     // that it's theirs, and moving the event dates must not silently overwrite their choice.
@@ -101,6 +115,7 @@ public class EventsTab extends VerticalLayout {
 
         refreshEventGrid();
         clearForm();
+        applyMode();   // resting state: nothing selected, everything read-only
     }
 
     private void configureEventGrid() {
@@ -128,22 +143,21 @@ public class EventsTab extends VerticalLayout {
             leaderboardQrCode, publicMachineMode,
             captureTranscripts, transcriptExposure);
 
-        Button newButton = new Button("New", e -> {
-            eventGrid.asSingleSelect().clear();
-            clearForm();
-        });
-        Button saveButton = new Button("Save", e -> save());
-        saveButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        Button deleteButton = new Button("Delete", e -> confirmDelete());
+        newButton.addClickListener(e -> newEvent());
+        newButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        editButton.addClickListener(e -> editEvent());
+        deleteButton.addClickListener(e -> confirmDelete());
         deleteButton.addThemeVariants(ButtonVariant.LUMO_ERROR);
-        HorizontalLayout actions = new HorizontalLayout(newButton, saveButton, deleteButton);
+
+        HorizontalLayout actions = new HorizontalLayout(
+            newButton, editButton, deleteButton, buildSaveCancel());
 
         VerticalLayout editor = new VerticalLayout(
             new H3("Event details"), fields, actions,
             buildCurrencySection(),
             // The currency grid pushes the top action bar off-screen on an event with several
             // currencies. Repeat save/cancel here so the edit can be committed from the bottom.
-            buildFooterActions(),
+            buildSaveCancel(),
             dnsPlaceholder("Heroku DNS", "Manage Heroku custom-domain DNS for this event."),
             dnsPlaceholder("Netlify DNS", "Manage Netlify DNS for this event."));
         editor.setPadding(false);
@@ -151,12 +165,14 @@ public class EventsTab extends VerticalLayout {
         return editor;
     }
 
-    /** A second save/cancel, below the currency grid. Same actions as the top bar -- fresh Button
-     *  instances because a Vaadin component can only live at one place in the tree. */
-    private HorizontalLayout buildFooterActions() {
+    /** A save/cancel pair. Called twice (above and below the currency grid); both are registered
+     *  so {@link #applyMode()} enables and disables them together. */
+    private HorizontalLayout buildSaveCancel() {
         Button save = new Button("Save", e -> save());
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         Button cancel = new Button("Cancel", e -> cancel());
+        saveButtons.add(save);
+        cancelButtons.add(cancel);
         return new HorizontalLayout(save, cancel);
     }
 
@@ -179,11 +195,15 @@ public class EventsTab extends VerticalLayout {
                 refreshCurrencyGrid();
             });
             remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR);
+            // Currencies are part of the event: read-only mode must not let them be mutated.
+            // The renderer re-runs on every refreshCurrencyGrid(), which applyMode() triggers.
+            edit.setEnabled(editing);
+            remove.setEnabled(editing);
             return new HorizontalLayout(edit, remove);
         }).setHeader("").setAutoWidth(true);
         currencyGrid.setAllRowsVisible(true);
 
-        Button addCurrency = new Button("Add currency",
+        addCurrency.addClickListener(
             e -> new CurrencyDialog(null, null, currencies.keySet(), this::putCurrency).open());
 
         VerticalLayout section = new VerticalLayout(new H3("Currencies"), addCurrency, currencyGrid);
@@ -288,7 +308,7 @@ public class EventsTab extends VerticalLayout {
         if (details.getCurrencies() != null) {
             currencies.putAll(details.getCurrencies());
         }
-        refreshCurrencyGrid();
+        applyMode();   // also refreshes the currency grid
     }
 
     /**
@@ -320,25 +340,80 @@ public class EventsTab extends VerticalLayout {
             return;
         }
         details.setCurrencies(currencies.isEmpty() ? null : new LinkedHashMap<>(currencies));
-        eventService.saveEventDetails(key.trim(), details);
-        editingKey = key.trim();
+        String saved = key.trim();
+        eventService.saveEventDetails(saved, details);
+
+        // Back to read-only, showing what was actually persisted.
+        editing = false;
         refreshEventGrid();
-        eventGrid.asSingleSelect().setValue(editingKey);
-        Notification.show("Saved event " + editingKey);
+        if (saved.equals(eventGrid.asSingleSelect().getValue())) {
+            loadEvent(saved);                            // same row: no selection event to ride
+        } else {
+            eventGrid.asSingleSelect().setValue(saved);  // fires the listener -> loadEvent
+        }
+        Notification.show("Saved event " + saved);
+    }
+
+    /** Start a blank, editable event. */
+    private void newEvent() {
+        eventGrid.asSingleSelect().clear();
+        clearForm();
+        editing = true;
+        applyMode();
+        eventName.focus();
+    }
+
+    /** Make the selected event's fields editable. */
+    private void editEvent() {
+        if (editingKey == null) {
+            return;
+        }
+        editing = true;
+        applyMode();
     }
 
     /**
      * Discard uncommitted edits — including added/removed currencies, which live in a working map
-     * until save. Reverts to the stored event, or clears the form if it was never saved.
+     * until save — and return to read-only. Reverts to the stored event, or clears the form if it
+     * was never saved.
      */
     private void cancel() {
+        editing = false;
         if (editingKey == null) {
             clearForm();
+            applyMode();
             Notification.show("Discarded changes");
             return;
         }
-        loadEvent(editingKey);
+        loadEvent(editingKey);   // re-reads from Redis, so this genuinely reverts
         Notification.show("Discarded changes to " + editingKey);
+    }
+
+    /**
+     * The single place mode is expressed in the UI. Read-only is the resting state; nothing is
+     * writable — fields, currency buttons, or the grid — until New/Edit is pressed.
+     */
+    private void applyMode() {
+        boolean selected = editingKey != null;
+
+        binder.setReadOnly(!editing);
+        // The event name is the Redis key. Editable only while creating: renaming an existing
+        // event would not rename it, it would silently write a second copy under the new key.
+        eventName.setReadOnly(!editing || selected);
+
+        newButton.setEnabled(!editing);
+        editButton.setVisible(selected);
+        editButton.setEnabled(!editing);
+        deleteButton.setEnabled(selected && !editing);
+        saveButtons.forEach(b -> b.setEnabled(editing));
+        cancelButtons.forEach(b -> b.setEnabled(editing));
+        addCurrency.setEnabled(editing);
+
+        // Selecting another event mid-edit would silently discard the edit. Make them commit or
+        // cancel first, rather than losing work to a stray click.
+        eventGrid.setEnabled(!editing);
+
+        refreshCurrencyGrid();   // re-renders the per-row Edit/Remove buttons for this mode
     }
 
     private void confirmDelete() {
@@ -357,6 +432,7 @@ public class EventsTab extends VerticalLayout {
             eventService.deleteEvent(target);
             eventGrid.asSingleSelect().clear();
             clearForm();
+            applyMode();   // nothing selected now: Edit/Delete go away
             refreshEventGrid();
             Notification.show("Deleted event " + target);
         });
