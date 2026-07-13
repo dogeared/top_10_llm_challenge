@@ -141,11 +141,23 @@ public class EventsTab extends VerticalLayout {
         VerticalLayout editor = new VerticalLayout(
             new H3("Event details"), fields, actions,
             buildCurrencySection(),
+            // The currency grid pushes the top action bar off-screen on an event with several
+            // currencies. Repeat save/cancel here so the edit can be committed from the bottom.
+            buildFooterActions(),
             dnsPlaceholder("Heroku DNS", "Manage Heroku custom-domain DNS for this event."),
             dnsPlaceholder("Netlify DNS", "Manage Netlify DNS for this event."));
         editor.setPadding(false);
         editor.getStyle().set("overflow", "auto");
         return editor;
+    }
+
+    /** A second save/cancel, below the currency grid. Same actions as the top bar -- fresh Button
+     *  instances because a Vaadin component can only live at one place in the tree. */
+    private HorizontalLayout buildFooterActions() {
+        Button save = new Button("Save", e -> save());
+        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        Button cancel = new Button("Cancel", e -> cancel());
+        return new HorizontalLayout(save, cancel);
     }
 
     private VerticalLayout buildCurrencySection() {
@@ -313,6 +325,20 @@ public class EventsTab extends VerticalLayout {
         refreshEventGrid();
         eventGrid.asSingleSelect().setValue(editingKey);
         Notification.show("Saved event " + editingKey);
+    }
+
+    /**
+     * Discard uncommitted edits — including added/removed currencies, which live in a working map
+     * until save. Reverts to the stored event, or clears the form if it was never saved.
+     */
+    private void cancel() {
+        if (editingKey == null) {
+            clearForm();
+            Notification.show("Discarded changes");
+            return;
+        }
+        loadEvent(editingKey);
+        Notification.show("Discarded changes to " + editingKey);
     }
 
     private void confirmDelete() {
