@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-07-13
+
+A hidden `/admin` console for managing events and admin access, gated by Snyk App
+OAuth login, plus patches for every Critical/High CVE Snyk flagged in the tree.
+
+### Added
+- **Hidden `/admin` console** (Vaadin, mapped to `/admin/*` so the existing MVC
+  routes keep their paths). An **Events** tab with CRUD over the Redis-backed
+  `EventDetails` and its currencies, and an **Administrators** tab to grant/revoke
+  access.
+- **Snyk App OAuth login**: confidential client with forced PKCE/S256 and
+  `prompt=login`. Snyk exposes no OIDC userinfo endpoint, so identity is resolved
+  from `GET /rest/self`. Fails closed — a profile with no email, or an email
+  without an `admin:rw` grant, is rejected.
+- **Admin RBAC in Postgres** (`users` / `roles` / `user_roles`, Flyway V3). The
+  Snyk login only authenticates; authorization is ours. The bootstrap admin is
+  **not** seeded by the migration — it is environment-specific and inserted during
+  setup (see the README).
+- **Currency defaults** (`CurrencyDefaults`): the eight supported currencies and
+  the eGifter product backing each. The currency code is a dropdown and the
+  product ID is derived from it and read-only — it is a property of the currency,
+  and a wrong one produces an event that only fails at claim time. Regions are
+  seeded from the same table but stay editable.
+
+### Changed
+- **Postgres is now a required datasource** (it was optional). Locally via
+  `docker compose up -d`; on Heroku via the `heroku-postgresql` addon.
+- Admin form: timezone is a dropdown over the JVM's IANA zone IDs; max chatbot
+  level is bounded to the number of level prompts actually on the classpath
+  (`ChatbotService.availableLevels()`) rather than silently clamped; claimed
+  prizes defaults to 0; the prize-claim window mirrors the event window until an
+  admin edits it by hand.
+- The Vaadin theme (Aura) is pinned via an `AppShellConfigurator` instead of being
+  auto-loaded with a warning on every boot.
+
+### Fixed
+- **A replayed OAuth callback no longer 403s a live session.** The saved
+  authorization request is single-use, so a duplicate callback (browser prefetch,
+  an https tunnel retrying) failed *after* the real one had already authenticated
+  the session — surfacing as "your Snyk account is not authorized" over a perfectly
+  good login. Every other failure still fails closed, and the real cause is now
+  logged instead of swallowed.
+
+### Security
+- Patched every Critical/High CVE Snyk flagged: Spring Framework 7.0.8, Jackson 3
+  (`tools.jackson`) 3.1.4, Jackson 2 2.22.1, Netty 4.2.15.Final, Tomcat 11.0.23,
+  postgresql 42.7.12, logback 1.5.36, spring-data-commons 4.0.6.
+
 ## [2.11.0] - 2026-07-02
 
 Player-facing transcript viewing built on the 2.10.0 capture: a spoiler-gated
