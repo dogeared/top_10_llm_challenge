@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-07-13
+
+Fixes two production-only failures in the 2.12.0 admin console, both invisible
+locally because they depend on config that only exists in production.
+
+### Fixed
+- **`/admin` returned 500 on login whenever transcripts were enabled.**
+  `TranscriptPersistenceConfig` published a `PlatformTransactionManager` bean, and
+  Spring Boot's JPA transaction manager is `@ConditionalOnMissingBean(TransactionManager.class)` —
+  so publishing *any* transaction manager, whatever its name, made Boot back off and
+  left the context with **no `transactionManager` at all**. Every `@Transactional`
+  elsewhere (admin RBAC included) then failed with `NoSuchBeanDefinitionException`.
+  A distinct bean *name* was never enough; the store's transaction manager is now a
+  plain object, not a bean. Transcripts are off locally and on in production, so
+  nothing caught this until a dyno served a request — a context test now covers the
+  transcripts-enabled wiring.
+
+### Changed
+- **`application.yml.sample` and the README now document the config the admin console
+  needs in production.** `application.yml` is gitignored and is *not* deployed —
+  production is configured entirely from Heroku config vars — so the OAuth block added
+  in 2.12.0 never shipped, and the app crashed on boot with no
+  `ClientRegistrationRepository`. Setting `SNYK_CLIENT_ID` alone does nothing: it is
+  `application.yml` that maps it onto `spring.security.oauth2.*`. The sample now spells
+  out the `SPRING_SECURITY_OAUTH2_*` vars, plus:
+  - `VAADIN_URL_MAPPING=/admin/*` — Vaadin's default mapping is `/*`, so without it the
+    admin console mounts at the root and contends with `DispatcherServlet` for the whole
+    public site.
+  - `SERVER_FORWARD_HEADERS_STRATEGY=framework` — the old `server.use-forward-headers` is
+    a Boot 1.x/2.x property and is a **no-op** in Boot 4.
+  - `same-site=lax` — a `Strict` session cookie is not sent on the top-level cross-site
+    navigation back from Snyk, so every login fails with `authorization_request_not_found`.
+- The sample's Redis key is corrected from the pre-Boot-2.4 `spring.redis` to
+  `spring.data.redis`.
+
 ## [2.12.0] - 2026-07-13
 
 A hidden `/admin` console for managing events and admin access, gated by Snyk App
