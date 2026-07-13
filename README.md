@@ -105,11 +105,38 @@ heroku config:set \
   EGIFTER_API_EMAIL="ops@example.com" \
   -a $APP
 
-# Snyk App (OAuth) credentials for the /admin console — see the "Admin console"
-# section below for how to create the App and register the redirect URI.
+# Snyk App (OAuth) config for the /admin console — see the "Admin console" section
+# below for how to create the App and register the redirect URI.
+#
+# NOTE: application.yml is gitignored and is NOT deployed — production is configured
+# ENTIRELY from config vars. Setting SNYK_CLIENT_ID alone does nothing here: it is
+# application.yml that maps it onto spring.security.oauth2.*, and that file only
+# exists on your laptop. Set the Spring properties themselves:
 heroku config:set \
-  SNYK_CLIENT_ID="..." \
-  SNYK_CLIENT_SECRET="..." \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_CLIENT_ID="..." \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_CLIENT_SECRET="..." \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_CLIENT_AUTHENTICATION_METHOD=client_secret_post \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_AUTHORIZATION_GRANT_TYPE=authorization_code \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_SCOPE=org.read \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_REDIRECT_URI="https://$APP.herokuapp.com/login/oauth2/code/snyk" \
+  SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_SNYK_PROVIDER=snyk \
+  SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_SNYK_AUTHORIZATION_URI=https://app.snyk.io/oauth2/authorize \
+  SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_SNYK_TOKEN_URI=https://api.snyk.io/oauth2/token \
+  SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_SNYK_USER_INFO_URI="https://api.snyk.io/rest/self?version=2024-10-15" \
+  SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_SNYK_USER_NAME_ATTRIBUTE=email \
+  -a $APP
+
+# Required alongside the console. Vaadin's default url-mapping is /*, so WITHOUT the
+# first var the admin console mounts at the root and contends with DispatcherServlet
+# for the whole public site. same-site MUST be lax: a Strict session cookie is not
+# sent on the top-level cross-site navigation back from Snyk, so every login fails
+# with authorization_request_not_found. (server.use-forward-headers is a Boot 1.x/2.x
+# property and is a NO-OP in Boot 4 — forward-headers-strategy replaces it.)
+heroku config:set \
+  VAADIN_URL_MAPPING='/admin/*' \
+  SERVER_FORWARD_HEADERS_STRATEGY=framework \
+  SERVER_SERVLET_SESSION_COOKIE_SAME_SITE=lax \
+  SERVER_SERVLET_SESSION_COOKIE_SECURE=true \
   -a $APP
 
 # Optional: only if players prove via GitLab repos
