@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-07-13
+
+### Changed
+- **The Events tab is now a read-only viewer until you explicitly choose to edit.**
+  Previously every field was always live, so selecting an event and typing *looked*
+  like an edit but silently did nothing until Save — and once an event was selected
+  there was no obvious way back to creating one. Now:
+  - **New event** clears the form and makes it writable.
+  - Selecting an event shows it read-only and reveals **Edit event**.
+  - **Cancel** re-reads the event from Redis (so it genuinely reverts, currencies
+    included) and returns to read-only.
+  - The currency Add/Edit/Remove buttons follow the mode — read-only means read-only.
+  - The event list is disabled while editing, so a stray click can't silently discard
+    an in-progress edit.
+
+### Fixed
+- **Editing an event and changing its name no longer writes a second copy.** The name
+  is the Redis key, and `save()` writes to whatever it contains — so renaming an
+  existing event created a duplicate under the new key and left the original behind.
+  The name is now editable only while creating.
+
 ## [2.14.0] - 2026-07-13
 
 ### Security
