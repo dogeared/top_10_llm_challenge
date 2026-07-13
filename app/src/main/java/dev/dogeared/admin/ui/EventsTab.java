@@ -141,7 +141,7 @@ public class EventsTab extends VerticalLayout {
         }).setHeader("Regions").setAutoWidth(true);
         currencyGrid.addComponentColumn(entry -> {
             Button edit = new Button("Edit", e -> new CurrencyDialog(
-                entry.getKey(), entry.getValue(), this::putCurrency).open());
+                entry.getKey(), entry.getValue(), currencies.keySet(), this::putCurrency).open());
             edit.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
             Button remove = new Button("Remove", e -> {
                 currencies.remove(entry.getKey());
@@ -153,7 +153,7 @@ public class EventsTab extends VerticalLayout {
         currencyGrid.setAllRowsVisible(true);
 
         Button addCurrency = new Button("Add currency",
-            e -> new CurrencyDialog(null, null, this::putCurrency).open());
+            e -> new CurrencyDialog(null, null, currencies.keySet(), this::putCurrency).open());
 
         VerticalLayout section = new VerticalLayout(new H3("Currencies"), addCurrency, currencyGrid);
         section.setPadding(false);

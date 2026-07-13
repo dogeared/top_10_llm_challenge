@@ -5,46 +5,87 @@ import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
+import dev.dogeared.model.CurrencyDefaults;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
  * Modal editor for a single currency entry (currency code + {@link CurrencyDetails}).
  * On save it hands the code and a fresh details object back to the caller.
+ *
+ * <p>The code is chosen from {@link CurrencyDefaults}, which also supplies the eGifter product ID
+ * (read-only -- it is a property of the currency, not something to be typed) and seeds the regions,
+ * which stay editable so an event can run in a subset of them.
  */
 public class CurrencyDialog extends Dialog {
 
+    /**
+     * @param existingCode the currency being edited, or null to add a new one
+     * @param takenCodes   codes already on the event; excluded from the dropdown when adding, so a
+     *                     new entry can't silently overwrite an existing one
+     */
     public CurrencyDialog(String existingCode,
                           CurrencyDetails existing,
+                          Set<String> takenCodes,
                           BiConsumer<String, CurrencyDetails> onSave) {
         boolean isNew = existingCode == null;
         setHeaderTitle(isNew ? "Add currency" : "Edit currency " + existingCode);
 
-        TextField code = new TextField("Currency code");
-        code.setPlaceholder("USD");
+        Select<String> code = new Select<>();
+        code.setLabel("Currency code");
         TextField productId = new TextField("eGifter product ID");
+        productId.setReadOnly(true);
         IntegerField prizeValue = new IntegerField("Prize value (cents)");
         TextField culture = new TextField("Culture");
         TextField regions = new TextField("Regions (comma-separated)");
 
-        if (!isNew) {
+        CurrencyDetails source = existing != null ? existing : new CurrencyDetails();
+
+        if (isNew) {
+            List<String> available = CurrencyDefaults.codes().stream()
+                .filter(c -> takenCodes == null || !takenCodes.contains(c))
+                .toList();
+            code.setItems(available);
+            if (available.isEmpty()) {
+                code.setErrorMessage("Every supported currency is already on this event");
+                code.setInvalid(true);
+            }
+        } else {
+            // An event may carry a code we no longer have defaults for; keep it selectable
+            // (as the only option) rather than dropping it on the floor.
+            code.setItems(List.of(existingCode));
             code.setValue(existingCode);
             code.setReadOnly(true);
         }
-        CurrencyDetails source = existing != null ? existing : new CurrencyDetails();
-        productId.setValue(nz(source.geteGifterProductId()));
+
+        code.addValueChangeListener(e -> {
+            // The product ID always tracks the selected code. For a legacy entry whose code has
+            // no defaults, fall back to what was stored so editing doesn't erase the value.
+            productId.setValue(productIdFor(e.getValue(), source.geteGifterProductId()));
+            // Seed the regions too, but never clobber regions already typed.
+            if (regions.isEmpty()) {
+                regions.setValue(defaultRegions(e.getValue()));
+            }
+        });
+
+        productId.setValue(productIdFor(existingCode, source.geteGifterProductId()));
+        if (source.getRegions() != null) {
+            regions.setValue(String.join(", ", source.getRegions()));
+        } else if (!isNew) {
+            regions.setValue(defaultRegions(existingCode));
+        }
+
         if (source.getPrizeValue() != null) {
             prizeValue.setValue(source.getPrizeValue());
         }
         culture.setValue(nz(source.getCulture()));
-        if (source.getRegions() != null) {
-            regions.setValue(String.join(", ", source.getRegions()));
-        }
 
         FormLayout form = new FormLayout(code, productId, prizeValue, culture, regions);
         add(form);
@@ -66,6 +107,18 @@ public class CurrencyDialog extends Dialog {
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         Button cancel = new Button("Cancel", e -> close());
         getFooter().add(cancel, save);
+    }
+
+    private static String productIdFor(String code, String storedFallback) {
+        return CurrencyDefaults.forCode(code)
+            .map(CurrencyDefaults.Defaults::eGifterProductId)
+            .orElseGet(() -> nz(storedFallback));
+    }
+
+    private static String defaultRegions(String code) {
+        return CurrencyDefaults.forCode(code)
+            .map(d -> String.join(", ", d.regions()))
+            .orElse("");
     }
 
     private static String nz(String s) {
