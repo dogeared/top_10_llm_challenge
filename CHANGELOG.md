@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-07-13
+
+### Changed
+- Events tab: the action buttons move to a toolbar at the **top** of the editor,
+  above the form, rather than sitting between the fields and the currency grid. The
+  buttons are what tell you which mode the form is in, so they need to be visible
+  without scrolling. "New event" and "Edit event" are now just **New** and **Edit**.
+  The save/cancel pair below the currency grid stays, for committing an edit from the
+  bottom of a long form.
+
 ## [2.15.0] - 2026-07-13
 
 ### Changed
