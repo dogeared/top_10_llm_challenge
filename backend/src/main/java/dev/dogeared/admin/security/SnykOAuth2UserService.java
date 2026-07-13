@@ -89,12 +89,19 @@ public class SnykOAuth2UserService implements OAuth2UserService<OAuth2UserReques
         String name = textOrNull(attrs, "name");
         String username = textOrNull(attrs, "username");
 
+        // Field names only, not values: dev.dogeared runs at DEBUG in prod too.
+        log.debug("Snyk /rest/self -> type={} id={} attributes={}", textOrNull(data, "type"), id,
+            attrs.properties().stream().map(Map.Entry::getKey).toList());
+
         if (email == null || email.isBlank()) {
+            // The token has no user identity (e.g. an app/service token, or a scope that
+            // withholds the profile). Log what came back -- the generic 403 page won't say.
+            log.warn("Snyk profile returned no email; /rest/self body was: {}", body);
             throw new OAuth2AuthenticationException(new OAuth2Error("email_required"),
                 "Snyk profile returned no email");
         }
         if (!adminUserService.isAdmin(email)) {
-            log.warn("Rejected non-admin Snyk login: {}", email);
+            log.warn("Rejected non-admin Snyk login: '{}' has no {} grant", email, AdminUserService.ADMIN_ROLE);
             throw new OAuth2AuthenticationException(new OAuth2Error("access_denied"),
                 "Not an administrator");
         }

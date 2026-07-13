@@ -7,3 +7,11 @@ server:
     session:
       cookie:
         secure: false
+
+# Admin OAuth login fails closed with a generic 403 page, so lean on the logs when
+# debugging the round-trip: these show the token exchange, the /rest/self call, and
+# the reason any login was rejected.
+logging:
+  level:
+    org.springframework.security.oauth2: DEBUG
+    org.springframework.security.web.authentication: DEBUG
