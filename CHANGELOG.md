@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-07-13
+
+### Security
+- **Refuse to start if `vaadin.url-mapping` is not `/admin/*`.** `AdminSecurityConfig`
+  scopes its filter chain with a hardcoded `securityMatcher("/admin", "/admin/**", ...)`,
+  so on any other mapping the console mounts on a path that chain does not match and
+  requests fall through to the catch-all permitAll chain — serving the admin console
+  **without authentication**. Vaadin's default is `/*`, which is exactly what an absent
+  property yields, and which additionally mounts the console at the root where it
+  contends with `DispatcherServlet` for the public challenge site.
+
+  Neither failure announces itself in the logs, and the property lives only in
+  `application.yml` — which is gitignored and not deployed, since production is
+  configured from Heroku config vars. It has already gone missing in production once
+  (2.12.0). `VaadinMappingGuard` now fails the boot with the exact `heroku config:set`
+  needed to fix it.
+
 ## [2.13.0] - 2026-07-13
 
 Fixes two production-only failures in the 2.12.0 admin console, both invisible
