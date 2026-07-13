@@ -47,8 +47,8 @@ public class AdminView extends VerticalLayout {
 
         TabSheet tabs = new TabSheet();
         tabs.setSizeFull();
-        tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
         tabs.add("Events", new EventsTab(eventService, chatbotService));
+        tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
 
         add(header, tabs);
         expand(tabs);
