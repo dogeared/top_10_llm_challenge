@@ -10,6 +10,10 @@ public class EventDetails {
     @JsonProperty("maxPrizes")
     private Integer maxPrizes;
     
+    // No field initializer here: this field is a parameter of the 5-arg constructor, which
+    // Jackson auto-detects as a creator, so an initializer would be bypassed on deserialization
+    // (set to null) while applying in `new EventDetails()` -- defaulting inconsistently. The
+    // admin console seeds 0 for new events; consumers coalesce null to 0.
     @JsonProperty("claimedPrizes")
     private Integer claimedPrizes;
     

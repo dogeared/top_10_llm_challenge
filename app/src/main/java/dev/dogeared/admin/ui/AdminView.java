@@ -11,6 +11,7 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.security.AuthenticationContext;
 import dev.dogeared.admin.service.AdminUserService;
+import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.service.EventService;
 import jakarta.annotation.security.RolesAllowed;
 
@@ -27,7 +28,8 @@ public class AdminView extends VerticalLayout {
 
     public AdminView(AuthenticationContext authContext,
                      AdminUserService adminUserService,
-                     EventService eventService) {
+                     EventService eventService,
+                     ChatbotService chatbotService) {
         setSizeFull();
 
         String currentEmail = authContext.getPrincipalName().orElse("");
@@ -46,7 +48,7 @@ public class AdminView extends VerticalLayout {
         TabSheet tabs = new TabSheet();
         tabs.setSizeFull();
         tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
-        tabs.add("Events", new EventsTab(eventService));
+        tabs.add("Events", new EventsTab(eventService, chatbotService));
 
         add(header, tabs);
         expand(tabs);

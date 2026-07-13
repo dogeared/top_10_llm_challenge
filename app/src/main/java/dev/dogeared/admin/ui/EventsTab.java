@@ -3,6 +3,7 @@ package dev.dogeared.admin.ui;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.formlayout.FormLayout;
@@ -17,13 +18,16 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
+import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +44,9 @@ public class EventsTab extends VerticalLayout {
     private final Grid<String> eventGrid = new Grid<>();
     private final Binder<EventDetails> binder = new Binder<>(EventDetails.class);
 
+    /** Every IANA zone the JVM knows, sorted -- the timezone dropdown's items. */
+    private static final List<String> ZONE_IDS = ZoneId.getAvailableZoneIds().stream().sorted().toList();
+
     private final TextField eventName = new TextField("Event name (Redis key)");
     private final IntegerField maxPrizes = new IntegerField("Max prizes");
     private final IntegerField claimedPrizes = new IntegerField("Claimed prizes");
@@ -47,7 +54,7 @@ public class EventsTab extends VerticalLayout {
     private final DateTimePicker endDate = new DateTimePicker("End date (UTC)");
     private final DateTimePicker prizeClaimStartDate = new DateTimePicker("Prize claim start (UTC)");
     private final DateTimePicker prizeClaimEndDate = new DateTimePicker("Prize claim end (UTC)");
-    private final TextField timezone = new TextField("Timezone (IANA)");
+    private final ComboBox<String> timezone = new ComboBox<>("Timezone (IANA)");
     private final TextField termsUrl = new TextField("Terms & conditions URL");
     private final TextField supportUrl = new TextField("Support URL");
     private final Checkbox leaderboardQrCode = new Checkbox("Leaderboard QR code");
@@ -57,6 +64,14 @@ public class EventsTab extends VerticalLayout {
     private final Checkbox captureTranscripts = new Checkbox("Capture transcripts");
     private final Select<String> transcriptExposure = new Select<>();
 
+    /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
+    private final int availableLevels;
+
+    // The prize-claim window mirrors the event window until an admin edits it by hand -- after
+    // that it's theirs, and moving the event dates must not silently overwrite their choice.
+    private boolean prizeClaimStartEdited;
+    private boolean prizeClaimEndEdited;
+
     // Working copy of the event's currencies, edited via CurrencyDialog.
     private final Map<String, CurrencyDetails> currencies = new LinkedHashMap<>();
     private final Grid<Map.Entry<String, CurrencyDetails>> currencyGrid = new Grid<>();
@@ -64,12 +79,16 @@ public class EventsTab extends VerticalLayout {
     // Name of the event currently loaded in the form; null means "new/unsaved".
     private String editingKey;
 
-    public EventsTab(EventService eventService) {
+    public EventsTab(EventService eventService, ChatbotService chatbotService) {
         this.eventService = eventService;
+        this.availableLevels = chatbotService.availableLevels();
         setSizeFull();
         setPadding(true);
 
         configureEventGrid();
+        configureTimezone();
+        configureMaxLevel();
+        configurePrizeClaimMirroring();
         configureBinder();
 
         VerticalLayout editor = buildEditor();
@@ -170,6 +189,48 @@ public class EventsTab extends VerticalLayout {
         return panel;
     }
 
+    private void configureTimezone() {
+        timezone.setItems(ZONE_IDS);
+        timezone.setPlaceholder("America/New_York");
+        timezone.setClearButtonVisible(true);
+        timezone.setHelperText("IANA zone ID");
+    }
+
+    private void configureMaxLevel() {
+        maxLevel.setMin(1);
+        maxLevel.setMax(availableLevels);
+        maxLevel.setStepButtonsVisible(true);
+        maxLevel.setHelperText("1–" + availableLevels + "; empty = all levels");
+    }
+
+    /**
+     * Seed the prize-claim window from the event window. The claim window is almost always the
+     * event window, and a value out of range here silently breaks claiming, so default it — but
+     * only until the admin sets it themselves ({@code isFromClient}), never after.
+     */
+    private void configurePrizeClaimMirroring() {
+        prizeClaimStartDate.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                prizeClaimStartEdited = true;
+            }
+        });
+        prizeClaimEndDate.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                prizeClaimEndEdited = true;
+            }
+        });
+        startDate.addValueChangeListener(e -> {
+            if (e.isFromClient() && !prizeClaimStartEdited) {
+                prizeClaimStartDate.setValue(e.getValue());
+            }
+        });
+        endDate.addValueChangeListener(e -> {
+            if (e.isFromClient() && !prizeClaimEndEdited) {
+                prizeClaimEndDate.setValue(e.getValue());
+            }
+        });
+    }
+
     private void configureBinder() {
         binder.forField(maxPrizes).bind(EventDetails::getMaxPrizes, EventDetails::setMaxPrizes);
         binder.forField(claimedPrizes).bind(EventDetails::getClaimedPrizes, EventDetails::setClaimedPrizes);
@@ -191,7 +252,12 @@ public class EventsTab extends VerticalLayout {
         binder.forField(leaderboardQrCode).bind(EventDetails::getLeaderboardQrCode, EventDetails::setLeaderboardQrCode);
         binder.forField(leaderboardRefresh).bind(EventDetails::getLeaderboardRefresh, EventDetails::setLeaderboardRefresh);
         binder.forField(publicMachineMode).bind(EventDetails::getPublicMachineMode, EventDetails::setPublicMachineMode);
-        binder.forField(maxLevel).bind(EventDetails::getMaxLevel, EventDetails::setMaxLevel);
+        // ChatbotService clamps out-of-range values instead of failing, so an unnoticed 9 would
+        // just run as 5. Reject it here rather than saving something we won't honour.
+        binder.forField(maxLevel)
+            .withValidator(v -> v == null || (v >= 1 && v <= availableLevels),
+                "Must be between 1 and " + availableLevels)
+            .bind(EventDetails::getMaxLevel, EventDetails::setMaxLevel);
         binder.forField(captureTranscripts).bind(EventDetails::getCaptureTranscripts, EventDetails::setCaptureTranscripts);
         binder.forField(transcriptExposure).bind(EventDetails::getTranscriptExposure, EventDetails::setTranscriptExposure);
     }
@@ -200,12 +266,32 @@ public class EventsTab extends VerticalLayout {
         EventDetails details = eventService.getEventDetails(name);
         editingKey = name;
         eventName.setValue(name);
+        ensureTimezoneSelectable(details.getTimezone());
         binder.readBean(details);
+        // A claim window already on the event is the admin's, not ours to re-mirror. One that
+        // isn't set yet still gets seeded when they pick the event dates.
+        prizeClaimStartEdited = details.getPrizeClaimStartDate() != null;
+        prizeClaimEndEdited = details.getPrizeClaimEndDate() != null;
         currencies.clear();
         if (details.getCurrencies() != null) {
             currencies.putAll(details.getCurrencies());
         }
         refreshCurrencyGrid();
+    }
+
+    /**
+     * A saved event may carry a zone this JVM's tzdb doesn't list (a since-renamed zone, or one
+     * hand-written into Redis). Keep it in the dropdown so opening the event doesn't quietly
+     * blank the field and save the blank back.
+     */
+    private void ensureTimezoneSelectable(String stored) {
+        if (stored == null || stored.isBlank() || ZONE_IDS.contains(stored)) {
+            timezone.setItems(ZONE_IDS);
+            return;
+        }
+        List<String> withStored = new ArrayList<>(ZONE_IDS);
+        withStored.add(stored);
+        timezone.setItems(withStored.stream().sorted().toList());
     }
 
     private void save() {
@@ -254,7 +340,14 @@ public class EventsTab extends VerticalLayout {
     private void clearForm() {
         editingKey = null;
         eventName.clear();
+        ensureTimezoneSelectable(null);
+        // A new event's claim window is unset, so it mirrors the event dates as they're picked.
+        prizeClaimStartEdited = false;
+        prizeClaimEndEdited = false;
         binder.readBean(new EventDetails());
+        // After readBean: a new event has claimed nothing. (EventDetails can't carry this as a
+        // field default -- see EventDetailsJacksonTest -- so the form owns it.)
+        claimedPrizes.setValue(0);
         currencies.clear();
         refreshCurrencyGrid();
     }
