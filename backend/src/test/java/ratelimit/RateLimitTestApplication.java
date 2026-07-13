@@ -7,6 +7,7 @@ import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 import org.springframework.cache.annotation.EnableCaching;
 
 // Minimal bootstrap for the Bucket4j rate-limit integration test. It lives in a
@@ -33,7 +34,11 @@ import org.springframework.cache.annotation.EnableCaching;
         SecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,
-        UserDetailsServiceAutoConfiguration.class
+        UserDetailsServiceAutoConfiguration.class,
+        // oauth2-client is on the classpath now (admin console); its default web
+        // security chain needs an HttpSecurity bean that this security-less context
+        // doesn't have. Exclude it too.
+        OAuth2ClientWebSecurityAutoConfiguration.class
     }
 )
 @EnableCaching

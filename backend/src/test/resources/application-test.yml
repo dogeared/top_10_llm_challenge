@@ -21,5 +21,23 @@ application:
     completion:
       expiration: 31536000000  # 1 year in milliseconds
 
+# Postgres is a required datasource in prod (admin RBAC via JPA). Full-context
+# tests use in-memory H2 with Flyway off and Hibernate generating the schema, so
+# they need no Docker. The transcript-store integration test spins up its own
+# Postgres container separately.
+spring:
+  datasource:
+    url: "jdbc:h2:mem:top10test;DB_CLOSE_DELAY=-1;MODE=LEGACY"
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate.dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false
+
 bucket4j:
   enabled: false

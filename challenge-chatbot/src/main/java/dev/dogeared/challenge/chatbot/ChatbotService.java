@@ -144,6 +144,15 @@ public class ChatbotService {
     }
 
     /**
+     * How many level prompts are on the classpath — the highest ladder height any event can
+     * actually run. {@link #effectiveMaxLevel} clamps to this, so the admin console uses it to
+     * bound the field rather than silently accepting a value it will then ignore.
+     */
+    public int availableLevels() {
+        return availableLevels;
+    }
+
+    /**
      * The active ladder height for a given event (>= 1): a per-event
      * EventDetails.maxLevel wins, else CHATBOT_MAX_LEVEL, else all available
      * prompts — each clamped to what's actually on the classpath.

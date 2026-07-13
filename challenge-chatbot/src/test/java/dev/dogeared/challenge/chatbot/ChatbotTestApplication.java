@@ -7,6 +7,7 @@ import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
 
 // Minimal @SpringBootApplication for the static-page integration test.
 // Narrows component scanning to the chatbot's web-config package so it doesn't
@@ -24,7 +25,10 @@ import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSec
         SecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,
-        UserDetailsServiceAutoConfiguration.class
+        UserDetailsServiceAutoConfiguration.class,
+        // oauth2-client is on the classpath now (admin console); its default web
+        // security chain needs an HttpSecurity bean this security-less context lacks.
+        OAuth2ClientWebSecurityAutoConfiguration.class
     }
 )
 class ChatbotTestApplication {

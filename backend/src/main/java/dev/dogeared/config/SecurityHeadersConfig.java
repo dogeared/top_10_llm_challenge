@@ -29,7 +29,12 @@ public class SecurityHeadersConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(securityHeadersInterceptor());
+        // The Vaadin admin console (/admin/*, plus /VAADIN static) is served by the
+        // Vaadin servlet, not the DispatcherServlet, and needs a relaxed CSP set on
+        // its own security chain (AdminSecurityConfig). Exclude those paths so this
+        // strict, MVC-scoped policy never competes with the Vaadin one.
+        registry.addInterceptor(securityHeadersInterceptor())
+            .excludePathPatterns("/admin", "/admin/**", "/VAADIN/**");
     }
 
     @Bean

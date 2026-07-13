@@ -49,6 +49,26 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
+        <!--
+          Admin console: Snyk Apps OAuth login (built-in OAuth2 client) + RBAC in
+          Postgres via JPA. Adding starter-data-jpa brings DataSourceAutoConfiguration
+          onto the classpath, so a datasource is now REQUIRED at startup (see the
+          note below and spring.datasource.* in application.yml). spring-boot-flyway
+          provides FlywayAutoConfiguration so migrations run against that same
+          shared datasource.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-flyway</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.ehcache</groupId>
             <artifactId>ehcache</artifactId>
@@ -81,16 +101,11 @@
         </dependency>
 
         <!--
-          Chat-transcript persistence (application.transcripts.enabled). We add the
-          RAW jdbc/pooling/driver/flyway libraries, NOT spring-boot-starter-jdbc.
-          Spring Boot 4 splits auto-configuration into per-module jars
-          (spring-boot-jdbc, spring-boot-flyway); pulling the starter would drag in
-          DataSourceAutoConfiguration, which fails at startup when no datasource is
-          configured — and transcripts ship DISABLED by default, so every existing
-          app/test context would break. By depending on the plain libraries only,
-          no datasource auto-config lands on the classpath; TranscriptPersistenceConfig
-          wires DataSource/Flyway/JdbcClient by hand, conditionally on the flag.
-          Versions are managed by the Spring Boot parent BOM.
+          Postgres is now a REQUIRED datasource (admin RBAC via JPA, plus the
+          optional chat-transcript store gated on application.transcripts.enabled).
+          starter-data-jpa (above) brings spring-jdbc + HikariCP transitively;
+          these explicit entries are kept for clarity. flyway-database-postgresql
+          is the Postgres dialect module Flyway 11 requires at runtime.
         -->
         <dependency>
             <groupId>org.springframework</groupId>
@@ -150,6 +165,17 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!--
+          In-memory datasource for @SpringBootTest contexts. Postgres is now a
+          required datasource, but full-context tests shouldn't need Docker just to
+          start: the `test` profile points spring.datasource at H2 with Flyway off
+          and Hibernate ddl-auto=create-drop (see application-test.yml).
+        -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

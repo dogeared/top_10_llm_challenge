@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""
+Convert piped Heroku config output to YAML format.
+Handles underscore and dot notation, plus array indices.
+Usage: heroku config | ./heroku_config_to_yaml
+"""
+
+import sys
+import re
+import yaml
+
+
+def parse_key(key):
+    """
+    Parse a config key into segments, splitting by underscores and dots.
+    Returns a list of (segment, is_index) tuples where is_index is True for numeric segments.
+    """
+    # Convert to lowercase
+    key = key.lower()
+
+    # Split by both underscore and dot
+    segments = re.split(r'[_.]', key)
+
+    # Convert to (segment, is_index) tuples
+    parsed_segments = []
+    for segment in segments:
+        if segment.isdigit():
+            parsed_segments.append((int(segment), True))
+        elif segment:  # Skip empty segments
+            parsed_segments.append((segment, False))
+
+    return parsed_segments
+
+
+def set_nested_value(config, segments, value):
+    """
+    Set a nested value in the config dictionary.
+    Handles both dict keys and list indices.
+    """
+    if not segments:
+        return
+
+    current = config
+
+    for i, (segment, is_index) in enumerate(segments[:-1]):
+        next_segment, next_is_index = segments[i + 1]
+
+        if is_index:
+            # Current segment is an array index
+            if not isinstance(current, list):
+                return  # Can't index into non-list
+
+            # Ensure the list is large enough
+            while len(current) <= segment:
+                current.append({})
+
+            # Prepare the next level
+            if next_is_index:
+                if not isinstance(current[segment], list):
+                    current[segment] = []
+            else:
+                if not isinstance(current[segment], dict):
+                    current[segment] = {}
+
+            current = current[segment]
+        else:
+            # Current segment is a dict key
+            if not isinstance(current, dict):
+                return  # Can't use string key on non-dict
+
+            # Prepare the next level
+            if next_is_index:
+                if segment not in current:
+                    current[segment] = []
+                elif not isinstance(current[segment], list):
+                    return  # Conflict: expected list
+            else:
+                if segment not in current:
+                    current[segment] = {}
+                elif not isinstance(current[segment], dict):
+                    return  # Conflict: expected dict
+
+            current = current[segment]
+
+    # Set the final value
+    final_segment, final_is_index = segments[-1]
+
+    if final_is_index:
+        if isinstance(current, list):
+            while len(current) <= final_segment:
+                current.append(None)
+            current[final_segment] = value
+    else:
+        if isinstance(current, dict):
+            current[final_segment] = value
+
+
+def parse_heroku_config(input_text):
+    """Parse Heroku config output into a nested dictionary based on underscores and dots."""
+    config = {}
+
+    for line in input_text.strip().split('\n'):
+        # Skip empty lines and header lines
+        if not line.strip() or line.startswith('==='):
+            continue
+
+        # Heroku config format is "KEY: value"
+        if ':' in line:
+            key, value = line.split(':', 1)
+            key = key.strip()
+            value = value.strip()
+
+            # Skip if key is empty
+            if key:
+                # Parse key into segments
+                segments = parse_key(key)
+                set_nested_value(config, segments, value)
+
+    return config
+
+
+def main():
+    """Read from stdin, parse Heroku config, and output as YAML."""
+    # Read all input from stdin
+    input_text = sys.stdin.read()
+
+    # Parse the config
+    config = parse_heroku_config(input_text)
+
+    # Output as YAML
+    yaml.dump(config, sys.stdout, default_flow_style=False, sort_keys=True)
+
+
+if __name__ == '__main__':
+    main()

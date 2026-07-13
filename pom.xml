@@ -20,6 +20,17 @@
 
     <properties>
         <java.version>25</java.version>
+        <!--
+          Override Spring Boot 4.0.6's managed Spring Framework 7.0.7 to 7.0.8,
+          patching the high-severity CVEs Snyk flags across spring-webmvc,
+          spring-webflux, and spring-core:
+            - SNYK-JAVA-ORGSPRINGFRAMEWORK-17254116 (Directory Traversal, webmvc)
+            - SNYK-JAVA-ORGSPRINGFRAMEWORK-17254527/-17254528 (Forced Browsing, webmvc/webflux)
+            - SNYK-JAVA-ORGSPRINGFRAMEWORK-17254543/-17254544 (Resource allocation, webflux/webmvc)
+            - SNYK-JAVA-ORGSPRINGFRAMEWORK-17255206 (Resource allocation, core)
+          spring-boot-starter-parent binds every spring-* artifact to this property.
+        -->
+        <spring-framework.version>7.0.8</spring-framework.version>
     </properties>
 
     <modules>
@@ -49,40 +60,114 @@
                 <scope>import</scope>
             </dependency>
             <!--
-              Override Spring Boot's transitive netty 4.2.12.Final (via lettuce-core)
-              to 4.2.13.Final, which patches 6 high-severity CVEs flagged by Snyk:
-              SNYK-JAVA-IONETTY-16438323, -16438931, -16438929, -16438936, -16438938, -16438978.
+              Override Spring Boot's transitive netty (4.2.12.Final via lettuce-core)
+              to 4.2.15.Final. This originally pinned 4.2.13.Final to patch 6 highs
+              (SNYK-JAVA-IONETTY-16438323, -16438931, -16438929, -16438936, -16438938,
+              -16438978); bumped to 4.2.15.Final for advisories published against 4.2.13:
+                - SNYK-JAVA-IONETTY-17254120 (Critical: Incorrect Comparison, netty-handler)
+                - highs across netty-handler/resolver-dns/codec-http3/codec-classes-quic
+                  (-17254117, -17334567, -17261020, -17262734, -17263195, -17337009, -17265116).
             -->
             <dependency>
                 <groupId>io.netty</groupId>
                 <artifactId>netty-bom</artifactId>
-                <version>4.2.13.Final</version>
+                <version>4.2.15.Final</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
 
             <!--
-              Override Spring Boot 4.0.6's transitive tomcat-embed-core 11.0.21
-              to 11.0.22, patching two CVEs flagged by Snyk:
-                - SNYK-JAVA-ORGAPACHETOMCATEMBED-16691231 (Critical: improper authentication)
-                - SNYK-JAVA-ORGAPACHETOMCATEMBED-16643259 (High: resource allocation without limits)
+              Admin console pulls in Vaadin 25 (Jackson 2.x) and spring-data-jpa
+              (spring-data-commons). Pin the transitive versions Snyk flags to their
+              patched releases:
+                - com.fasterxml Jackson 2.x → 2.22.1 (via jackson-bom) patches the
+                  critical databind deserialization advisories
+                  (SNYK-JAVA-COMFASTERXMLJACKSONCORE-17440366, -17440598).
+                - spring-data-commons → 4.0.6 patches the Snyk-flagged DoS advisories
+                  (SNYK-JAVA-ORGSPRINGFRAMEWORKDATA-17279540/-17295727/-17304742/-17308778).
+              The app's own JSON handling uses Jackson 3 (tools.jackson); this Jackson 2
+              line is Vaadin-internal only.
+            -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>2.22.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.data</groupId>
+                <artifactId>spring-data-commons</artifactId>
+                <version>4.0.6</version>
+            </dependency>
+
+            <!--
+              The app's own JSON handling uses Jackson 3 (tools.jackson). Override
+              Spring Boot 4.0.6's managed tools.jackson 3.1.2 to 3.1.4 (via the
+              Jackson 3 BOM), patching two critical databind advisories Snyk flags:
+                - SNYK-JAVA-TOOLSJACKSONCORE-17440365 (Incomplete List of Disallowed Inputs)
+                - SNYK-JAVA-TOOLSJACKSONCORE-17440597 (Deserialization of Untrusted Data)
+            -->
+            <dependency>
+                <groupId>tools.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>3.1.4</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!--
+              Override Spring Boot 4.0.6's transitive tomcat-embed-core (11.0.21) to
+              11.0.23. Originally pinned 11.0.22 to patch SNYK-JAVA-ORGAPACHETOMCATEMBED-16691231
+              (Critical) and -16643259 (High); bumped to 11.0.23 for two highs published
+              against 11.0.22:
+                - SNYK-JAVA-ORGAPACHETOMCATEMBED-17732890 (Improper Authentication)
+                - SNYK-JAVA-ORGAPACHETOMCATEMBED-17733746 (Detection of Error Condition Without Action)
               Sibling tomcat-embed-* artifacts share the same release cadence and
               are pinned to match so a single Tomcat version is used end-to-end.
             -->
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-core</artifactId>
-                <version>11.0.22</version>
+                <version>11.0.23</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-websocket</artifactId>
-                <version>11.0.22</version>
+                <version>11.0.23</version>
             </dependency>
             <dependency>
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-el</artifactId>
-                <version>11.0.22</version>
+                <version>11.0.23</version>
+            </dependency>
+
+            <!--
+              Override Spring Boot 4.0.6's transitive postgresql 42.7.10 to 42.7.12,
+              patching two highs flagged by Snyk:
+                - SNYK-JAVA-ORGPOSTGRESQL-17874248 (Incorrect Implementation of Authentication Algorithm)
+                - SNYK-JAVA-ORGPOSTGRESQL-16321668 (Allocation of Resources Without Limits or Throttling)
+            -->
+            <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>42.7.12</version>
+            </dependency>
+
+            <!--
+              Override Spring Boot 4.0.6's transitive logback-core 1.5.32 to 1.5.36,
+              patching SNYK-JAVA-CHQOSLOGBACK-17675439 (High: Expression Injection).
+              logback-classic is pinned to match so a single logback version is used.
+            -->
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-core</artifactId>
+                <version>1.5.36</version>
+            </dependency>
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>1.5.36</version>
             </dependency>
 
             <dependency>

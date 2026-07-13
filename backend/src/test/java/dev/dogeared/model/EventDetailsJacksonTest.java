@@ -60,4 +60,27 @@ class EventDetailsJacksonTest {
         EventDetails ed = mapper.readValue(redisJson, EventDetails.class);
         assertEquals("REDIS-PROD-99", ed.getCurrencies().get("USD").geteGifterProductId());
     }
+
+    /**
+     * The 5-arg constructor is auto-detected as a Jackson creator, so its parameters
+     * (maxPrizes, claimedPrizes, startDate, endDate, timezone) are handed null when absent --
+     * a field initializer on any of them would NOT survive deserialization, only
+     * {@code new EventDetails()}. Fields outside the constructor do keep their initializers.
+     * Pinned because that asymmetry is invisible at the field declaration.
+     */
+    @Test
+    void constructorParameters_get_null_when_absent_but_other_fields_keep_their_defaults()
+            throws Exception {
+        EventDetails ed = mapper.readValue("{\"maxPrizes\": 50}", EventDetails.class);
+
+        assertNull(ed.getClaimedPrizes());
+        assertEquals(20, ed.getLeaderboardRefresh());
+        assertEquals(true, ed.getLeaderboardQrCode());
+    }
+
+    @Test
+    void claimedPrizes_round_trips_a_stored_count() throws Exception {
+        EventDetails ed = mapper.readValue("{\"claimedPrizes\": 17}", EventDetails.class);
+        assertEquals(17, ed.getClaimedPrizes());
+    }
 }

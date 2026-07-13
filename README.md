@@ -22,34 +22,43 @@ Both challenges share the same prize-issuance flow (`POST /api/proof` → `POST 
 | [`backend`](backend/README.md) | Cross-cutting services, models, exception handling, prize flow (`/api/proof`, `/api/claim`, `/leaderboard`) | no |
 | [`challenge-owasp-ordering`](challenge-owasp-ordering/README.md) | `GET /`, `GET/POST /api/owasp-ordering` | no |
 | [`challenge-chatbot`](challenge-chatbot/README.md) | `GET /chatbot/`, `POST /api/chatbot/chat` | no |
-| [`app`](app/README.md) | `main()` entry point — assembles the runnable web jar | **yes** (`top10-app.jar`) |
+| [`app`](app/README.md) | `main()` entry point — assembles the runnable web jar; also hosts the hidden `/admin` Vaadin console (Snyk OAuth login) | **yes** (`top10-app.jar`) |
 | [`event-util`](event-util/README.md) | Interactive Redis admin tool for events, claims, and reports | **yes** (`event-util-app.jar`) |
 
 ## Prerequisites
 
 - **Java 25 LTS** — pin via [mise](https://mise.jdx.dev): `mise install`
 - **Maven 3.9+**
-- **Docker** — required for `mvn test` (Testcontainers starts Redis automatically)
-- **Redis** — required only when running the app outside tests
+- **Docker** — required for `mvn test` (Testcontainers starts Redis + Postgres automatically) and for local infra (`docker compose up -d`)
+- **Redis** — events, claims, leaderboard (the app's primary store); required when running the app outside tests
+- **Postgres** — now **required** to run the app: the `/admin` console's RBAC lives here (and it also backs the optional chat-transcript store). `docker compose up -d` provisions it locally.
 - **Gemini API key** in `GEMINI_API_KEY` if you want to exercise the chatbot challenge ([Google AI Studio](https://aistudio.google.com/app/apikey))
+- **Snyk App (OAuth)** credentials in `SNYK_CLIENT_ID` / `SNYK_CLIENT_SECRET` only if you want to log in to the `/admin` console (see [Admin console](#admin-console-snyk-oauth-login))
 
 ## Build, test, run
 
 ```bash
-# Build everything (Testcontainers boots Redis for tests)
+# Build everything (Testcontainers boots Redis + Postgres for tests)
 mvn clean install
 
 # Skip tests
 mvn clean install -DskipTests
 
-# Run the web app (after a one-time `mvn install` so the modules resolve)
+# Local infra (Redis + Postgres) for running the app outside tests
+docker compose up -d
+
+# Run the web app (after a one-time `mvn install` so the modules resolve).
+# Flyway migrates the admin RBAC schema (V1–V3) into Postgres on boot.
 java -jar app/target/top10-app.jar
 
 # Run the event admin tool
 java -jar event-util/target/event-util-app.jar
 ```
 
-Each module's README has module-scoped dev/test instructions.
+The app's defaults (`application.yml`) already point Redis at `localhost:6379` and
+Postgres at `localhost:5432/top10` (user/pass `postgres`/`postgres`), matching the
+`docker-compose.yml` in the repo root. Each module's README has module-scoped
+dev/test instructions.
 
 ## Deploy to Heroku
 
@@ -73,6 +82,12 @@ heroku create $APP
 heroku stack:set heroku-24 -a $APP             # JDK 25 needs heroku-24
 heroku addons:create heroku-redis:mini -a $APP
 
+# Postgres is now REQUIRED (admin RBAC lives here; it also backs optional
+# transcripts). The heroku/java buildpack exposes JDBC_DATABASE_URL automatically,
+# which the app reads directly — no bridging needed for the primary datasource.
+heroku addons:create heroku-postgresql:essential-0 -a $APP
+heroku pg:wait -a $APP
+
 # Spring Boot 4 reads spring.data.redis.url, NOT REDIS_URL — bridge the two.
 # heroku-redis sometimes rotates REDIS_URL; rerun this after a credential cycle.
 heroku config:set \
@@ -88,6 +103,13 @@ heroku config:set \
   EGIFTER_API_BASE_URL="https://stage-rewards-api.egifter.com" \
   EGIFTER_API_ACCESS_TOKEN="..." \
   EGIFTER_API_EMAIL="ops@example.com" \
+  -a $APP
+
+# Snyk App (OAuth) credentials for the /admin console — see the "Admin console"
+# section below for how to create the App and register the redirect URI.
+heroku config:set \
+  SNYK_CLIENT_ID="..." \
+  SNYK_CLIENT_SECRET="..." \
   -a $APP
 
 # Optional: only if players prove via GitLab repos
@@ -127,6 +149,101 @@ Flyway migrates the schema on boot. Transcripts are retained **indefinitely** (n
 TTL). Export/inspect them with `event-util` options 12 (stats) and 13 (NDJSON
 export). System prompts and the level-4 authorization code are never stored. Opt a
 single event out via `EventDetails.captureTranscripts=false` in `event-util`.
+
+### Admin console (Snyk OAuth login)
+
+The app hosts a hidden **Vaadin admin console** at `/admin` (events + administrator
+management) gated behind a **Snyk App OAuth login**. It is not linked from anywhere
+in the player UI. Unlike transcripts, the admin console is **always on**, so its
+Postgres RBAC schema and Snyk OAuth credentials are part of normal setup — not an
+opt-in flag.
+
+**How auth works.** Hitting `/admin` unauthenticated sends the browser straight
+into Snyk's OAuth flow (PKCE/S256 + `prompt=login` are forced). After the code
+exchange the app calls Snyk's `GET /rest/self` to resolve the user's email, then
+**fails closed**: only an email holding the `admin:rw` role is admitted (granted
+`ROLE_ADMIN` for Vaadin's `@RolesAllowed("ADMIN")` views). Anyone else gets a
+terminal **403** — no half-authenticated session.
+
+#### 1. Create the Snyk App and register the redirect URI
+
+Create a Snyk App (confidential client) and note its **client id** and
+**client secret**. Configure it with:
+
+- **Scope:** `org.read`
+- **Redirect URI:** `<base-url>/login/oauth2/code/snyk` — must match exactly, e.g.
+  `https://top10-llm.herokuapp.com/login/oauth2/code/snyk` in prod and
+  `http://localhost:8080/login/oauth2/code/snyk` for local dev. A mismatch fails
+  the callback with a redirect error.
+
+#### 2. Configuration keys
+
+Set via env var (Spring relaxed binding) or `application.yml`. The defaults below
+already target Snyk's production tenant, so in most deployments you only set the two
+secrets.
+
+| Env var | `application.yml` key | Default | Purpose |
+| --- | --- | --- | --- |
+| `SNYK_CLIENT_ID` | `spring.security.oauth2.client.registration.snyk.client-id` | `changeit` | Snyk App client id |
+| `SNYK_CLIENT_SECRET` | `…snyk.client-secret` | `changeit` | Snyk App client secret |
+| `SNYK_APP_URL` | provider `authorization-uri` host | `https://app.snyk.io` | where the user is sent to authorize |
+| `SNYK_API_URL` | provider `token-uri` / `user-info-uri` host | `https://api.snyk.io` | token exchange + `GET /rest/self` |
+| `SNYK_REST_VERSION` | in `user-info-uri` | `2024-10-15` | REST API version for `/rest/self` |
+| `APPLICATION_BASE_URL` | `application.base-url` | — | used to build the `{baseUrl}` redirect URI (behind Heroku's proxy `forward-headers-strategy: framework` ensures it resolves to `https`) |
+
+The Vaadin servlet is scoped to `/admin/*` (`vaadin.url-mapping`) so the existing MVC
+controllers keep their paths. The dummy `changeit` defaults let non-OAuth (test)
+contexts start without real credentials — the console just can't be logged into.
+
+On Heroku the two secrets were already set in the [one-time setup](#one-time-setup):
+
+```bash
+heroku config:set SNYK_CLIENT_ID="..." SNYK_CLIENT_SECRET="..." -a $APP
+```
+
+#### 3. Bootstrap and manage administrators
+
+The `V3` migration creates the RBAC schema and the `admin:rw` role but **seeds no
+admin** — the first ("bootstrap") admin is environment-specific, so you insert it
+directly against the database once, during setup. After at least one admin exists,
+all further admins are managed from the console's **Administrators** tab (add/remove
+by email; emails are stored lowercased and matched case-insensitively).
+
+Run the bootstrap SQL against the running database — pick your environment. Replace
+`you@snyk.io` / `Your Name` with the email of the Snyk account that should have the
+first login:
+
+```bash
+# Local (docker-compose Postgres)
+docker compose exec postgres psql -U postgres -d top10 -c \
+  "INSERT INTO users (email, name) VALUES ('you@snyk.io', 'Your Name');
+   INSERT INTO user_roles (email, role_name) VALUES ('you@snyk.io', 'admin:rw');"
+
+# Heroku (Postgres addon)
+heroku pg:psql -a $APP -c \
+  "INSERT INTO users (email, name) VALUES ('you@snyk.io', 'Your Name');
+   INSERT INTO user_roles (email, role_name) VALUES ('you@snyk.io', 'admin:rw');"
+```
+
+The email is normalized to lowercase, so match the address the Snyk `/rest/self`
+profile returns (case doesn't matter). The `INSERT` into `user_roles` requires the
+`admin:rw` role to exist — the `V3` migration guarantees it. This is a one-time step;
+you never touch the DB directly again once you can reach the Administrators tab.
+
+#### 4. Local dev
+
+```bash
+docker compose up -d                      # Redis + Postgres
+export SNYK_CLIENT_ID=... SNYK_CLIENT_SECRET=...
+SPRING_PROFILES_ACTIVE=local java -jar app/target/top10-app.jar
+```
+
+The `local` profile ([`application-local.yml`](backend/src/main/resources/application-local.yml))
+sets the session cookie to `secure: false` so it survives the OAuth round-trip over
+plain `http://localhost` — without it the browser drops the cookie and login fails
+with `authorization_request_not_found`. Register the matching
+`http://localhost:8080/login/oauth2/code/snyk` redirect URI on your Snyk App, then
+open `http://localhost:8080/admin`.
 
 ### Push and verify the boot
 
@@ -227,7 +344,9 @@ Rate limiting (Bucket4j): `/api/chatbot/chat` is capped at **15 req/min** (tuned
 - `egifter.*` — eGifter API credentials.
 - `bucket4j.filters` — rate limits.
 - `application.num-leaderboard` — leaderboard size.
-- `application.transcripts.*` — chat-transcript persistence (disabled by default; Postgres datasource + size caps). See the deploy section above.
+- `spring.datasource.*` — primary Postgres (admin RBAC; **required**). Flyway (`spring.flyway`) owns the schema and migrates `V1–V3` on boot.
+- `spring.security.oauth2.client.{registration,provider}.snyk` — Snyk App OAuth login for the `/admin` console. `vaadin.url-mapping` scopes the console to `/admin/*`. See [Admin console](#admin-console-snyk-oauth-login).
+- `application.transcripts.*` — chat-transcript persistence (disabled by default; its own Postgres datasource + size caps). See the deploy section above.
 - `robo-hash.*` — avatar service.
 
 Events themselves are stored in Redis (key `event:<event-name>`) and managed via `event-util`. See [`event-util/README.md`](event-util/README.md).

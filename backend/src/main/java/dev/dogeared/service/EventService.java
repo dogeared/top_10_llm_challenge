@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 
 @Service
 public class EventService {
@@ -117,6 +118,42 @@ public class EventService {
 
         return eventDetails;
 
+    }
+
+    /**
+     * Lists all event names by scanning the {@code event:*} Redis keyspace and
+     * stripping the prefix. Backs the admin console's event grid.
+     */
+    public List<String> listEventNames() {
+        String prefix = KeyStorePrefix.EVENT + ":";
+        return redisJsonService.keys(prefix + "*").stream()
+            .map(key -> key.substring(prefix.length()))
+            .sorted()
+            .toList();
+    }
+
+    /** True if an event with this name already exists (drives create-vs-update). */
+    public boolean eventExists(String eventName) {
+        if (eventName == null || eventName.isBlank()) {
+            return false;
+        }
+        return redisJsonService.hasKey(KeyStorePrefix.EVENT + ":" + eventName);
+    }
+
+    /** Creates or replaces the event's details in Redis (admin CRUD). */
+    public void saveEventDetails(String eventName, EventDetails eventDetails) {
+        if (eventName == null || eventName.isBlank()) {
+            throw new InvalidEventException("Event name is required");
+        }
+        redisJsonService.set(KeyStorePrefix.EVENT + ":" + eventName, eventDetails);
+    }
+
+    /** Deletes an event's details from Redis (admin CRUD). */
+    public void deleteEvent(String eventName) {
+        if (eventName == null || eventName.isBlank()) {
+            throw new InvalidEventException("Event name is required");
+        }
+        redisJsonService.delete(KeyStorePrefix.EVENT + ":" + eventName);
     }
 
     public synchronized EventDetails claimPrize(String eventName) {

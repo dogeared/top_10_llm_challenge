@@ -3,6 +3,7 @@ package dev.dogeared.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -14,7 +15,11 @@ import org.springframework.security.web.SecurityFilterChain;
 @Profile("!test")
 public class WebSecurityConfig {
 
+    // @Order(2): the catch-all. The admin/Vaadin/OAuth chain (AdminSecurityConfig,
+    // @Order(1)) has a securityMatcher and takes precedence; everything else falls
+    // through here and stays permitAll.
     @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
             // Stateless token-based auth — CSRF protection isn't needed.
