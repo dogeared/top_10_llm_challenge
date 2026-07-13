@@ -11,6 +11,7 @@ import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
@@ -67,8 +68,8 @@ public class EventsTab extends VerticalLayout {
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
 
-    final Button newButton = new Button("New event");
-    final Button editButton = new Button("Edit event");
+    final Button newButton = new Button("New");
+    final Button editButton = new Button("Edit");
     final Button deleteButton = new Button("Delete");
     final Button addCurrency = new Button("Add currency");
     // Save/cancel appear twice (above and below the currency grid); a Vaadin component can only
@@ -76,7 +77,7 @@ public class EventsTab extends VerticalLayout {
     final List<Button> saveButtons = new ArrayList<>();
     final List<Button> cancelButtons = new ArrayList<>();
 
-    // The form is a read-only viewer until "New event" or "Edit event" is pressed. Without this,
+    // The form is a read-only viewer until "New" or "Edit" is pressed. Without this,
     // every field was always live: selecting an event and typing looked like an edit but silently
     // did nothing until Save, and there was no obvious way back to creating one.
     private boolean editing;
@@ -149,14 +150,18 @@ public class EventsTab extends VerticalLayout {
         deleteButton.addClickListener(e -> confirmDelete());
         deleteButton.addThemeVariants(ButtonVariant.LUMO_ERROR);
 
-        HorizontalLayout actions = new HorizontalLayout(
+        // Toolbar at the very top: the actions are what tell you which mode the form is in, so
+        // they must be visible without scrolling past a long form and its currency grid.
+        HorizontalLayout toolbar = new HorizontalLayout(
             newButton, editButton, deleteButton, buildSaveCancel());
+        toolbar.setAlignItems(FlexComponent.Alignment.CENTER);
 
         VerticalLayout editor = new VerticalLayout(
-            new H3("Event details"), fields, actions,
+            toolbar,
+            new H3("Event details"), fields,
             buildCurrencySection(),
-            // The currency grid pushes the top action bar off-screen on an event with several
-            // currencies. Repeat save/cancel here so the edit can be committed from the bottom.
+            // A long form plus the currency grid can push the toolbar out of view while scrolling.
+            // Repeat save/cancel at the bottom so an edit can still be committed from there.
             buildSaveCancel(),
             dnsPlaceholder("Heroku DNS", "Manage Heroku custom-domain DNS for this event."),
             dnsPlaceholder("Netlify DNS", "Manage Netlify DNS for this event."));
@@ -165,8 +170,8 @@ public class EventsTab extends VerticalLayout {
         return editor;
     }
 
-    /** A save/cancel pair. Called twice (above and below the currency grid); both are registered
-     *  so {@link #applyMode()} enables and disables them together. */
+    /** A save/cancel pair. Called twice (the top toolbar and below the currency grid); both are
+     *  registered so {@link #applyMode()} enables and disables them together. */
     private HorizontalLayout buildSaveCancel() {
         Button save = new Button("Save", e -> save());
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
