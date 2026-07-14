@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-07-14
+
+### Added
+- **Heroku custom-domain provisioning from the admin console.** The Events tab's Heroku
+  DNS section is now real: creating an event auto-fills a custom domain of
+  `<event>.snykchallenge.io` (tracking the event name as it's typed, until an admin
+  types their own), and **Provision** attaches it to the Heroku app via the Platform
+  API. The CNAME target Heroku hands back is shown below — that's the value the Netlify
+  half will point at `snykchallenge.io`.
+  - Provision is disabled until the event is **saved**: it attaches the hostname stored
+    on the event, so provisioning an unsaved form would bind a domain the event doesn't
+    have.
+  - Provisioning is **idempotent** — Heroku 422s a duplicate, which is treated as success
+    and the existing domain read back, so re-pressing Provision isn't an error.
+  - The CNAME is deliberately **not** persisted. It's Heroku's data, read back from the
+    Platform API on demand; a stale copy in Redis would be worse than none. Only the
+    hostname is stored (`EventDetails.customDomain`).
+  - Requires `HEROKU_API_KEY` + `HEROKU_APP_NAME` as **config vars** — they exist today
+    only as GitHub Actions secrets, so the running app has neither. Absent them the
+    console still works and the button is disabled with a tooltip saying why, rather than
+    the app failing to boot over a feature most environments don't use.
+
 ## [2.16.0] - 2026-07-13
 
 ### Changed

@@ -160,6 +160,20 @@ spring:
             user-info-uri: https://api.snyk.io/rest/self?version=2024-10-15
             user-name-attribute: email
 
+# Heroku Platform API — lets the admin console attach an event's custom domain
+# (<event>.snykchallenge.io) to the Heroku app and read back the CNAME target.
+#
+# UNSET by default. HEROKU_API_KEY / HEROKU_APP_NAME exist today only as GitHub Actions
+# secrets for the deploy, so the running app has neither. Without them the console still
+# works — the Provision button is just disabled and says why. To enable:
+#   heroku authorizations:create -d "admin console"      # mint a token
+#   heroku config:set -a <app> HEROKU_API_KEY=<token> HEROKU_APP_NAME=<app>
+heroku:
+  api-key: your-heroku-platform-api-token
+  app-name: your-heroku-app
+  api-base-url: https://api.heroku.com
+  domain-suffix: snykchallenge.io
+
 # Scope the Vaadin servlet to /admin/* so the existing MVC controllers keep their
 # paths. REQUIRED in every environment: Vaadin's default mapping is /*, so without
 # this the admin console mounts at the root and contends with DispatcherServlet

@@ -19,10 +19,13 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
+import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -34,13 +37,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Events tab. Section 1 (implemented): CRUD over the Redis-backed
- * {@link EventDetails}, reusing {@link EventService}. Sections 2 (Heroku DNS) and
- * 3 (Netlify DNS) are placeholders for a later pass.
+ * Events tab: CRUD over the Redis-backed {@link EventDetails} (reusing {@link EventService}), and
+ * provisioning the event's Heroku custom domain via {@link HerokuDomainService}. The Netlify half —
+ * pointing the CNAME Heroku hands back at snykchallenge.io — is still a placeholder.
  */
 public class EventsTab extends VerticalLayout {
 
+    private static final Logger log = LoggerFactory.getLogger(EventsTab.class);
+
     private final EventService eventService;
+    private final HerokuDomainService herokuDomains;
 
     final Grid<String> eventGrid = new Grid<>();
     private final Binder<EventDetails> binder = new Binder<>(EventDetails.class);
@@ -68,6 +74,15 @@ public class EventsTab extends VerticalLayout {
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
 
+    // Heroku custom domain. Only the hostname is part of the event; the CNAME is Heroku's, read
+    // back from the Platform API rather than stored, so it can't go stale in Redis.
+    final TextField customDomain = new TextField("Custom domain");
+    final TextField herokuCname = new TextField("Heroku CNAME target");
+    final Button provisionButton = new Button("Provision");
+
+    // The hostname tracks the event name while creating -- until an admin types their own.
+    private boolean customDomainEdited;
+
     final Button newButton = new Button("New");
     final Button editButton = new Button("Edit");
     final Button deleteButton = new Button("Delete");
@@ -94,9 +109,12 @@ public class EventsTab extends VerticalLayout {
     // Name of the event currently loaded in the form; null means "new/unsaved".
     private String editingKey;
 
-    public EventsTab(EventService eventService, ChatbotService chatbotService) {
+    public EventsTab(EventService eventService,
+                     ChatbotService chatbotService,
+                     HerokuDomainService herokuDomains) {
         this.eventService = eventService;
         this.availableLevels = chatbotService.availableLevels();
+        this.herokuDomains = herokuDomains;
         setSizeFull();
         setPadding(true);
 
@@ -104,6 +122,7 @@ public class EventsTab extends VerticalLayout {
         configureTimezone();
         configureMaxLevel();
         configurePrizeClaimMirroring();
+        configureCustomDomain();
         configureBinder();
 
         VerticalLayout editor = buildEditor();
@@ -163,8 +182,8 @@ public class EventsTab extends VerticalLayout {
             // A long form plus the currency grid can push the toolbar out of view while scrolling.
             // Repeat save/cancel at the bottom so an edit can still be committed from there.
             buildSaveCancel(),
-            dnsPlaceholder("Heroku DNS", "Manage Heroku custom-domain DNS for this event."),
-            dnsPlaceholder("Netlify DNS", "Manage Netlify DNS for this event."));
+            buildHerokuSection(),
+            dnsPlaceholder("Netlify DNS", "Point the Heroku CNAME at snykchallenge.io."));
         editor.setPadding(false);
         editor.getStyle().set("overflow", "auto");
         return editor;
@@ -179,6 +198,69 @@ public class EventsTab extends VerticalLayout {
         saveButtons.add(save);
         cancelButtons.add(cancel);
         return new HorizontalLayout(save, cancel);
+    }
+
+    /**
+     * Heroku custom domain for this event. Provision attaches {@code <event>.snykchallenge.io} to
+     * the Heroku app and reports back the CNAME target, which is what the Netlify half will point
+     * at snykchallenge.io.
+     */
+    private VerticalLayout buildHerokuSection() {
+        customDomain.setWidthFull();
+        customDomain.setHelperText("Defaults to <event>." + herokuDomains.domainSuffix());
+
+        herokuCname.setWidthFull();
+        herokuCname.setReadOnly(true);   // Heroku's value, never ours to type
+        herokuCname.setPlaceholder("Not provisioned yet");
+        herokuCname.setHelperText("Point this at the event hostname in DNS (Netlify)");
+
+        provisionButton.addClickListener(e -> provisionDomain());
+        provisionButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+
+        VerticalLayout section = new VerticalLayout(
+            new H3("Heroku DNS"), customDomain, provisionButton, herokuCname);
+        section.setPadding(false);
+        return section;
+    }
+
+    /** Attach the domain to the Heroku app and show the CNAME it hands back. */
+    private void provisionDomain() {
+        String hostname = customDomain.getValue();
+        if (hostname == null || hostname.isBlank()) {
+            Notification.show("A custom domain is required");
+            return;
+        }
+        try {
+            HerokuDomainService.Domain domain = herokuDomains.provision(hostname.trim());
+            herokuCname.setValue(nz(domain.cname()));
+            applyMode();
+            Notification.show("Provisioned " + domain.hostname() + " -> " + domain.cname());
+        } catch (RuntimeException ex) {
+            log.error("Provisioning {} failed", hostname, ex);
+            Notification.show("Provisioning failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Read the domain's current state back from Heroku. Best-effort: the console must still open
+     * if the Platform API is down or unconfigured, so a failure only clears the CNAME field.
+     */
+    private void refreshHerokuState() {
+        herokuCname.clear();
+        String hostname = customDomain.getValue();
+        if (!herokuDomains.isConfigured() || hostname == null || hostname.isBlank()) {
+            return;
+        }
+        try {
+            herokuDomains.find(hostname.trim())
+                .ifPresent(d -> herokuCname.setValue(nz(d.cname())));
+        } catch (RuntimeException ex) {
+            log.warn("Could not read Heroku domain {}: {}", hostname, ex.getMessage());
+        }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 
     private VerticalLayout buildCurrencySection() {
@@ -268,6 +350,24 @@ public class EventsTab extends VerticalLayout {
         });
     }
 
+    /**
+     * The custom domain follows the event name as it's typed — but only while creating, and only
+     * until an admin types their own hostname. An event that already has a domain must never have
+     * it rewritten under them.
+     */
+    private void configureCustomDomain() {
+        customDomain.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                customDomainEdited = true;
+            }
+        });
+        eventName.addValueChangeListener(e -> {
+            if (e.isFromClient() && editingKey == null && !customDomainEdited) {
+                customDomain.setValue(herokuDomains.hostnameFor(e.getValue()));
+            }
+        });
+    }
+
     private void configureBinder() {
         binder.forField(maxPrizes).bind(EventDetails::getMaxPrizes, EventDetails::setMaxPrizes);
         binder.forField(claimedPrizes).bind(EventDetails::getClaimedPrizes, EventDetails::setClaimedPrizes);
@@ -284,6 +384,7 @@ public class EventsTab extends VerticalLayout {
             .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
             .bind(EventDetails::getPrizeClaimEndDate, EventDetails::setPrizeClaimEndDate);
         binder.forField(timezone).bind(EventDetails::getTimezone, EventDetails::setTimezone);
+        binder.forField(customDomain).bind(EventDetails::getCustomDomain, EventDetails::setCustomDomain);
         binder.forField(termsUrl).bind(EventDetails::getTermsAndConditionsUrl, EventDetails::setTermsAndConditionsUrl);
         binder.forField(supportUrl).bind(EventDetails::getSupportUrl, EventDetails::setSupportUrl);
         binder.forField(leaderboardQrCode).bind(EventDetails::getLeaderboardQrCode, EventDetails::setLeaderboardQrCode);
@@ -309,11 +410,13 @@ public class EventsTab extends VerticalLayout {
         // isn't set yet still gets seeded when they pick the event dates.
         prizeClaimStartEdited = details.getPrizeClaimStartDate() != null;
         prizeClaimEndEdited = details.getPrizeClaimEndDate() != null;
+        customDomainEdited = details.getCustomDomain() != null;
         currencies.clear();
         if (details.getCurrencies() != null) {
             currencies.putAll(details.getCurrencies());
         }
-        applyMode();   // also refreshes the currency grid
+        refreshHerokuState();   // ask Heroku whether this domain is attached, and for its CNAME
+        applyMode();            // also refreshes the currency grid
     }
 
     /**
@@ -418,7 +521,30 @@ public class EventsTab extends VerticalLayout {
         // cancel first, rather than losing work to a stray click.
         eventGrid.setEnabled(!editing);
 
+        applyProvisionState(selected);
+
         refreshCurrencyGrid();   // re-renders the per-row Edit/Remove buttons for this mode
+    }
+
+    /**
+     * Provision is only offered for an event that is actually saved: the hostname it attaches is
+     * the one in Redis, so provisioning an unsaved (or half-edited) form would bind a domain the
+     * event doesn't have. Already-provisioned domains aren't re-offered.
+     */
+    private void applyProvisionState(boolean selected) {
+        boolean provisioned = !herokuCname.isEmpty();
+        boolean ready = selected && !editing && !customDomain.isEmpty();
+        provisionButton.setEnabled(ready && !provisioned && herokuDomains.isConfigured());
+
+        if (!herokuDomains.isConfigured()) {
+            provisionButton.setTooltipText("Set HEROKU_API_KEY and HEROKU_APP_NAME to enable");
+        } else if (provisioned) {
+            provisionButton.setTooltipText("Already provisioned");
+        } else if (!ready) {
+            provisionButton.setTooltipText("Save the event first");
+        } else {
+            provisionButton.setTooltipText(null);
+        }
     }
 
     private void confirmDelete() {
@@ -451,6 +577,9 @@ public class EventsTab extends VerticalLayout {
         // A new event's claim window is unset, so it mirrors the event dates as they're picked.
         prizeClaimStartEdited = false;
         prizeClaimEndEdited = false;
+        // Likewise the custom domain, which tracks the event name until it's typed over.
+        customDomainEdited = false;
+        herokuCname.clear();
         binder.readBean(new EventDetails());
         // After readBean: a new event has claimed nothing. (EventDetails can't carry this as a
         // field default -- see EventDetailsJacksonTest -- so the form owns it.)

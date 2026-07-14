@@ -139,6 +139,14 @@ heroku config:set \
   SERVER_SERVLET_SESSION_COOKIE_SECURE=true \
   -a $APP
 
+# Optional: lets the admin console provision an event's custom domain
+# (<event>.snykchallenge.io) on this Heroku app and read back the CNAME to point at it.
+# Without these the console still works — the Provision button is disabled and says why.
+heroku config:set \
+  HEROKU_API_KEY="$(heroku authorizations:create -d 'admin console' --json | jq -r .access_token)" \
+  HEROKU_APP_NAME="$APP" \
+  -a $APP
+
 # Optional: only if players prove via GitLab repos
 heroku config:set APPLICATION_SCM_GITLAB_ACCESS_TOKEN="glpat-..." -a $APP
 

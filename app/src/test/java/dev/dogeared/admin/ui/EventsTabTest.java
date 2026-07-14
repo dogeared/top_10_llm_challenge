@@ -1,6 +1,10 @@
 package dev.dogeared.admin.ui;
 
+import com.vaadin.flow.component.AbstractField;
+import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.textfield.TextField;
+import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.EventService;
@@ -25,20 +29,41 @@ class EventsTabTest {
     private static final String EXISTING = "acme-conf";
 
     private EventsTab tab;
+    private HerokuDomainService heroku;
+    private EventService events;
+
+    /**
+     * Simulate typing. {@code setValue} is a programmatic write ({@code fromClient=false}), which
+     * the mirroring listeners deliberately ignore — only a human's keystrokes should re-derive the
+     * custom domain or the prize-claim window.
+     */
+    private static void typeInto(TextField field, String value) {
+        String old = field.getValue();
+        field.setValue(value);
+        ComponentUtil.fireEvent(field,
+            new AbstractField.ComponentValueChangeEvent<>(field, field, old, true));
+    }
 
     @BeforeEach
     void setUp() {
         // cancel() surfaces a Notification, which needs a current UI to attach to.
         UI.setCurrent(new UI());
 
-        EventService events = mock(EventService.class);
+        events = mock(EventService.class);
         when(events.listEventNames()).thenReturn(List.of(EXISTING));
         when(events.getEventDetails(anyString())).thenReturn(new EventDetails());
 
         ChatbotService chatbot = mock(ChatbotService.class);
         when(chatbot.availableLevels()).thenReturn(5);
 
-        tab = new EventsTab(events, chatbot);
+        heroku = mock(HerokuDomainService.class);
+        when(heroku.isConfigured()).thenReturn(true);
+        when(heroku.domainSuffix()).thenReturn("snykchallenge.io");
+        when(heroku.hostnameFor(anyString()))
+            .thenAnswer(inv -> inv.getArgument(0, String.class).toLowerCase() + ".snykchallenge.io");
+        when(heroku.find(anyString())).thenReturn(java.util.Optional.empty());
+
+        tab = new EventsTab(events, chatbot, heroku);
     }
 
     @AfterEach
@@ -126,6 +151,85 @@ class EventsTabTest {
         assertThat(tab.editButton.isVisible()).isFalse();
         assertThat(tab.newButton.isEnabled()).isTrue();
         assertThat(tab.eventGrid.isEnabled()).isTrue();
+    }
+
+    @Test
+    void customDomain_tracksTheEventNameWhileCreating() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "Acme");
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("acme.snykchallenge.io");
+    }
+
+    /** Once an admin types their own hostname, renaming the event must not overwrite it. */
+    @Test
+    void customDomain_stopsTrackingOnceTypedOver() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "acme");
+        typeInto(tab.customDomain, "custom.example.com");
+
+        typeInto(tab.eventName, "acme-2");
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("custom.example.com");
+    }
+
+    /**
+     * Provision attaches the hostname stored on the event, so offering it before Save would bind a
+     * domain the event doesn't have.
+     */
+    @Test
+    void provision_isDisabledUntilTheEventIsSaved() {
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // nothing selected
+
+        tab.newButton.click();
+        typeInto(tab.eventName, "acme");
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // unsaved
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);       // saved event, read-only
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // ...but it has no custom domain
+    }
+
+    @Test
+    void provision_isOfferedForASavedEventWithADomain() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("acme.snykchallenge.io");
+        assertThat(tab.provisionButton.isEnabled()).isTrue();
+        assertThat(tab.herokuCname.isEmpty()).isTrue();          // not provisioned yet
+    }
+
+    /** An already-attached domain shows its CNAME and isn't offered for provisioning again. */
+    @Test
+    void anAlreadyProvisionedDomainShowsItsCnameAndIsNotReoffered() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+        when(heroku.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new HerokuDomainService.Domain("acme.snykchallenge.io", "abc.herokudns.com", "succeeded")));
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.herokuCname.getValue()).isEqualTo("abc.herokudns.com");
+        assertThat(tab.herokuCname.isReadOnly()).isTrue();
+        assertThat(tab.provisionButton.isEnabled()).isFalse();
+    }
+
+    /** The console must still open when Heroku is unconfigured — the button just says why. */
+    @Test
+    void provision_isDisabledWhenHerokuIsNotConfigured() {
+        when(heroku.isConfigured()).thenReturn(false);
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.provisionButton.isEnabled()).isFalse();
+        assertThat(tab.provisionButton.getTooltip().getText()).contains("HEROKU_API_KEY");
     }
 
     /** Both save/cancel bars (above and below the currency grid) must track the mode together. */
