@@ -70,13 +70,16 @@ class HerokuDomainServiceTest {
     @Test
     void provisionReturnsTheCnameHerokuHandsBack() {
         stub("POST", 201, """
-            {"hostname":"acme.snykchallenge.io","cname":"abc-123.herokudns.com","status":"pending"}""");
+            {"hostname":"acme.snykchallenge.io","cname":"abc-123.herokudns.com","status":"pending",
+             "acm_status":null,"acm_status_reason":null}""");
 
         HerokuDomainService.Domain domain = service.provision("acme.snykchallenge.io");
 
         assertThat(domain.hostname()).isEqualTo("acme.snykchallenge.io");
         assertThat(domain.cname()).isEqualTo("abc-123.herokudns.com");
         assertThat(domain.status()).isEqualTo("pending");
+        assertThat(domain.isCertificateIssued()).isFalse();
+        assertThat(domain.describeAcm()).isEqualTo("pending (no ACM status yet)");
         assertThat(requests).containsExactly("POST /apps/llmtop10/domains");
     }
 
@@ -150,5 +153,31 @@ class HerokuDomainServiceTest {
         assertThat(service.hostnameFor("  spaced  out  ")).isEqualTo("spaced-out.snykchallenge.io");
         assertThat(service.hostnameFor("")).isEmpty();
         assertThat(service.hostnameFor(null)).isEmpty();
+    }
+
+    /** The Check button reports ACM state; "cert issued" is the only terminal success. */
+    @Test
+    void readsAcmStateBack() {
+        stub("GET", 200, """
+            {"hostname":"acme.snykchallenge.io","cname":"abc-123.herokudns.com","status":"succeeded",
+             "acm_status":"cert issued","acm_status_reason":null}""");
+
+        HerokuDomainService.Domain domain = service.find("acme.snykchallenge.io").orElseThrow();
+
+        assertThat(domain.isCertificateIssued()).isTrue();
+        assertThat(domain.describeAcm()).isEqualTo("cert issued");
+    }
+
+    /** A failing ACM carries Heroku's reason -- "failing" alone tells an admin nothing. */
+    @Test
+    void acmFailureCarriesHerokuReason() {
+        stub("GET", 200, """
+            {"hostname":"acme.snykchallenge.io","cname":"abc-123.herokudns.com","status":"succeeded",
+             "acm_status":"failing","acm_status_reason":"DNS record not found"}""");
+
+        HerokuDomainService.Domain domain = service.find("acme.snykchallenge.io").orElseThrow();
+
+        assertThat(domain.isCertificateIssued()).isFalse();
+        assertThat(domain.describeAcm()).isEqualTo("failing — DNS record not found");
     }
 }

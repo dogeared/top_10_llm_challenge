@@ -29,8 +29,29 @@ import java.util.Optional;
 @Service
 public class HerokuDomainService {
 
-    /** What Heroku knows about a domain. {@code cname} is the DNS target; {@code status} its ACM state. */
-    public record Domain(String hostname, String cname, String status) {
+    /**
+     * What Heroku knows about a domain. {@code cname} is the DNS target to point at;
+     * {@code acmStatus} is the ACM (TLS cert) state, which only advances once DNS actually
+     * resolves — so it is the thing worth re-checking after the Netlify record exists.
+     * {@code acmStatusReason} carries Heroku's explanation when ACM is failing.
+     */
+    public record Domain(String hostname, String cname, String status,
+                         String acmStatus, String acmStatusReason) {
+
+        /** True once Heroku has issued the cert — i.e. DNS resolved and the domain is live. */
+        public boolean isCertificateIssued() {
+            return "cert issued".equalsIgnoreCase(acmStatus);
+        }
+
+        /** One line fit for the console. */
+        public String describeAcm() {
+            if (acmStatus == null || acmStatus.isBlank()) {
+                return "pending (no ACM status yet)";
+            }
+            return (acmStatusReason == null || acmStatusReason.isBlank())
+                ? acmStatus
+                : acmStatus + " — " + acmStatusReason;
+        }
     }
 
     /** Heroku's API is versioned by Accept header, not by URL. */
@@ -146,7 +167,9 @@ public class HerokuDomainService {
         return new Domain(
             text(node, "hostname"),
             text(node, "cname"),
-            text(node, "status"));
+            text(node, "status"),
+            text(node, "acm_status"),
+            text(node, "acm_status_reason"));
     }
 
     private static String text(JsonNode node, String field) {

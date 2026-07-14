@@ -5,6 +5,7 @@ import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.textfield.TextField;
 import dev.dogeared.admin.service.HerokuDomainService;
+import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.EventService;
@@ -30,6 +31,7 @@ class EventsTabTest {
 
     private EventsTab tab;
     private HerokuDomainService heroku;
+    private NetlifyDnsService netlify;
     private EventService events;
 
     /**
@@ -63,7 +65,11 @@ class EventsTabTest {
             .thenAnswer(inv -> inv.getArgument(0, String.class).toLowerCase() + ".snykchallenge.io");
         when(heroku.find(anyString())).thenReturn(java.util.Optional.empty());
 
-        tab = new EventsTab(events, chatbot, heroku);
+        netlify = mock(NetlifyDnsService.class);
+        when(netlify.isConfigured()).thenReturn(true);
+        when(netlify.find(anyString())).thenReturn(java.util.Optional.empty());
+
+        tab = new EventsTab(events, chatbot, heroku, netlify);
     }
 
     @AfterEach
@@ -209,7 +215,7 @@ class EventsTabTest {
         withDomain.setCustomDomain("acme.snykchallenge.io");
         when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
         when(heroku.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
-            new HerokuDomainService.Domain("acme.snykchallenge.io", "abc.herokudns.com", "succeeded")));
+            new HerokuDomainService.Domain("acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
 
         tab.eventGrid.asSingleSelect().setValue(EXISTING);
 
@@ -230,6 +236,77 @@ class EventsTabTest {
 
         assertThat(tab.provisionButton.isEnabled()).isFalse();
         assertThat(tab.provisionButton.getTooltip().getText()).contains("HEROKU_API_KEY");
+    }
+
+    /**
+     * The three steps unlock in order: Heroku supplies the CNAME target Netlify needs, and Heroku
+     * only issues the certificate once that DNS record makes the hostname resolve.
+     */
+    @Test
+    void netlifyProvision_waitsForTheHerokuDomain() {
+        selectEventWithDomain();
+
+        // Heroku not provisioned yet: no CNAME target exists to point DNS at.
+        assertThat(tab.herokuCname.isEmpty()).isTrue();
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();
+        assertThat(tab.provisionNetlifyButton.getTooltip().getText())
+            .contains("Provision the Heroku domain first");
+    }
+
+    @Test
+    void netlifyProvision_isOfferedOnceHerokuHasHandedBackACname() {
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.herokuCname.getValue()).isEqualTo("abc.herokudns.com");
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isTrue();
+    }
+
+    @Test
+    void check_waitsForTheNetlifyRecord() {
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.checkButton.isEnabled()).isFalse();
+        assertThat(tab.checkButton.getTooltip().getText()).contains("Add the Netlify DNS record first");
+    }
+
+    @Test
+    void check_isOfferedOnceTheDnsRecordExists() {
+        herokuHasDomain();
+        when(netlify.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new NetlifyDnsService.DnsRecord("rec-1", "acme.snykchallenge.io", "abc.herokudns.com")));
+        selectEventWithDomain();
+
+        assertThat(tab.netlifyRecord.getValue()).isEqualTo("acme.snykchallenge.io -> abc.herokudns.com");
+        assertThat(tab.netlifyRecord.isReadOnly()).isTrue();
+        assertThat(tab.checkButton.isEnabled()).isTrue();
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();   // already there
+        assertThat(tab.acmStatus.getValue()).isEqualTo("cert issued");
+    }
+
+    /** The console must still open when Netlify is unconfigured — the button just says why. */
+    @Test
+    void netlifyProvision_isDisabledWhenNetlifyIsNotConfigured() {
+        when(netlify.isConfigured()).thenReturn(false);
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();
+        assertThat(tab.provisionNetlifyButton.getTooltip().getText()).contains("NETLIFY_API_KEY");
+    }
+
+    private void herokuHasDomain() {
+        when(heroku.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new HerokuDomainService.Domain(
+                "acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
+    }
+
+    private void selectEventWithDomain() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
     }
 
     /** Both save/cancel bars (above and below the currency grid) must track the mode together. */

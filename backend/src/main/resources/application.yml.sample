@@ -174,6 +174,21 @@ heroku:
   api-base-url: https://api.heroku.com
   domain-suffix: snykchallenge.io
 
+# Netlify DNS — the other half of the custom domain. Points <event>.snykchallenge.io at
+# the CNAME target Heroku hands back, by creating a CNAME record in the zone hosting
+# snykchallenge.io. This is what lets Heroku's ACM (TLS) provisioning complete: the cert
+# is only issued once the hostname actually resolves.
+#
+# UNSET by default; without it the Netlify Provision button is disabled and says why.
+# Find the zone id with: curl -H "Authorization: Bearer <token>" \
+#   https://api.netlify.com/api/v1/dns_zones
+#   heroku config:set -a <app> NETLIFY_API_KEY=<token> NETLIFY_ZONE_ID=<zone-id>
+netlify:
+  api-key: your-netlify-personal-access-token
+  zone-id: your-netlify-dns-zone-id
+  api-base-url: https://api.netlify.com/api/v1
+  record-ttl: 3600
+
 # Scope the Vaadin servlet to /admin/* so the existing MVC controllers keep their
 # paths. REQUIRED in every environment: Vaadin's default mapping is /*, so without
 # this the admin console mounts at the root and contends with DispatcherServlet
