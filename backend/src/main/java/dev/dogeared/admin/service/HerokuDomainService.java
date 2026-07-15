@@ -10,9 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -123,16 +124,25 @@ public class HerokuDomainService {
      *
      * <p>Idempotent: Heroku rejects a duplicate with 422, which we treat as success and read the
      * existing domain back — re-pressing Provision should not be an error.
+     *
+     * <p>The body sends {@code sni_endpoint: null} explicitly, not just an omitted key. Once an app
+     * has any SNI endpoints (this one has one per ACM cert), the Platform API rejects a create that
+     * omits the field with {@code 422 "Require params: sni_endpoint."}. Null means "no manual
+     * endpoint — let ACM auto-manage the cert", which is what the Heroku CLI sends. A NullNode in an
+     * ObjectNode always serializes as {@code null}, independent of any Jackson non-null config.
      */
     public Domain provision(String hostname) {
         requireConfigured();
+        ObjectNode requestBody = JsonNodeFactory.instance.objectNode();
+        requestBody.put("hostname", hostname);
+        requestBody.putNull("sni_endpoint");
         try {
             JsonNode body = webClient.post()
                 .uri(props.getApiBaseUrl() + "/apps/{app}/domains", props.getAppName())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + props.getApiKey())
                 .accept(HEROKU_V3)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("hostname", hostname))
+                .bodyValue(requestBody)
                 .retrieve()
                 .bodyToMono(JsonNode.class)
                 .block();
