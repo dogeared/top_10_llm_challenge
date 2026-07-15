@@ -27,6 +27,7 @@ import dev.dogeared.service.EventService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -59,11 +60,13 @@ public class EventsTab extends VerticalLayout {
     final TextField eventName = new TextField("Event name (Redis key)");
     final IntegerField maxPrizes = new IntegerField("Max prizes");
     private final IntegerField claimedPrizes = new IntegerField("Claimed prizes");
-    private final DateTimePicker startDate = new DateTimePicker("Start date (UTC)");
-    private final DateTimePicker endDate = new DateTimePicker("End date (UTC)");
+    // Labels carry the selected zone (see updateDateLabels); "(UTC)" here is just the pre-selection
+    // default. Values are stored as UTC instants but shown/entered in the event's timezone.
+    final DateTimePicker startDate = new DateTimePicker("Start date (UTC)");
+    final DateTimePicker endDate = new DateTimePicker("End date (UTC)");
     private final DateTimePicker prizeClaimStartDate = new DateTimePicker("Prize claim start (UTC)");
     private final DateTimePicker prizeClaimEndDate = new DateTimePicker("Prize claim end (UTC)");
-    private final ComboBox<String> timezone = new ComboBox<>("Timezone (IANA)");
+    final ComboBox<String> timezone = new ComboBox<>("Timezone (IANA)");
     private final TextField termsUrl = new TextField("Terms & conditions URL");
     private final TextField supportUrl = new TextField("Support URL");
     private final Checkbox leaderboardQrCode = new Checkbox("Leaderboard QR code");
@@ -402,7 +405,12 @@ public class EventsTab extends VerticalLayout {
         timezone.setItems(ZONE_IDS);
         timezone.setPlaceholder("America/New_York");
         timezone.setClearButtonVisible(true);
-        timezone.setHelperText("IANA zone ID");
+        timezone.setHelperText("IANA zone ID — start/end/claim times are shown and entered in this zone");
+        // Keep the date-picker labels in step with the selected zone. The wall-clock values stay
+        // put (they are the intended local time); only their zone label changes, and save() then
+        // interprets them in the newly-selected zone. Fires on load too, so labels start correct.
+        timezone.addValueChangeListener(e -> updateDateLabels());
+        updateDateLabels();
     }
 
     private void configureMaxLevel() {
@@ -461,19 +469,22 @@ public class EventsTab extends VerticalLayout {
     private void configureBinder() {
         binder.forField(maxPrizes).bind(EventDetails::getMaxPrizes, EventDetails::setMaxPrizes);
         binder.forField(claimedPrizes).bind(EventDetails::getClaimedPrizes, EventDetails::setClaimedPrizes);
+        // Timezone MUST bind before the date fields: readBean applies bindings in order, and the
+        // date converters read the selected zone, so the zone has to be set first or the dates
+        // render in UTC. (This also relabels the pickers to the selected zone.)
+        binder.forField(timezone).bind(EventDetails::getTimezone, EventDetails::setTimezone);
         binder.forField(startDate)
-            .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
+            .withConverter(this::toInstant, this::toLocalDateTime)
             .bind(EventDetails::getStartDate, EventDetails::setStartDate);
         binder.forField(endDate)
-            .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
+            .withConverter(this::toInstant, this::toLocalDateTime)
             .bind(EventDetails::getEndDate, EventDetails::setEndDate);
         binder.forField(prizeClaimStartDate)
-            .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
+            .withConverter(this::toInstant, this::toLocalDateTime)
             .bind(EventDetails::getPrizeClaimStartDate, EventDetails::setPrizeClaimStartDate);
         binder.forField(prizeClaimEndDate)
-            .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
+            .withConverter(this::toInstant, this::toLocalDateTime)
             .bind(EventDetails::getPrizeClaimEndDate, EventDetails::setPrizeClaimEndDate);
-        binder.forField(timezone).bind(EventDetails::getTimezone, EventDetails::setTimezone);
         binder.forField(customDomain).bind(EventDetails::getCustomDomain, EventDetails::setCustomDomain);
         binder.forField(termsUrl).bind(EventDetails::getTermsAndConditionsUrl, EventDetails::setTermsAndConditionsUrl);
         binder.forField(supportUrl).bind(EventDetails::getSupportUrl, EventDetails::setSupportUrl);
@@ -714,11 +725,39 @@ public class EventsTab extends VerticalLayout {
         eventGrid.setItems(eventService.listEventNames());
     }
 
-    private static Instant toInstant(LocalDateTime ldt) {
-        return ldt == null ? null : ldt.toInstant(ZoneOffset.UTC);
+    /**
+     * The zone the date pickers are shown in: the selected IANA timezone, or UTC if none is set or
+     * the value isn't a valid zone id. Dates are stored as UTC instants but entered and displayed
+     * in this zone, matching how the public site renders them.
+     */
+    private ZoneId displayZone() {
+        String z = timezone.getValue();
+        if (z != null && !z.isBlank()) {
+            try {
+                return ZoneId.of(z.trim());
+            } catch (DateTimeException ignored) {
+                // fall through to UTC
+            }
+        }
+        return ZoneOffset.UTC;
     }
 
-    private static LocalDateTime toLocalDateTime(Instant instant) {
-        return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    // Presentation (wall-clock in displayZone) -> model (UTC instant), and back. Instance methods,
+    // not static: the conversion depends on the currently-selected timezone.
+    private Instant toInstant(LocalDateTime ldt) {
+        return ldt == null ? null : ldt.atZone(displayZone()).toInstant();
+    }
+
+    private LocalDateTime toLocalDateTime(Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, displayZone());
+    }
+
+    /** Reflect the selected zone in the date-field labels, so the wall-clock times are unambiguous. */
+    private void updateDateLabels() {
+        String suffix = timezone.isEmpty() ? "UTC" : timezone.getValue().trim();
+        startDate.setLabel("Start date (" + suffix + ")");
+        endDate.setLabel("End date (" + suffix + ")");
+        prizeClaimStartDate.setLabel("Prize claim start (" + suffix + ")");
+        prizeClaimEndDate.setLabel("Prize claim end (" + suffix + ")");
     }
 }

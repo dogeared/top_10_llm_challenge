@@ -12,13 +12,18 @@ import dev.dogeared.service.EventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
 
 /**
  * The Events tab is a read-only viewer until New/Edit is pressed. Before that, every field was
@@ -317,6 +322,56 @@ class EventsTabTest {
         withDomain.setCustomDomain("acme.snykchallenge.io");
         when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
         tab.eventGrid.asSingleSelect().setValue(EXISTING);
+    }
+
+    /**
+     * The stored value is a UTC instant, but the picker must show it in the event's timezone —
+     * matching the public site. wc-fanzone-rally-0716 is America/New_York, 10:00 AM EDT start
+     * (14:00 UTC); the picker must read 10:00, not 14:00.
+     */
+    @Test
+    void datesDisplayInTheEventTimezoneNotUtc() {
+        EventDetails details = new EventDetails();
+        details.setTimezone("America/New_York");
+        details.setStartDate(Instant.parse("2026-07-16T14:00:00Z"));   // 10:00 EDT
+        details.setEndDate(Instant.parse("2026-07-17T03:59:00Z"));     // 23:59 EDT
+        when(events.getEventDetails(EXISTING)).thenReturn(details);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.timezone.getValue()).isEqualTo("America/New_York");
+        assertThat(tab.startDate.getValue()).isEqualTo(LocalDateTime.of(2026, 7, 16, 10, 0));
+        assertThat(tab.endDate.getValue()).isEqualTo(LocalDateTime.of(2026, 7, 16, 23, 59));
+        assertThat(tab.startDate.getLabel()).contains("America/New_York");
+    }
+
+    /** A UTC event still reads back as the same wall-clock — the fallback zone is UTC, not local. */
+    @Test
+    void datesFallBackToUtcWhenNoTimezoneIsSet() {
+        EventDetails details = new EventDetails();
+        details.setStartDate(Instant.parse("2026-07-16T14:00:00Z"));
+        when(events.getEventDetails(EXISTING)).thenReturn(details);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.startDate.getValue()).isEqualTo(LocalDateTime.of(2026, 7, 16, 14, 0));
+        assertThat(tab.startDate.getLabel()).contains("UTC");
+    }
+
+    /** Saving interprets the entered wall-clock in the selected zone and stores the UTC instant. */
+    @Test
+    void savingInterpretsWallClockInTheSelectedZoneAndStoresUtc() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "tz-test");
+        tab.timezone.setValue("America/New_York");
+        tab.startDate.setValue(LocalDateTime.of(2026, 7, 16, 10, 0));   // 10:00 EDT
+
+        tab.saveButtons.getFirst().click();
+
+        ArgumentCaptor<EventDetails> saved = ArgumentCaptor.forClass(EventDetails.class);
+        verify(events).saveEventDetails(eq("tz-test"), saved.capture());
+        assertThat(saved.getValue().getStartDate()).isEqualTo(Instant.parse("2026-07-16T14:00:00Z"));
+        assertThat(saved.getValue().getTimezone()).isEqualTo("America/New_York");
     }
 
     /** Both save/cancel bars (above and below the currency grid) must track the mode together. */
