@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-07-15
+
+Fixes to the 3.0.0 admin console found while testing it in the console.
+
+### Fixed
+- **Selecting an existing event now derives its custom-domain default.** Events created before
+  the custom-domain field have no hostname stored, and the autofill only fired while typing a
+  *new* event's name — so selecting a pre-existing event left the field blank and the Provision
+  button disabled. It now fills `<event>.snykchallenge.io` on selection. (Provision still also
+  requires `HEROKU_API_KEY` / `HEROKU_APP_NAME` in the running instance; the button's tooltip
+  says so when they're missing.)
+- **The currency "Prize value" field no longer mislabels itself as cents.** The value is sent to
+  eGifter verbatim as the card's face value (`15` = a $15 card), and `event-util` reports payouts
+  in whole units — but the admin console labeled it "(cents)", inviting a 100× overpayment
+  (`1500` for a $15 prize). Label corrected, with helper text, and a test pins that the value
+  reaches eGifter unconverted. **Check any currency already saved with a cents-style value** (e.g.
+  `1500`): it will order a $1,500 card per claim.
+
 ## [3.0.0] - 2026-07-14
 
 End-to-end custom-domain provisioning for an event, from the admin console: attach the

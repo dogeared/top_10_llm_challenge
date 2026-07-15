@@ -180,8 +180,8 @@ class EventsTabTest {
     }
 
     /**
-     * Provision attaches the hostname stored on the event, so offering it before Save would bind a
-     * domain the event doesn't have.
+     * Provision attaches the hostname stored on the event, so it must not be offered before Save:
+     * acting on an unsaved form would bind a domain the event doesn't have.
      */
     @Test
     void provision_isDisabledUntilTheEventIsSaved() {
@@ -190,9 +190,19 @@ class EventsTabTest {
         tab.newButton.click();
         typeInto(tab.eventName, "acme");
         assertThat(tab.provisionButton.isEnabled()).isFalse();   // unsaved
+    }
 
-        tab.eventGrid.asSingleSelect().setValue(EXISTING);       // saved event, read-only
-        assertThat(tab.provisionButton.isEnabled()).isFalse();   // ...but it has no custom domain
+    /**
+     * An event that predates the custom-domain field has no hostname stored, but selecting it
+     * still derives the default so it can be provisioned without an Edit.
+     */
+    @Test
+    void selectingALegacyEvent_derivesTheDomainDefaultAndEnablesProvision() {
+        // setUp's default stub returns a bare EventDetails (no customDomain) for EXISTING.
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.customDomain.getValue()).isEqualTo(EXISTING + ".snykchallenge.io");
+        assertThat(tab.provisionButton.isEnabled()).isTrue();
     }
 
     @Test

@@ -366,7 +366,7 @@ public class EventsTab extends VerticalLayout {
     private VerticalLayout buildCurrencySection() {
         currencyGrid.addColumn(Map.Entry::getKey).setHeader("Currency").setAutoWidth(true);
         currencyGrid.addColumn(entry -> entry.getValue().getPrizeValue())
-            .setHeader("Prize value (cents)").setAutoWidth(true);
+            .setHeader("Prize value").setAutoWidth(true);
         currencyGrid.addColumn(entry -> entry.getValue().geteGifterProductId())
             .setHeader("eGifter product ID").setAutoWidth(true);
         currencyGrid.addColumn(entry -> {
@@ -501,6 +501,12 @@ public class EventsTab extends VerticalLayout {
         prizeClaimStartEdited = details.getPrizeClaimStartDate() != null;
         prizeClaimEndEdited = details.getPrizeClaimEndDate() != null;
         customDomainEdited = details.getCustomDomain() != null;
+        // Events created before the custom-domain feature have no stored hostname, and the
+        // autofill listener only fires while typing a NEW event's name. Derive the default here so
+        // an existing event shows <event>.snykchallenge.io and can be provisioned without an Edit.
+        if (customDomain.isEmpty()) {
+            customDomain.setValue(herokuDomains.hostnameFor(name));
+        }
         currencies.clear();
         if (details.getCurrencies() != null) {
             currencies.putAll(details.getCurrencies());
