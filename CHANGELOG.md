@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-07-15
+
+### Fixed
+- **Heroku Provision failed with `422 "Require params: sni_endpoint."`** on an app that already
+  has SNI endpoints (this one has one per ACM cert). The Platform API rejects a domain create that
+  *omits* `sni_endpoint`, even though the field is nullable; the Heroku CLI sends it as null, which
+  is why CLI-added domains worked and only the console's API call failed. The create body now sends
+  `sni_endpoint: null` explicitly ("no manual endpoint — let ACM auto-manage the cert"), built as a
+  JSON null node so it can't be stripped by any non-null serialization config. A test asserts the
+  request body carries it.
+
 ## [3.1.0] - 2026-07-15
 
 Fixes to the 3.0.0 admin console found while testing it in the console.

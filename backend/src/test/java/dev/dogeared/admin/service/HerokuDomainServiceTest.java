@@ -34,6 +34,7 @@ class HerokuDomainServiceTest {
     private final Map<String, Integer> status = new HashMap<>();
     private final Map<String, String> body = new HashMap<>();
     private final List<String> requests = new ArrayList<>();
+    private final Map<String, String> requestBodies = new HashMap<>();   // captured by method
 
     private void stub(String method, int code, String json) {
         status.put(method, code);
@@ -46,6 +47,8 @@ class HerokuDomainServiceTest {
         server.createContext("/", exchange -> {
             String method = exchange.getRequestMethod();
             requests.add(method + " " + exchange.getRequestURI().getPath());
+            requestBodies.put(method,
+                new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] out = body.getOrDefault(method, "{}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status.getOrDefault(method, 200), out.length);
@@ -80,6 +83,11 @@ class HerokuDomainServiceTest {
         assertThat(domain.status()).isEqualTo("pending");
         assertThat(domain.isCertificateIssued()).isFalse();
         assertThat(domain.describeAcm()).isEqualTo("pending (no ACM status yet)");
+        // sni_endpoint MUST be present and null. Omitting it makes Heroku reject the create with
+        // 422 "Require params: sni_endpoint." once the app has any SNI endpoints (ACM certs).
+        assertThat(requestBodies.get("POST"))
+            .contains("\"sni_endpoint\":null")
+            .contains("\"hostname\":\"acme.snykchallenge.io\"");
         assertThat(requests).containsExactly("POST /apps/llmtop10/domains");
     }
 
