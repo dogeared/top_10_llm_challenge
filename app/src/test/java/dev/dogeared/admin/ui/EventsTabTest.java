@@ -1,6 +1,11 @@
 package dev.dogeared.admin.ui;
 
+import com.vaadin.flow.component.AbstractField;
+import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.textfield.TextField;
+import dev.dogeared.admin.service.HerokuDomainService;
+import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.service.EventService;
@@ -25,20 +30,46 @@ class EventsTabTest {
     private static final String EXISTING = "acme-conf";
 
     private EventsTab tab;
+    private HerokuDomainService heroku;
+    private NetlifyDnsService netlify;
+    private EventService events;
+
+    /**
+     * Simulate typing. {@code setValue} is a programmatic write ({@code fromClient=false}), which
+     * the mirroring listeners deliberately ignore — only a human's keystrokes should re-derive the
+     * custom domain or the prize-claim window.
+     */
+    private static void typeInto(TextField field, String value) {
+        String old = field.getValue();
+        field.setValue(value);
+        ComponentUtil.fireEvent(field,
+            new AbstractField.ComponentValueChangeEvent<>(field, field, old, true));
+    }
 
     @BeforeEach
     void setUp() {
         // cancel() surfaces a Notification, which needs a current UI to attach to.
         UI.setCurrent(new UI());
 
-        EventService events = mock(EventService.class);
+        events = mock(EventService.class);
         when(events.listEventNames()).thenReturn(List.of(EXISTING));
         when(events.getEventDetails(anyString())).thenReturn(new EventDetails());
 
         ChatbotService chatbot = mock(ChatbotService.class);
         when(chatbot.availableLevels()).thenReturn(5);
 
-        tab = new EventsTab(events, chatbot);
+        heroku = mock(HerokuDomainService.class);
+        when(heroku.isConfigured()).thenReturn(true);
+        when(heroku.domainSuffix()).thenReturn("snykchallenge.io");
+        when(heroku.hostnameFor(anyString()))
+            .thenAnswer(inv -> inv.getArgument(0, String.class).toLowerCase() + ".snykchallenge.io");
+        when(heroku.find(anyString())).thenReturn(java.util.Optional.empty());
+
+        netlify = mock(NetlifyDnsService.class);
+        when(netlify.isConfigured()).thenReturn(true);
+        when(netlify.find(anyString())).thenReturn(java.util.Optional.empty());
+
+        tab = new EventsTab(events, chatbot, heroku, netlify);
     }
 
     @AfterEach
@@ -126,6 +157,156 @@ class EventsTabTest {
         assertThat(tab.editButton.isVisible()).isFalse();
         assertThat(tab.newButton.isEnabled()).isTrue();
         assertThat(tab.eventGrid.isEnabled()).isTrue();
+    }
+
+    @Test
+    void customDomain_tracksTheEventNameWhileCreating() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "Acme");
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("acme.snykchallenge.io");
+    }
+
+    /** Once an admin types their own hostname, renaming the event must not overwrite it. */
+    @Test
+    void customDomain_stopsTrackingOnceTypedOver() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "acme");
+        typeInto(tab.customDomain, "custom.example.com");
+
+        typeInto(tab.eventName, "acme-2");
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("custom.example.com");
+    }
+
+    /**
+     * Provision attaches the hostname stored on the event, so offering it before Save would bind a
+     * domain the event doesn't have.
+     */
+    @Test
+    void provision_isDisabledUntilTheEventIsSaved() {
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // nothing selected
+
+        tab.newButton.click();
+        typeInto(tab.eventName, "acme");
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // unsaved
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);       // saved event, read-only
+        assertThat(tab.provisionButton.isEnabled()).isFalse();   // ...but it has no custom domain
+    }
+
+    @Test
+    void provision_isOfferedForASavedEventWithADomain() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.customDomain.getValue()).isEqualTo("acme.snykchallenge.io");
+        assertThat(tab.provisionButton.isEnabled()).isTrue();
+        assertThat(tab.herokuCname.isEmpty()).isTrue();          // not provisioned yet
+    }
+
+    /** An already-attached domain shows its CNAME and isn't offered for provisioning again. */
+    @Test
+    void anAlreadyProvisionedDomainShowsItsCnameAndIsNotReoffered() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+        when(heroku.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new HerokuDomainService.Domain("acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.herokuCname.getValue()).isEqualTo("abc.herokudns.com");
+        assertThat(tab.herokuCname.isReadOnly()).isTrue();
+        assertThat(tab.provisionButton.isEnabled()).isFalse();
+    }
+
+    /** The console must still open when Heroku is unconfigured — the button just says why. */
+    @Test
+    void provision_isDisabledWhenHerokuIsNotConfigured() {
+        when(heroku.isConfigured()).thenReturn(false);
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.provisionButton.isEnabled()).isFalse();
+        assertThat(tab.provisionButton.getTooltip().getText()).contains("HEROKU_API_KEY");
+    }
+
+    /**
+     * The three steps unlock in order: Heroku supplies the CNAME target Netlify needs, and Heroku
+     * only issues the certificate once that DNS record makes the hostname resolve.
+     */
+    @Test
+    void netlifyProvision_waitsForTheHerokuDomain() {
+        selectEventWithDomain();
+
+        // Heroku not provisioned yet: no CNAME target exists to point DNS at.
+        assertThat(tab.herokuCname.isEmpty()).isTrue();
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();
+        assertThat(tab.provisionNetlifyButton.getTooltip().getText())
+            .contains("Provision the Heroku domain first");
+    }
+
+    @Test
+    void netlifyProvision_isOfferedOnceHerokuHasHandedBackACname() {
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.herokuCname.getValue()).isEqualTo("abc.herokudns.com");
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isTrue();
+    }
+
+    @Test
+    void check_waitsForTheNetlifyRecord() {
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.checkButton.isEnabled()).isFalse();
+        assertThat(tab.checkButton.getTooltip().getText()).contains("Add the Netlify DNS record first");
+    }
+
+    @Test
+    void check_isOfferedOnceTheDnsRecordExists() {
+        herokuHasDomain();
+        when(netlify.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new NetlifyDnsService.DnsRecord("rec-1", "acme.snykchallenge.io", "abc.herokudns.com")));
+        selectEventWithDomain();
+
+        assertThat(tab.netlifyRecord.getValue()).isEqualTo("acme.snykchallenge.io -> abc.herokudns.com");
+        assertThat(tab.netlifyRecord.isReadOnly()).isTrue();
+        assertThat(tab.checkButton.isEnabled()).isTrue();
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();   // already there
+        assertThat(tab.acmStatus.getValue()).isEqualTo("cert issued");
+    }
+
+    /** The console must still open when Netlify is unconfigured — the button just says why. */
+    @Test
+    void netlifyProvision_isDisabledWhenNetlifyIsNotConfigured() {
+        when(netlify.isConfigured()).thenReturn(false);
+        herokuHasDomain();
+        selectEventWithDomain();
+
+        assertThat(tab.provisionNetlifyButton.isEnabled()).isFalse();
+        assertThat(tab.provisionNetlifyButton.getTooltip().getText()).contains("NETLIFY_API_KEY");
+    }
+
+    private void herokuHasDomain() {
+        when(heroku.find("acme.snykchallenge.io")).thenReturn(java.util.Optional.of(
+            new HerokuDomainService.Domain(
+                "acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
+    }
+
+    private void selectEventWithDomain() {
+        EventDetails withDomain = new EventDetails();
+        withDomain.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(withDomain);
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
     }
 
     /** Both save/cancel bars (above and below the currency grid) must track the mode together. */

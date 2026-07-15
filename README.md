@@ -139,6 +139,23 @@ heroku config:set \
   SERVER_SERVLET_SESSION_COOKIE_SECURE=true \
   -a $APP
 
+# Optional: lets the admin console provision an event's custom domain
+# (<event>.snykchallenge.io) on this Heroku app and read back the CNAME to point at it.
+# Without these the console still works — the Provision button is disabled and says why.
+heroku config:set \
+  HEROKU_API_KEY="$(heroku authorizations:create -d 'admin console' --json | jq -r .access_token)" \
+  HEROKU_APP_NAME="$APP" \
+  -a $APP
+
+# Optional: lets the admin console point the event hostname at Heroku's CNAME by creating
+# a record in the Netlify zone hosting snykchallenge.io. Heroku only issues the TLS cert
+# once the hostname resolves, so this is what makes the "Check" button able to succeed.
+# Find the zone id: curl -H "Authorization: Bearer <token>" https://api.netlify.com/api/v1/dns_zones
+heroku config:set \
+  NETLIFY_API_KEY="..." \
+  NETLIFY_ZONE_ID="..." \
+  -a $APP
+
 # Optional: only if players prove via GitLab repos
 heroku config:set APPLICATION_SCM_GITLAB_ACCESS_TOKEN="glpat-..." -a $APP
 
@@ -271,6 +288,45 @@ plain `http://localhost` — without it the browser drops the cookie and login f
 with `authorization_request_not_found`. Register the matching
 `http://localhost:8080/login/oauth2/code/snyk` redirect URI on your Snyk App, then
 open `http://localhost:8080/admin`.
+
+#### 5. Provision an event's custom domain
+
+The **Events** tab automates the custom-domain setup that used to be a manual
+`heroku domains:add` + hand-edited DNS record (see [Custom domains](#custom-domains-one-app-many-events)).
+Creating an event auto-fills a **Custom domain** of `<event>.snykchallenge.io`; the
+three buttons then run left to right, each unlocking the next:
+
+1. **Heroku DNS › Provision** attaches the hostname to the Heroku app and shows the
+   **CNAME target** Heroku returns.
+2. **Netlify DNS › Provision** creates a `CNAME` record in the `snykchallenge.io`
+   zone pointing the hostname at that target.
+3. **Heroku DNS › Check** re-reads the domain and reports the **ACM (TLS certificate)
+   status** — `cert issued` once the hostname resolves and the cert is live.
+
+The order is a real dependency chain, not just UI sequencing: Heroku supplies the
+CNAME target Netlify needs, and Heroku only issues the certificate once that DNS
+record makes the hostname resolve — so checking ACM before the record exists could
+only ever report "pending". Each step is disabled until the **event is saved** (it
+acts on the hostname stored on the event) and its tooltip says which precondition is
+missing.
+
+This needs the Heroku and Netlify credentials from the [one-time setup](#one-time-setup):
+
+| Env var | `application.yml` key | Purpose |
+| --- | --- | --- |
+| `HEROKU_API_KEY` | `heroku.api-key` | Platform API token (write access to the app) — mint with `heroku authorizations:create` |
+| `HEROKU_APP_NAME` | `heroku.app-name` | the app custom domains attach to |
+| `NETLIFY_API_KEY` | `netlify.api-key` | Netlify personal access token (DNS write on the zone) |
+| `NETLIFY_ZONE_ID` | `netlify.zone-id` | the zone hosting `snykchallenge.io` (`GET /api/v1/dns_zones` to find it) |
+
+Both tokens are **write-scoped** and live in the dyno environment, so they carry real
+blast radius if the console is compromised — the console is gated by Snyk OAuth for
+this reason. Absent any of them the console still works and the relevant button is
+disabled with a tooltip saying what to set; nothing fails to boot. Neither the CNAME
+nor the DNS record is stored on the event — both are read back from Heroku/Netlify on
+demand, so a domain detached upstream can't leave a stale value in Redis. Re-pressing
+Provision is a no-op, but a DNS record already pointing **elsewhere** is reported as a
+conflict rather than silently repointed.
 
 ### Push and verify the boot
 

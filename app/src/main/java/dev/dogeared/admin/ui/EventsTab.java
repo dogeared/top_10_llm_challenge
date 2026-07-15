@@ -9,7 +9,6 @@ import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.H3;
-import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -19,10 +18,14 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
+import dev.dogeared.admin.service.HerokuDomainService;
+import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -34,13 +37,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Events tab. Section 1 (implemented): CRUD over the Redis-backed
- * {@link EventDetails}, reusing {@link EventService}. Sections 2 (Heroku DNS) and
- * 3 (Netlify DNS) are placeholders for a later pass.
+ * Events tab: CRUD over the Redis-backed {@link EventDetails} (reusing {@link EventService}), and
+ * provisioning the event's custom domain: Heroku attach ({@link HerokuDomainService}) -> Netlify
+ * CNAME ({@link NetlifyDnsService}) -> ACM check. Each step supplies what the next one needs, so
+ * the buttons unlock in that order.
  */
 public class EventsTab extends VerticalLayout {
 
+    private static final Logger log = LoggerFactory.getLogger(EventsTab.class);
+
     private final EventService eventService;
+    private final HerokuDomainService herokuDomains;
+    private final NetlifyDnsService netlifyDns;
 
     final Grid<String> eventGrid = new Grid<>();
     private final Binder<EventDetails> binder = new Binder<>(EventDetails.class);
@@ -68,6 +76,22 @@ public class EventsTab extends VerticalLayout {
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
 
+    // Heroku custom domain. Only the hostname is part of the event; the CNAME is Heroku's, read
+    // back from the Platform API rather than stored, so it can't go stale in Redis.
+    final TextField customDomain = new TextField("Custom domain");
+    final TextField herokuCname = new TextField("Heroku CNAME target");
+    final Button provisionButton = new Button("Provision");
+    final Button checkButton = new Button("Check");
+    final TextField acmStatus = new TextField("TLS certificate (ACM) status");
+
+    // Netlify: the CNAME record pointing the event hostname at Heroku's target. Like the Heroku
+    // CNAME, it is read back from Netlify rather than stored on the event.
+    final TextField netlifyRecord = new TextField("Netlify CNAME record");
+    final Button provisionNetlifyButton = new Button("Provision");
+
+    // The hostname tracks the event name while creating -- until an admin types their own.
+    private boolean customDomainEdited;
+
     final Button newButton = new Button("New");
     final Button editButton = new Button("Edit");
     final Button deleteButton = new Button("Delete");
@@ -94,9 +118,14 @@ public class EventsTab extends VerticalLayout {
     // Name of the event currently loaded in the form; null means "new/unsaved".
     private String editingKey;
 
-    public EventsTab(EventService eventService, ChatbotService chatbotService) {
+    public EventsTab(EventService eventService,
+                     ChatbotService chatbotService,
+                     HerokuDomainService herokuDomains,
+                     NetlifyDnsService netlifyDns) {
         this.eventService = eventService;
         this.availableLevels = chatbotService.availableLevels();
+        this.herokuDomains = herokuDomains;
+        this.netlifyDns = netlifyDns;
         setSizeFull();
         setPadding(true);
 
@@ -104,6 +133,7 @@ public class EventsTab extends VerticalLayout {
         configureTimezone();
         configureMaxLevel();
         configurePrizeClaimMirroring();
+        configureCustomDomain();
         configureBinder();
 
         VerticalLayout editor = buildEditor();
@@ -163,8 +193,8 @@ public class EventsTab extends VerticalLayout {
             // A long form plus the currency grid can push the toolbar out of view while scrolling.
             // Repeat save/cancel at the bottom so an edit can still be committed from there.
             buildSaveCancel(),
-            dnsPlaceholder("Heroku DNS", "Manage Heroku custom-domain DNS for this event."),
-            dnsPlaceholder("Netlify DNS", "Manage Netlify DNS for this event."));
+            buildHerokuSection(),
+            buildNetlifySection());
         editor.setPadding(false);
         editor.getStyle().set("overflow", "auto");
         return editor;
@@ -179,6 +209,158 @@ public class EventsTab extends VerticalLayout {
         saveButtons.add(save);
         cancelButtons.add(cancel);
         return new HorizontalLayout(save, cancel);
+    }
+
+    /**
+     * Heroku custom domain for this event. Provision attaches {@code <event>.snykchallenge.io} to
+     * the Heroku app and reports back the CNAME target, which is what the Netlify half will point
+     * at snykchallenge.io.
+     */
+    private VerticalLayout buildHerokuSection() {
+        customDomain.setWidthFull();
+        customDomain.setHelperText("Defaults to <event>." + herokuDomains.domainSuffix());
+
+        herokuCname.setWidthFull();
+        herokuCname.setReadOnly(true);   // Heroku's value, never ours to type
+        herokuCname.setPlaceholder("Not provisioned yet");
+        herokuCname.setHelperText("Point this at the event hostname in DNS (Netlify)");
+
+        provisionButton.addClickListener(e -> provisionDomain());
+        provisionButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+
+        acmStatus.setWidthFull();
+        acmStatus.setReadOnly(true);
+        acmStatus.setPlaceholder("Not provisioned yet");
+        acmStatus.setHelperText("Heroku only issues the certificate once the hostname resolves");
+        checkButton.addClickListener(e -> checkCertificate());
+
+        VerticalLayout section = new VerticalLayout(
+            new H3("Heroku DNS"), customDomain, provisionButton, herokuCname,
+            acmStatus, checkButton);
+        section.setPadding(false);
+        return section;
+    }
+
+    /**
+     * Netlify DNS: point the event hostname at Heroku's CNAME target. Only offered once Heroku has
+     * handed us a target — there is nothing to point at before that.
+     */
+    private VerticalLayout buildNetlifySection() {
+        netlifyRecord.setWidthFull();
+        netlifyRecord.setReadOnly(true);   // Netlify's value, never ours to type
+        netlifyRecord.setPlaceholder("No DNS record yet");
+        netlifyRecord.setHelperText("CNAME record in the snykchallenge.io zone");
+
+        provisionNetlifyButton.addClickListener(e -> provisionNetlifyRecord());
+        provisionNetlifyButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+
+        VerticalLayout section = new VerticalLayout(
+            new H3("Netlify DNS"), provisionNetlifyButton, netlifyRecord);
+        section.setPadding(false);
+        return section;
+    }
+
+    /** Create the CNAME record pointing the event hostname at Heroku's target. */
+    private void provisionNetlifyRecord() {
+        String hostname = customDomain.getValue();
+        String target = herokuCname.getValue();
+        if (hostname == null || hostname.isBlank() || target == null || target.isBlank()) {
+            Notification.show("Provision the Heroku domain first");
+            return;
+        }
+        try {
+            NetlifyDnsService.DnsRecord record = netlifyDns.provision(hostname.trim(), target.trim());
+            netlifyRecord.setValue(describe(record));
+            applyMode();
+            Notification.show("Pointed " + record.hostname() + " at " + record.value());
+        } catch (RuntimeException ex) {
+            log.error("Netlify DNS for {} failed", hostname, ex);
+            Notification.show("Netlify DNS failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Ask Heroku where the TLS certificate got to. Only useful once DNS resolves, which is why the
+     * button waits for the Netlify record.
+     */
+    private void checkCertificate() {
+        String hostname = customDomain.getValue();
+        if (hostname == null || hostname.isBlank()) {
+            return;
+        }
+        try {
+            herokuDomains.find(hostname.trim()).ifPresentOrElse(
+                domain -> {
+                    acmStatus.setValue(domain.describeAcm());
+                    Notification.show(domain.isCertificateIssued()
+                        ? "Certificate issued — " + domain.hostname() + " is live"
+                        : "Certificate not ready: " + domain.describeAcm());
+                },
+                () -> Notification.show("Heroku no longer has that domain"));
+        } catch (RuntimeException ex) {
+            log.error("ACM check for {} failed", hostname, ex);
+            Notification.show("Check failed: " + ex.getMessage());
+        }
+    }
+
+    private static String describe(NetlifyDnsService.DnsRecord record) {
+        return record.hostname() + " -> " + record.value();
+    }
+
+    /** Attach the domain to the Heroku app and show the CNAME it hands back. */
+    private void provisionDomain() {
+        String hostname = customDomain.getValue();
+        if (hostname == null || hostname.isBlank()) {
+            Notification.show("A custom domain is required");
+            return;
+        }
+        try {
+            HerokuDomainService.Domain domain = herokuDomains.provision(hostname.trim());
+            herokuCname.setValue(nz(domain.cname()));
+            applyMode();
+            Notification.show("Provisioned " + domain.hostname() + " -> " + domain.cname());
+        } catch (RuntimeException ex) {
+            log.error("Provisioning {} failed", hostname, ex);
+            Notification.show("Provisioning failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Read the domain's current state back from Heroku and Netlify. Best-effort: the console must
+     * still open if either API is down or unconfigured, so a failure just leaves the field empty.
+     */
+    private void refreshHerokuState() {
+        herokuCname.clear();
+        acmStatus.clear();
+        netlifyRecord.clear();
+
+        String hostname = customDomain.getValue();
+        if (hostname == null || hostname.isBlank()) {
+            return;
+        }
+        String host = hostname.trim();
+
+        if (herokuDomains.isConfigured()) {
+            try {
+                herokuDomains.find(host).ifPresent(d -> {
+                    herokuCname.setValue(nz(d.cname()));
+                    acmStatus.setValue(d.describeAcm());
+                });
+            } catch (RuntimeException ex) {
+                log.warn("Could not read Heroku domain {}: {}", host, ex.getMessage());
+            }
+        }
+        if (netlifyDns.isConfigured()) {
+            try {
+                netlifyDns.find(host).ifPresent(r -> netlifyRecord.setValue(describe(r)));
+            } catch (RuntimeException ex) {
+                log.warn("Could not read Netlify DNS for {}: {}", host, ex.getMessage());
+            }
+        }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 
     private VerticalLayout buildCurrencySection() {
@@ -214,16 +396,6 @@ public class EventsTab extends VerticalLayout {
         VerticalLayout section = new VerticalLayout(new H3("Currencies"), addCurrency, currencyGrid);
         section.setPadding(false);
         return section;
-    }
-
-    private VerticalLayout dnsPlaceholder(String title, String description) {
-        VerticalLayout panel = new VerticalLayout(new H3(title), new Paragraph(description + " (coming soon)"));
-        panel.setPadding(true);
-        panel.getStyle()
-            .set("border", "1px dashed var(--lumo-contrast-30pct)")
-            .set("border-radius", "var(--lumo-border-radius-m)")
-            .set("opacity", "0.6");
-        return panel;
     }
 
     private void configureTimezone() {
@@ -268,6 +440,24 @@ public class EventsTab extends VerticalLayout {
         });
     }
 
+    /**
+     * The custom domain follows the event name as it's typed — but only while creating, and only
+     * until an admin types their own hostname. An event that already has a domain must never have
+     * it rewritten under them.
+     */
+    private void configureCustomDomain() {
+        customDomain.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                customDomainEdited = true;
+            }
+        });
+        eventName.addValueChangeListener(e -> {
+            if (e.isFromClient() && editingKey == null && !customDomainEdited) {
+                customDomain.setValue(herokuDomains.hostnameFor(e.getValue()));
+            }
+        });
+    }
+
     private void configureBinder() {
         binder.forField(maxPrizes).bind(EventDetails::getMaxPrizes, EventDetails::setMaxPrizes);
         binder.forField(claimedPrizes).bind(EventDetails::getClaimedPrizes, EventDetails::setClaimedPrizes);
@@ -284,6 +474,7 @@ public class EventsTab extends VerticalLayout {
             .withConverter(EventsTab::toInstant, EventsTab::toLocalDateTime)
             .bind(EventDetails::getPrizeClaimEndDate, EventDetails::setPrizeClaimEndDate);
         binder.forField(timezone).bind(EventDetails::getTimezone, EventDetails::setTimezone);
+        binder.forField(customDomain).bind(EventDetails::getCustomDomain, EventDetails::setCustomDomain);
         binder.forField(termsUrl).bind(EventDetails::getTermsAndConditionsUrl, EventDetails::setTermsAndConditionsUrl);
         binder.forField(supportUrl).bind(EventDetails::getSupportUrl, EventDetails::setSupportUrl);
         binder.forField(leaderboardQrCode).bind(EventDetails::getLeaderboardQrCode, EventDetails::setLeaderboardQrCode);
@@ -309,11 +500,13 @@ public class EventsTab extends VerticalLayout {
         // isn't set yet still gets seeded when they pick the event dates.
         prizeClaimStartEdited = details.getPrizeClaimStartDate() != null;
         prizeClaimEndEdited = details.getPrizeClaimEndDate() != null;
+        customDomainEdited = details.getCustomDomain() != null;
         currencies.clear();
         if (details.getCurrencies() != null) {
             currencies.putAll(details.getCurrencies());
         }
-        applyMode();   // also refreshes the currency grid
+        refreshHerokuState();   // ask Heroku whether this domain is attached, and for its CNAME
+        applyMode();            // also refreshes the currency grid
     }
 
     /**
@@ -418,7 +611,47 @@ public class EventsTab extends VerticalLayout {
         // cancel first, rather than losing work to a stray click.
         eventGrid.setEnabled(!editing);
 
+        applyProvisionState(selected);
+
         refreshCurrencyGrid();   // re-renders the per-row Edit/Remove buttons for this mode
+    }
+
+    /**
+     * The domain is provisioned in a strict order, and each button waits for the step before it:
+     * Heroku attach -> Netlify CNAME -> ACM check. Heroku hands back the target Netlify needs, and
+     * Heroku only issues the certificate once that DNS record makes the hostname resolve — so
+     * checking ACM before the record exists would only ever report "pending".
+     *
+     * <p>All of it is gated on the event being saved: what gets provisioned is the hostname stored
+     * on the event, so acting on an unsaved (or half-edited) form would bind a domain the event
+     * doesn't have.
+     */
+    private void applyProvisionState(boolean selected) {
+        boolean saved = selected && !editing && !customDomain.isEmpty();
+        boolean herokuDone = !herokuCname.isEmpty();
+        boolean netlifyDone = !netlifyRecord.isEmpty();
+
+        provisionButton.setEnabled(saved && !herokuDone && herokuDomains.isConfigured());
+        provisionButton.setTooltipText(
+            !herokuDomains.isConfigured() ? "Set HEROKU_API_KEY and HEROKU_APP_NAME to enable"
+                : herokuDone ? "Already provisioned"
+                : !saved ? "Save the event first"
+                : null);
+
+        provisionNetlifyButton.setEnabled(saved && herokuDone && !netlifyDone && netlifyDns.isConfigured());
+        provisionNetlifyButton.setTooltipText(
+            !netlifyDns.isConfigured() ? "Set NETLIFY_API_KEY and NETLIFY_ZONE_ID to enable"
+                : netlifyDone ? "DNS record already exists"
+                : !saved ? "Save the event first"
+                : !herokuDone ? "Provision the Heroku domain first — it supplies the CNAME target"
+                : null);
+
+        checkButton.setEnabled(saved && netlifyDone && herokuDomains.isConfigured());
+        checkButton.setTooltipText(
+            !herokuDomains.isConfigured() ? "Set HEROKU_API_KEY and HEROKU_APP_NAME to enable"
+                : !saved ? "Save the event first"
+                : !netlifyDone ? "Add the Netlify DNS record first — ACM waits for the hostname to resolve"
+                : null);
     }
 
     private void confirmDelete() {
@@ -451,6 +684,9 @@ public class EventsTab extends VerticalLayout {
         // A new event's claim window is unset, so it mirrors the event dates as they're picked.
         prizeClaimStartEdited = false;
         prizeClaimEndEdited = false;
+        // Likewise the custom domain, which tracks the event name until it's typed over.
+        customDomainEdited = false;
+        herokuCname.clear();
         binder.readBean(new EventDetails());
         // After readBean: a new event has claimed nothing. (EventDetails can't carry this as a
         // field default -- see EventDetailsJacksonTest -- so the form owns it.)

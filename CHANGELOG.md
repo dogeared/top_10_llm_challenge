@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-07-14
+
+End-to-end custom-domain provisioning for an event, from the admin console: attach the
+domain to Heroku, point DNS at it in Netlify, then watch the TLS certificate issue.
+
+### Added
+- **Heroku custom-domain provisioning.** Creating an event auto-fills a custom domain of
+  `<event>.snykchallenge.io` — tracking the event name as it's typed, until an admin types
+  their own — and **Provision** attaches it to the Heroku app via the Platform API. The
+  CNAME target Heroku hands back is shown below it.
+- **Netlify DNS provisioning.** **Provision** in the Netlify section creates the CNAME
+  record in the `snykchallenge.io` zone pointing the event hostname at Heroku's target.
+- **ACM (TLS certificate) check.** **Check** in the Heroku section re-reads the domain from
+  Heroku and reports `acm_status` (with Heroku's reason when it's failing).
+
+The three steps unlock in order, because each supplies what the next one needs: Heroku
+hands back the CNAME target Netlify points at, and Heroku only issues the certificate once
+that DNS record makes the hostname actually resolve. Checking ACM before the record exists
+could only ever report "pending". All three are gated on the event being **saved** — what
+gets provisioned is the hostname stored on the event, so acting on an unsaved form would
+bind a domain the event doesn't have. Each disabled button's tooltip says which
+precondition is missing.
+
+### Notes
+- **Neither the CNAME nor the DNS record is persisted.** They belong to Heroku and Netlify
+  and are read back on demand; a stale copy in Redis would be worse than none (a domain
+  detached upstream would keep showing a dead value). Only the hostname is stored
+  (`EventDetails.customDomain`).
+- **Provisioning is idempotent on both sides.** Heroku 422s a duplicate domain — treated as
+  success, with the existing domain read back. Netlify returns the existing CNAME rather
+  than duplicating it. But a DNS record pointing somewhere *else* is reported as a conflict,
+  not silently repointed: quietly rewriting live DNS is not what a button press should do.
+- Requires `HEROKU_API_KEY` + `HEROKU_APP_NAME` and `NETLIFY_API_KEY` + `NETLIFY_ZONE_ID`
+  as **config vars**. The Heroku pair exists today only as GitHub Actions secrets, so the
+  running app has neither. Absent any of them the console still works and the relevant
+  button is disabled with a tooltip saying what to set — rather than the app failing to
+  boot over a feature most environments don't use.
+
 ## [2.16.0] - 2026-07-13
 
 ### Changed

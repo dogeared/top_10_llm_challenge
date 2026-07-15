@@ -30,6 +30,12 @@ public class EventDetails {
     @JsonProperty("timezone")
     private String timezone;
 
+    // The event's custom hostname (<event>.snykchallenge.io), attached to the Heroku app from the
+    // admin console. Only the hostname is stored: the CNAME target belongs to Heroku and is read
+    // back from the Platform API, so a stale copy can't drift in Redis.
+    @JsonProperty("customDomain")
+    private String customDomain;
+
     @JsonProperty("currencies")
     Map<String, CurrencyDetails> currencies;
 
@@ -134,6 +140,14 @@ public class EventDetails {
 
     public void setTimezone(String timezone) {
         this.timezone = timezone;
+    }
+
+    public String getCustomDomain() {
+        return customDomain;
+    }
+
+    public void setCustomDomain(String customDomain) {
+        this.customDomain = customDomain;
     }
 
     public Map<String, CurrencyDetails> getCurrencies() {
