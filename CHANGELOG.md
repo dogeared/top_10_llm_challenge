@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-07-15
+
+### Fixed
+- **Admin event dates now display in the event's timezone, not UTC.** Start/end/prize-claim
+  times are stored as UTC instants but were shown in the admin console with a hardcoded UTC
+  offset — so an event set to 10:00 AM EDT (America/New_York) read `14:00` in the form even
+  though the public site correctly showed `10:00 AM EDT`. The pickers now render in the
+  selected timezone and are labeled with it, and saving interprets the entered wall-clock in
+  that zone before storing UTC. Changing the timezone relabels the pickers and re-interprets
+  the same wall-clock in the new zone on save (the local time is the intent); the stored value
+  stays UTC throughout. Falls back to UTC when no zone is set.
+
 ## [3.2.0] - 2026-07-15
 
 ### Fixed
