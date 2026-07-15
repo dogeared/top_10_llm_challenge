@@ -42,7 +42,11 @@ public class CurrencyDialog extends Dialog {
         code.setLabel("Currency code");
         TextField productId = new TextField("eGifter product ID");
         productId.setReadOnly(true);
-        IntegerField prizeValue = new IntegerField("Prize value (cents)");
+        // Whole currency units, NOT cents: this value is sent verbatim to eGifter as the gift
+        // card's face value (EGifterOrdersRequest#from -> LineItem.value, no conversion), and
+        // event-util reports payouts as `claimCount * prizeValue` dollars. 15 == a $15 card.
+        IntegerField prizeValue = new IntegerField("Prize value");
+        prizeValue.setHelperText("Whole currency units — 15 = $15, not cents");
         TextField culture = new TextField("Culture");
         TextField regions = new TextField("Regions (comma-separated)");
 
