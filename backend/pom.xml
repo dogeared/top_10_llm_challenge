@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.dogeared</groupId>
         <artifactId>owasp-top10-llm-parent</artifactId>
-        <version>3.3.0</version>
+        <version>4.0.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -149,6 +149,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- @DataJpaTest slice for EventStore (Boot 4 split the slice tests into per-tech modules). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-data-jpa-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

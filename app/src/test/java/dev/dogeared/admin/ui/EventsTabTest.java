@@ -3,6 +3,7 @@ package dev.dogeared.admin.ui;
 import com.vaadin.flow.component.AbstractField;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.textfield.TextField;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -21,6 +23,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,6 +41,7 @@ class EventsTabTest {
     private HerokuDomainService heroku;
     private NetlifyDnsService netlify;
     private EventService events;
+    private MockedStatic<Notification> notifications;
 
     /**
      * Simulate typing. {@code setValue} is a programmatic write ({@code fromClient=false}), which
@@ -53,7 +57,10 @@ class EventsTabTest {
 
     @BeforeEach
     void setUp() {
-        // cancel() surfaces a Notification, which needs a current UI to attach to.
+        // save()/cancel() surface a Notification, whose show() reads UI.getCurrent(). Mock it out so
+        // these unit tests don't depend on Vaadin's UI ThreadLocal (which proved flaky under a full
+        // reactor run). A current UI is still set for any other component wiring.
+        notifications = mockStatic(Notification.class);
         UI.setCurrent(new UI());
 
         events = mock(EventService.class);
@@ -79,6 +86,7 @@ class EventsTabTest {
 
     @AfterEach
     void tearDown() {
+        notifications.close();
         UI.setCurrent(null);   // ThreadLocal: leaking it would bleed into other tests
     }
 

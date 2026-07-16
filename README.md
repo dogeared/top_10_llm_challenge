@@ -337,7 +337,7 @@ heroku logs --tail -a $APP    # watch for "Started OwaspTop10LlmApplication"
 
 Once the dyno is up, `https://$APP.herokuapp.com/chatbot/` returns the chat UI and `https://$APP.herokuapp.com/leaderboard` returns the leaderboard page. **The challenges themselves still 4xx until you seed an event** (next step) — `EventService` raises `InvalidEventException` whenever the hostname's event row is missing.
 
-### Seed the event in Redis (mandatory)
+### Seed the event (mandatory)
 
 `EventUtils.getEventName(request)` extracts the **first segment of the request hostname** before the first dot:
 
@@ -347,15 +347,38 @@ Once the dyno is up, `https://$APP.herokuapp.com/chatbot/` returns the chat UI a
 | `snyk-2026.example.com` | `snyk-2026` |
 | `localhost` | `localhost` |
 
-If no Redis row exists at `event:<resolved-name>`, every challenge endpoint throws `InvalidEventException`. Seed one with `event-util` as a Heroku one-off dyno on the same Redis:
+Event definitions live in **Postgres** (the `events` table, Flyway `V4`). If no event exists for the resolved name, every challenge endpoint throws `InvalidEventException`. Create one from the **/admin console's Events tab**, or with `event-util` as a Heroku one-off dyno:
 
 ```bash
 heroku run java -jar event-util/target/event-util-app.jar -a $APP
 ```
 
-Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, the prize-claim window, and the currencies — see [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough.
+Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, the prize-claim window, and the currencies — see [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough. `event-util` now needs a Postgres datasource too — on a Heroku one-off dyno `JDBC_DATABASE_URL` is already in the env; locally pass `--spring.datasource.url=...`.
 
 To verify: hit `https://$APP.herokuapp.com/` and you should see the OWASP ordering instructions text, not an error JSON.
+
+### Migrating events from Redis to Postgres (one-time)
+
+Events used to live in Redis (`event:<name>`). They now live in Postgres, with a **transition release** that keeps the two in sync so the cutover is zero-downtime and reversible:
+
+- Reads miss Postgres → fall back to the Redis key **and backfill Postgres** on the way through.
+- Writes (save/claim/delete) **dual-write** to both stores, so a deploy rollback leaves Redis current — including claim counts.
+
+This is gated by `events.redis-fallback.enabled` (default `true`). To complete the move on an existing deployment:
+
+1. **Deploy** this release. `V4` creates the empty `events` / `event_currencies` tables; live events keep serving via the read-through fallback.
+2. **Backfill** the bulk of them (idempotent, safe to re-run):
+   ```bash
+   heroku run java -jar event-util/target/event-util-app.jar -a $APP
+   # choose: 14. Migrate events Redis→Postgres
+   ```
+3. **Verify** the counts match, then spot-check an event URL and the admin Events tab:
+   ```bash
+   heroku pg:psql -a $APP -c "SELECT count(*) FROM events;"
+   ```
+4. **Later release** (after a soak): set `EVENTS_REDIS_FALLBACK_ENABLED=false` to make Postgres the sole store; a follow-up removes the Redis event code and (optionally) deletes the `event:*` keys.
+
+Rollback is safe at any point during the transition — the Redis data is never deleted, and writes are dual-written, so redeploying the previous version resumes Redis-backed serving with current data.
 
 ### Custom domains (one app, many events)
 
