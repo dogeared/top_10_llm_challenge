@@ -1,6 +1,7 @@
 package dev.dogeared.util;
 
 import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.event.EventStore;
 import dev.dogeared.model.ChatTranscript;
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
@@ -14,8 +15,10 @@ import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.data.redis.core.RedisTemplate;
 
 import io.jsonwebtoken.Jwts;
@@ -40,7 +43,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Standalone Spring Boot command-line utility for managing EventDetails records in Redis.
+ * Standalone Spring Boot command-line utility for managing events and running claim/transcript
+ * reports. Event definitions live in Postgres ({@link EventStore}); claims, completions and the
+ * chatbot funnel are still read from Redis. Needs both a Redis and a Postgres datasource at
+ * runtime (on a Heroku one-off dyno {@code JDBC_DATABASE_URL} is already in the env).
  *
  * Usage:
  *   mvn spring-boot:run -Dspring-boot.run.arguments="--spring.data.redis.host=localhost"
@@ -50,19 +56,20 @@ import java.util.Set;
  *   java -jar target/owasp-top10-llm-1.0.0.jar --spring.profiles.active=util
  *
  * Spring Boot properties can be passed via command line:
- *   --spring.data.redis.host=localhost
- *   --spring.data.redis.port=6379
- *   --spring.data.redis.username=user
- *   --spring.data.redis.password=pass
+ *   --spring.data.redis.host=localhost --spring.data.redis.port=6379
+ *   --spring.datasource.url=jdbc:postgresql://localhost:5432/top10   (or JDBC_DATABASE_URL)
  */
 @SpringBootApplication
-@ComponentScan(basePackages = {"dev.dogeared.config", "dev.dogeared.service", "dev.dogeared.util"})
+@ComponentScan(basePackages = {"dev.dogeared.config", "dev.dogeared.service", "dev.dogeared.util", "dev.dogeared.event"})
+@EntityScan("dev.dogeared.event")
+@EnableJpaRepositories("dev.dogeared.event")
 public class EventUtil implements CommandLineRunner {
 
     private static final String EVENT_KEY_PREFIX = "event:";
 
     private final RedisJsonService redisJsonService;
     private final RedisTemplate<String, String> redisTemplate;
+    private final EventStore eventStore;
     private final ConfigurableApplicationContext context;
     private final ConfigProperties configProperties;
     private final TranscriptService transcriptService;
@@ -71,12 +78,14 @@ public class EventUtil implements CommandLineRunner {
 
     public EventUtil(RedisJsonService redisJsonService,
                      RedisTemplate<String, String> redisTemplate,
+                     EventStore eventStore,
                      ConfigurableApplicationContext context,
                      ConfigProperties configProperties,
                      TranscriptService transcriptService,
                      ObjectMapper objectMapper) {
         this.redisJsonService = redisJsonService;
         this.redisTemplate = redisTemplate;
+        this.eventStore = eventStore;
         this.context = context;
         this.configProperties = configProperties;
         this.transcriptService = transcriptService;
@@ -142,6 +151,9 @@ public class EventUtil implements CommandLineRunner {
                         exportTranscripts();
                         break;
                     case "14":
+                        migrateEventsToPostgres();
+                        break;
+                    case "15":
                         running = false;
                         break;
                     default:
@@ -170,8 +182,50 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("11. Chatbot Level Distribution Report");
         System.out.println("12. Transcript Stats");
         System.out.println("13. Export Transcripts (NDJSON)");
-        System.out.println("14. Exit");
+        System.out.println("14. Migrate events Redis→Postgres");
+        System.out.println("15. Exit");
         System.out.print("Enter your choice: ");
+    }
+
+    /**
+     * One-time backfill: copy every Redis {@code event:*} definition into Postgres. Idempotent
+     * (each is an upsert by name), so it is safe to re-run. See the README migration runbook.
+     */
+    private void migrateEventsToPostgres() {
+        System.out.println("\n--- Migrate events Redis→Postgres ---");
+        try {
+            int[] result = copyEventsRedisToPostgres();
+            System.out.println("Copied " + result[0] + " of " + result[1]
+                + " Redis event(s) into Postgres (idempotent; safe to re-run).");
+        } catch (Exception e) {
+            System.err.println("Migration failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Copies all {@code event:*} definitions from Redis into Postgres via {@link EventStore#save}.
+     * Package-private and side-effect-scoped so it can be unit-tested directly.
+     *
+     * @return {@code [copied, total]} — total keys seen, and how many parsed and were saved
+     */
+    int[] copyEventsRedisToPostgres() {
+        Set<String> keys = redisTemplate.keys(EVENT_KEY_PREFIX + "*");
+        int total = 0;
+        int copied = 0;
+        if (keys != null) {
+            for (String key : keys) {
+                total++;
+                String eventName = key.substring(EVENT_KEY_PREFIX.length());
+                EventDetails details = redisJsonService.get(key, EventDetails.class);
+                if (details == null) {
+                    System.out.println("  skipped (unreadable): " + eventName);
+                    continue;
+                }
+                eventStore.save(eventName, details);
+                copied++;
+            }
+        }
+        return new int[] {copied, total};
     }
 
     private void createEvent() throws IOException {
@@ -179,10 +233,9 @@ public class EventUtil implements CommandLineRunner {
 
         System.out.print("Enter event name (key): ");
         String eventName = reader.readLine();
-        String key = EVENT_KEY_PREFIX + eventName;
 
         // Check if event already exists
-        if (redisTemplate.hasKey(key)) {
+        if (eventStore.exists(eventName)) {
             System.out.println("Event with name '" + eventName + "' already exists.");
             return;
         }
@@ -269,9 +322,9 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setCurrencies(currencies);
         }
 
-        // Save to Redis using RedisJsonService
+        // Save to Postgres via EventStore
         try {
-            redisJsonService.set(key, eventDetails);
+            eventStore.save(eventName, eventDetails);
             System.out.println("Event created successfully!");
         } catch (Exception e) {
             System.err.println("Failed to create event: " + e.getMessage());
@@ -282,10 +335,9 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Read Event ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String key = EVENT_KEY_PREFIX + eventName;
 
         try {
-            EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
+            EventDetails eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event not found.");
                 return;
@@ -301,11 +353,10 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Update Event ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String key = EVENT_KEY_PREFIX + eventName;
 
         EventDetails eventDetails;
         try {
-            eventDetails = redisJsonService.get(key, EventDetails.class);
+            eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event not found.");
                 return;
@@ -426,9 +477,9 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setCurrencies(currencies);
         }
 
-        // Save to Redis using RedisJsonService
+        // Save to Postgres via EventStore
         try {
-            redisJsonService.set(key, eventDetails);
+            eventStore.save(eventName, eventDetails);
             System.out.println("Event updated successfully!");
         } catch (Exception e) {
             System.err.println("Failed to update event: " + e.getMessage());
@@ -439,9 +490,8 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Delete Event ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String key = EVENT_KEY_PREFIX + eventName;
 
-        if (!redisTemplate.hasKey(key)) {
+        if (!eventStore.exists(eventName)) {
             System.out.println("Event not found.");
             return;
         }
@@ -449,7 +499,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.print("Are you sure you want to delete this event? (yes/no): ");
         String confirm = reader.readLine();
         if ("yes".equalsIgnoreCase(confirm)) {
-            redisTemplate.delete(key);
+            eventStore.delete(eventName);
             System.out.println("Event deleted successfully!");
         } else {
             System.out.println("Delete cancelled.");
@@ -459,23 +509,17 @@ public class EventUtil implements CommandLineRunner {
     private void listEvents() {
         System.out.println("\n--- List All Events ---");
 
-        Set<String> keys = redisTemplate.keys(EVENT_KEY_PREFIX + "*");
+        List<String> sortedEventNames = eventStore.names();
 
-        if (keys == null || keys.isEmpty()) {
+        if (sortedEventNames.isEmpty()) {
             System.out.println("No events found.");
             return;
         }
 
-        List<String> sortedEventNames = keys.stream()
-            .map(key -> key.substring(EVENT_KEY_PREFIX.length()))
-            .sorted()
-            .toList();
-
         System.out.println("Found " + sortedEventNames.size() + " event(s):");
         for (String eventName : sortedEventNames) {
-            String key = EVENT_KEY_PREFIX + eventName;
             try {
-                EventDetails eventDetails = redisJsonService.get(key, EventDetails.class);
+                EventDetails eventDetails = eventStore.find(eventName).orElse(null);
                 if (eventDetails == null) {
                     System.out.println("- " + eventName + ": (details unavailable)");
                     continue;
@@ -494,12 +538,11 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Generate Claims Report ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String eventKey = EVENT_KEY_PREFIX + eventName;
 
         // Validate event exists
         EventDetails eventDetails;
         try {
-            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event '" + eventName + "' not found.");
                 return;
@@ -960,12 +1003,11 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- List Claims Details ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String eventKey = EVENT_KEY_PREFIX + eventName;
 
         // Validate event exists
         EventDetails eventDetails;
         try {
-            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event '" + eventName + "' not found.");
                 return;
@@ -1061,12 +1103,11 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Claim/Complete Diff Report ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String eventKey = EVENT_KEY_PREFIX + eventName;
 
         // Validate event exists
         EventDetails eventDetails;
         try {
-            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event '" + eventName + "' not found.");
                 return;
@@ -1231,12 +1272,11 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("\n--- Update Claim Token Expiration ---");
         System.out.print("Enter event name: ");
         String eventName = reader.readLine();
-        String eventKey = EVENT_KEY_PREFIX + eventName;
 
         // Validate event exists
         EventDetails eventDetails;
         try {
-            eventDetails = redisJsonService.get(eventKey, EventDetails.class);
+            eventDetails = eventStore.find(eventName).orElse(null);
             if (eventDetails == null) {
                 System.out.println("Event '" + eventName + "' not found.");
                 return;

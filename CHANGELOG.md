@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-07-15
+
+Move the event model out of Redis and into Postgres — the last piece of core state
+still pinned to Redis. Consolidates the source of truth (admin console + `event-util`
+now share one authoritative store) and makes `claimPrize` an atomic DB operation
+instead of a `synchronized` single-dyno read-modify-write.
+
+### Added
+- **Postgres-backed events.** Flyway `V4` creates normalized `events` / `event_currencies`
+  tables (mirroring `EventDetails`); `Event`/`EventStore` (JPA, following the admin RBAC
+  pattern) replace Redis as the store. `EventService` keeps its exact public API, so every
+  caller is unchanged.
+- **Atomic prize claims.** `EventRepository.incrementClaimed` is a single conditional
+  `UPDATE` that only increments while the event is not exhausted — correct under
+  concurrency, and it drops the `synchronized` read-modify-write.
+- **`event-util` backfill.** New menu option **14. Migrate events Redis→Postgres** (idempotent
+  upsert); its event CRUD now targets Postgres while claims/complete reports stay on Redis.
+
+### Changed
+- **Zero-downtime, reversible transition.** While `events.redis-fallback.enabled` is true
+  (default), reads that miss Postgres fall back to the legacy `event:<name>` Redis keys and
+  lazily backfill Postgres, and writes dual-write to Redis so a deploy rollback keeps Redis
+  current (claim counts included). A later release sets the flag false and removes the Redis
+  paths. See the README "Migrating events from Redis to Postgres" runbook.
+- `event-util` now requires a Postgres datasource at runtime (`JDBC_DATABASE_URL` on a Heroku
+  one-off dyno).
+
 ## [3.3.0] - 2026-07-15
 
 ### Fixed

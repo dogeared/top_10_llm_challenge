@@ -189,6 +189,15 @@ netlify:
   api-base-url: https://api.netlify.com/api/v1
   record-ttl: 3600
 
+# Event definitions live in Postgres. During the transition off Redis, keep this true: reads
+# that miss Postgres fall back to the legacy event:<name> Redis keys (and backfill Postgres),
+# and writes dual-write to Redis so a rollback keeps Redis current. Flip to false in a later
+# release once the one-time backfill is done (see the README migration runbook).
+#   heroku config:set -a <app> EVENTS_REDIS_FALLBACK_ENABLED=false   # only after backfill
+events:
+  redis-fallback:
+    enabled: true
+
 # Scope the Vaadin servlet to /admin/* so the existing MVC controllers keep their
 # paths. REQUIRED in every environment: Vaadin's default mapping is /*, so without
 # this the admin console mounts at the root and contends with DispatcherServlet

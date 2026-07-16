@@ -1,501 +1,249 @@
 package dev.dogeared.service;
 
-import dev.dogeared.config.ConfigProperties;
+import dev.dogeared.event.EventStore;
 import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.model.EventDetails;
-import jakarta.servlet.http.HttpServletRequest;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+/**
+ * EventService reads/writes events through Postgres ({@link EventStore}) and, during the transition,
+ * falls back to / dual-writes Redis. These tests mock both stores.
+ */
 @ExtendWith(MockitoExtension.class)
 class EventServiceTest {
 
     @Mock
+    private EventStore eventStore;
+
+    @Mock
     private RedisJsonService redisJsonService;
 
-    @Mock
-    private HttpServletRequest request;
-
-    @Mock
-    private ConfigProperties configProperties;
-
-    private EventService eventService;
-
-    @BeforeEach
-    void setUp() {
-        eventService = new EventService(redisJsonService, configProperties);
+    /** EventService with the Redis fallback ON (the transition-release default). */
+    private EventService withFallback() {
+        return new EventService(eventStore, redisJsonService, true);
     }
 
-    // Tests for getEventDetails method
-
-    @Test
-    void getEventDetails_shouldReturnEventDetailsWhenValid() {
-        String eventName = "test:event";
-        EventDetails eventDetails = new EventDetails(
-            10, 5,
-            Instant.parse("2024-01-01T00:00:00Z"),
-            Instant.parse("2024-12-31T23:59:59Z"),
-            "UTC"
-        );
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.getEventDetails(eventName);
-
-        assertNotNull(result);
-        assertEquals(10, result.getMaxPrizes());
-        assertEquals(5, result.getClaimedPrizes());
+    private EventService withoutFallback() {
+        return new EventService(eventStore, redisJsonService, false);
     }
 
-    @Test
-    void getEventDetails_shouldThrowInvalidEventExceptionWhenEventNameIsNull() {
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.getEventDetails(null));
-
-        assertEquals("No event name found in request", exception.getMessage());
-    }
-
-    @Test
-    void getEventDetails_shouldThrowInvalidEventExceptionWhenEventNotFoundInRedis() {
-        String eventName = "nonexistent-event";
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(null);
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.getEventDetails(eventName));
-
-        assertEquals("no event details found for event: " + eventName, exception.getMessage());
-    }
-
-    @Test
-    void getEventDetails_shouldThrowInvalidEventExceptionWhenJsonParsingFails() {
-        String eventName = "test-event";
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class))
-            .thenThrow(new RuntimeException("Failed to deserialize JSON"));
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.getEventDetails(eventName));
-
-        assertEquals("Error parsing event details JSON from Redis for event: " + eventName, exception.getMessage());
-    }
-
-    // Tests for getValidatedEventDetails method
-
-    @Test
-    void getValidatedEventDetails_shouldReturnEventDetailsWhenAllValidationsPass() {
-        String eventName = "active-event";
+    private static EventDetails active(Integer max, Integer claimed) {
         Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600); // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);    // 1 hour from now
+        return new EventDetails(max, claimed, now.minusSeconds(3600), now.plusSeconds(3600), "UTC");
+    }
 
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
+    // --- getEventDetails ---
 
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+    @Test
+    void getEventDetails_returnsFromPostgres_withoutTouchingRedis() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(10, 5)));
 
-            EventDetails result = eventService.getValidatedEventDetails(request);
+        EventDetails result = withFallback().getEventDetails("e");
 
-            assertNotNull(result);
-            assertEquals(10, result.getMaxPrizes());
-            assertEquals(5, result.getClaimedPrizes());
-        }
+        assertThat(result.getMaxPrizes()).isEqualTo(10);
+        verifyNoInteractions(redisJsonService);
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowInvalidEventExceptionWhenStartDateIsNull() {
-        String eventName = "invalid-event";
-        Instant endDate = Instant.now().plusSeconds(3600);
+    void getEventDetails_fallsBackToRedisAndBackfillsPostgres_onPostgresMiss() {
+        EventDetails fromRedis = active(10, 5);
+        when(eventStore.find("e")).thenReturn(Optional.empty());
+        when(redisJsonService.get("event:e", EventDetails.class)).thenReturn(fromRedis);
 
-        EventDetails eventDetails = new EventDetails(10, 5, null, endDate, "UTC");
+        EventDetails result = withFallback().getEventDetails("e");
 
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
-
-            assertEquals("Event start or end date is not set", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.INVALID, exception.getEventStatus());
-        }
+        assertThat(result).isSameAs(fromRedis);
+        verify(eventStore).save("e", fromRedis);   // lazy read-through backfill
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowInvalidEventExceptionWhenEndDateIsNull() {
-        String eventName = "invalid-event";
-        Instant startDate = Instant.now().minusSeconds(3600);
-
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, null, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
-
-            assertEquals("Event start or end date is not set", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.INVALID, exception.getEventStatus());
-        }
+    void getEventDetails_throwsWhenNullName() {
+        assertThatThrownBy(() -> withFallback().getEventDetails(null))
+            .isInstanceOf(InvalidEventException.class)
+            .hasMessage("No event name found in request");
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowUpcomingExceptionWhenEventHasNotStarted() {
-        String eventName = "upcoming-event";
+    void getEventDetails_throwsWhenMissingEverywhere() {
+        when(eventStore.find("gone")).thenReturn(Optional.empty());
+        when(redisJsonService.get("event:gone", EventDetails.class)).thenReturn(null);
+
+        assertThatThrownBy(() -> withFallback().getEventDetails("gone"))
+            .isInstanceOf(InvalidEventException.class)
+            .hasMessage("no event details found for event: gone");
+    }
+
+    @Test
+    void getEventDetails_throwsWhenRedisParsingFails() {
+        when(eventStore.find("bad")).thenReturn(Optional.empty());
+        when(redisJsonService.get("event:bad", EventDetails.class))
+            .thenThrow(new RuntimeException("bad json"));
+
+        assertThatThrownBy(() -> withFallback().getEventDetails("bad"))
+            .isInstanceOf(InvalidEventException.class)
+            .hasMessageContaining("Error parsing event details JSON from Redis");
+    }
+
+    @Test
+    void getEventDetails_withFallbackOff_doesNotConsultRedis() {
+        when(eventStore.find("e")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> withoutFallback().getEventDetails("e"))
+            .isInstanceOf(InvalidEventException.class);
+        verifyNoInteractions(redisJsonService);
+    }
+
+    // --- getValidatedEventDetails (validation logic unchanged; source is Postgres) ---
+
+    @Test
+    void validate_passesForAnActiveEvent() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(10, 5)));
+        assertThat(withFallback().getValidatedEventDetails("e").getClaimedPrizes()).isEqualTo(5);
+    }
+
+    @Test
+    void validate_invalidWhenDatesUnset() {
+        when(eventStore.find("e")).thenReturn(Optional.of(new EventDetails(10, 0, null, null, "UTC")));
+        assertStatus("e", "Event start or end date is not set", EventUtils.EventStatus.INVALID);
+    }
+
+    @Test
+    void validate_upcomingWhenNotStarted() {
         Instant now = Instant.now();
-        Instant startDate = now.plusSeconds(3600);  // 1 hour from now
-        Instant endDate = now.plusSeconds(7200);    // 2 hours from now
-
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
-
-            assertEquals("Event has not started yet", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.UPCOMING, exception.getEventStatus());
-            assertNotNull(exception.getEventDetails());
-        }
+        when(eventStore.find("e")).thenReturn(Optional.of(
+            new EventDetails(10, 0, now.plusSeconds(3600), now.plusSeconds(7200), "UTC")));
+        assertStatus("e", "Event has not started yet", EventUtils.EventStatus.UPCOMING);
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowEndedExceptionWhenEventHasEnded() {
-        String eventName = "ended-event";
+    void validate_endedWhenOver() {
         Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(7200);  // 2 hours ago
-        Instant endDate = now.minusSeconds(3600);    // 1 hour ago
-
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
-
-            assertEquals("Event has ended", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.ENDED, exception.getEventStatus());
-            assertNotNull(exception.getEventDetails());
-        }
+        when(eventStore.find("e")).thenReturn(Optional.of(
+            new EventDetails(10, 0, now.minusSeconds(7200), now.minusSeconds(3600), "UTC")));
+        assertStatus("e", "Event has ended", EventUtils.EventStatus.ENDED);
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowExhaustedExceptionWhenAllPrizesAreClaimed() {
-        String eventName = "exhausted-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
-
-        EventDetails eventDetails = new EventDetails(10, 10, startDate, endDate, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
-
-            assertEquals("All prizes have been claimed", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.EXHAUSTED, exception.getEventStatus());
-            assertNotNull(exception.getEventDetails());
-        }
+    void validate_exhaustedWhenAllClaimed() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(10, 10)));
+        assertStatus("e", "All prizes have been claimed", EventUtils.EventStatus.EXHAUSTED);
     }
 
     @Test
-    void getValidatedEventDetails_shouldThrowExhaustedExceptionWhenClaimedPrizesExceedsMaxPrizes() {
-        String eventName = "over-exhausted-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void validate_passesWithNullPrizeCounts() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(null, null)));
+        assertThat(withFallback().getValidatedEventDetails("e").getMaxPrizes()).isNull();
+    }
 
-        EventDetails eventDetails = new EventDetails(10, 15, startDate, endDate, "UTC");
+    private void assertStatus(String name, String message, EventUtils.EventStatus status) {
+        assertThatThrownBy(() -> withFallback().getValidatedEventDetails(name))
+            .isInstanceOf(InvalidEventException.class)
+            .hasMessage(message)
+            .satisfies(e -> assertThat(((InvalidEventException) e).getEventStatus()).isEqualTo(status));
+    }
 
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
+    // --- claimPrize (atomic) ---
 
-            InvalidEventException exception = assertThrows(InvalidEventException.class,
-                () -> eventService.getValidatedEventDetails(request));
+    @Test
+    void claimPrize_incrementsAtomicallyAndMirrorsToRedis() {
+        when(eventStore.find("e"))
+            .thenReturn(Optional.of(active(10, 3)))   // validation read
+            .thenReturn(Optional.of(active(10, 4)));  // post-increment re-read
+        when(eventStore.incrementClaimed("e")).thenReturn(true);
 
-            assertEquals("All prizes have been claimed", exception.getMessage());
-            assertEquals(EventUtils.EventStatus.EXHAUSTED, exception.getEventStatus());
-            assertNotNull(exception.getEventDetails());
-        }
+        EventDetails result = withFallback().claimPrize("e");
+
+        assertThat(result.getClaimedPrizes()).isEqualTo(4);
+        verify(eventStore).incrementClaimed("e");
+        verify(redisJsonService).set(eq("event:e"), any(EventDetails.class));   // dual-write mirror
     }
 
     @Test
-    void getValidatedEventDetails_shouldPassWhenClaimedPrizesIsLessThanMaxPrizes() {
-        String eventName = "active-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void claimPrize_throwsExhaustedWhenAConcurrentClaimWon() {
+        // Passes validation (9<10) but the atomic increment finds it exhausted (0 rows).
+        when(eventStore.find("e")).thenReturn(Optional.of(active(10, 9)));
+        when(eventStore.incrementClaimed("e")).thenReturn(false);
 
-        EventDetails eventDetails = new EventDetails(10, 9, startDate, endDate, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            EventDetails result = eventService.getValidatedEventDetails(request);
-
-            assertNotNull(result);
-            assertEquals(10, result.getMaxPrizes());
-            assertEquals(9, result.getClaimedPrizes());
-        }
+        assertThatThrownBy(() -> withFallback().claimPrize("e"))
+            .isInstanceOf(InvalidEventException.class)
+            .satisfies(e -> assertThat(((InvalidEventException) e).getEventStatus())
+                .isEqualTo(EventUtils.EventStatus.EXHAUSTED));
     }
 
     @Test
-    void getValidatedEventDetails_shouldHandleNullPrizeValues() {
-        String eventName = "no-prize-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void claimPrize_doesNotIncrementWhenValidationFails() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(10, 10)));   // already exhausted
 
-        EventDetails eventDetails = new EventDetails(null, null, startDate, endDate, "UTC");
-
-        try (MockedStatic<EventUtils> mockedEventUtils = mockStatic(EventUtils.class)) {
-            mockedEventUtils.when(() -> EventUtils.getEventName(request)).thenReturn(eventName);
-            when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-            EventDetails result = eventService.getValidatedEventDetails(request);
-
-            assertNotNull(result);
-            assertNull(result.getMaxPrizes());
-            assertNull(result.getClaimedPrizes());
-        }
+        assertThatThrownBy(() -> withFallback().claimPrize("e"))
+            .isInstanceOf(InvalidEventException.class);
+        verify(eventStore, never()).incrementClaimed(any());
+        verify(redisJsonService, never()).set(any(), any());
     }
 
-    // Tests for claimPrize method
+    // --- list / exists / save / delete ---
 
     @Test
-    void claimPrize_shouldSuccessfullyIncrementClaimedPrizes() {
-        String eventName = "active-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void listEventNames_unionsPostgresAndRedisDeduped() {
+        when(eventStore.names()).thenReturn(List.of("a", "b"));
+        when(redisJsonService.keys("event:*")).thenReturn(Set.of("event:b", "event:c"));
 
-        EventDetails eventDetails = new EventDetails(10, 3, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.claimPrize(eventName);
-
-        assertNotNull(result);
-        assertEquals(10, result.getMaxPrizes());
-        assertEquals(4, result.getClaimedPrizes()); // Should be incremented from 3 to 4
-        assertEquals(startDate, result.getStartDate());
-        assertEquals(endDate, result.getEndDate());
-
-        // Verify Redis update was called
-        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
+        assertThat(withFallback().listEventNames()).containsExactly("a", "b", "c");
     }
 
     @Test
-    void claimPrize_shouldInitializeNullClaimedPrizesToZeroAndIncrement() {
-        String eventName = "new-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void eventExists_checksPostgresThenRedis() {
+        when(eventStore.exists("a")).thenReturn(true);
+        assertThat(withFallback().eventExists("a")).isTrue();
 
-        EventDetails eventDetails = new EventDetails(5, null, startDate, endDate, "UTC");
+        when(eventStore.exists("b")).thenReturn(false);
+        when(redisJsonService.hasKey("event:b")).thenReturn(true);
+        assertThat(withFallback().eventExists("b")).isTrue();
 
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.claimPrize(eventName);
-
-        assertNotNull(result);
-        assertEquals(5, result.getMaxPrizes());
-        assertEquals(1, result.getClaimedPrizes()); // Should be incremented from null (0) to 1
-        assertEquals(startDate, result.getStartDate());
-        assertEquals(endDate, result.getEndDate());
-
-        // Verify Redis update was called
-        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
+        when(eventStore.exists("c")).thenReturn(false);
+        when(redisJsonService.hasKey("event:c")).thenReturn(false);
+        assertThat(withFallback().eventExists("c")).isFalse();
     }
 
     @Test
-    void claimPrize_shouldHandleZeroClaimedPrizes() {
-        String eventName = "zero-claimed-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void saveEventDetails_dualWritesToPostgresAndRedis() {
+        EventDetails details = active(10, 0);
+        withFallback().saveEventDetails("e", details);
 
-        EventDetails eventDetails = new EventDetails(10, 0, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.claimPrize(eventName);
-
-        assertNotNull(result);
-        assertEquals(10, result.getMaxPrizes());
-        assertEquals(1, result.getClaimedPrizes()); // Should be incremented from 0 to 1
-
-        // Verify Redis update was called
-        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
+        verify(eventStore).save("e", details);
+        verify(redisJsonService).set("event:e", details);
     }
 
     @Test
-    void claimPrize_shouldThrowInvalidEventExceptionWhenRedisUpdateFails() {
-        String eventName = "failing-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
+    void saveEventDetails_withFallbackOff_writesOnlyPostgres() {
+        EventDetails details = active(10, 0);
+        withoutFallback().saveEventDetails("e", details);
 
-        EventDetails eventDetails = new EventDetails( 10, 5, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        // Make Redis update fail
-        doThrow(new RuntimeException("Redis connection failed"))
-            .when(redisJsonService).set(anyString(), any(EventDetails.class));
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.claimPrize(eventName));
-
-        assertEquals("Error updating claimed prizes in Redis", exception.getMessage());
-        assertEquals(EventUtils.EventStatus.FAILED_UPDATE, exception.getEventStatus());
-
-        // Verify the event details in the exception show the incremented count
-        EventDetails exceptionEventDetails = exception.getEventDetails();
-        assertNotNull(exceptionEventDetails);
-        assertEquals(6, exceptionEventDetails.getClaimedPrizes()); // Should show incremented value even though Redis failed
+        verify(eventStore).save("e", details);
+        verifyNoInteractions(redisJsonService);
     }
 
     @Test
-    void claimPrize_shouldThrowInvalidEventExceptionWhenEventHasNotStarted() {
-        String eventName = "upcoming-event";
-        Instant now = Instant.now();
-        Instant startDate = now.plusSeconds(3600);  // 1 hour from now
-        Instant endDate = now.plusSeconds(7200);    // 2 hours from now
+    void deleteEvent_dualDeletes() {
+        withFallback().deleteEvent("e");
 
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.claimPrize(eventName));
-
-        assertEquals("Event has not started yet", exception.getMessage());
-        assertEquals(EventUtils.EventStatus.UPCOMING, exception.getEventStatus());
-
-        // Verify Redis update was NOT called since validation failed
-        verify(redisJsonService, never()).set(anyString(), any(EventDetails.class));
-    }
-
-    @Test
-    void claimPrize_shouldThrowInvalidEventExceptionWhenEventHasEnded() {
-        String eventName = "ended-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(7200);  // 2 hours ago
-        Instant endDate = now.minusSeconds(3600);    // 1 hour ago
-
-        EventDetails eventDetails = new EventDetails(10, 5, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.claimPrize(eventName));
-
-        assertEquals("Event has ended", exception.getMessage());
-        assertEquals(EventUtils.EventStatus.ENDED, exception.getEventStatus());
-
-        // Verify Redis update was NOT called since validation failed
-        verify(redisJsonService, never()).set(anyString(), any(EventDetails.class));
-    }
-
-    @Test
-    void claimPrize_shouldThrowInvalidEventExceptionWhenAllPrizesAlreadyClaimed() {
-        String eventName = "exhausted-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
-
-        EventDetails eventDetails = new EventDetails(10, 10, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.claimPrize(eventName));
-
-        assertEquals("All prizes have been claimed", exception.getMessage());
-        assertEquals(EventUtils.EventStatus.EXHAUSTED, exception.getEventStatus());
-
-        // Verify Redis update was NOT called since validation failed
-        verify(redisJsonService, never()).set(anyString(), any(EventDetails.class));
-    }
-
-    @Test
-    void claimPrize_shouldThrowInvalidEventExceptionWhenEventNotFound() {
-        String eventName = "nonexistent-event";
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(null);
-
-        InvalidEventException exception = assertThrows(InvalidEventException.class,
-            () -> eventService.claimPrize(eventName));
-
-        assertEquals("no event details found for event: " + eventName, exception.getMessage());
-
-        // Verify Redis update was NOT called since validation failed
-        verify(redisJsonService, never()).set(anyString(), any(EventDetails.class));
-    }
-
-    @Test
-    void claimPrize_shouldBeThreadSafeAndSynchronized() {
-        // This test verifies that the method is marked as synchronized
-        // We can't easily test actual concurrency behavior in a unit test,
-        // but we can verify the method signature includes synchronized
-        String eventName = "concurrent-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
-
-        EventDetails eventDetails = new EventDetails(100, 50, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.claimPrize(eventName);
-
-        assertNotNull(result);
-        assertEquals(51, result.getClaimedPrizes()); // Should be incremented from 50 to 51
-
-        // Verify the method completed successfully, which implies synchronized behavior is working
-        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
-    }
-
-    @Test
-    void claimPrize_shouldHandleLargeClaimedPrizesNumbers() {
-        String eventName = "large-numbers-event";
-        Instant now = Instant.now();
-        Instant startDate = now.minusSeconds(3600);  // 1 hour ago
-        Instant endDate = now.plusSeconds(3600);     // 1 hour from now
-
-        EventDetails eventDetails = new EventDetails(1000000, 999998, startDate, endDate, "UTC");
-
-        when(redisJsonService.get("event:" + eventName, EventDetails.class)).thenReturn(eventDetails);
-
-        EventDetails result = eventService.claimPrize(eventName);
-
-        assertNotNull(result);
-        assertEquals(1000000, result.getMaxPrizes());
-        assertEquals(999999, result.getClaimedPrizes()); // Should be incremented from 999998 to 999999
-
-        // Verify Redis update was called
-        verify(redisJsonService).set(eq("event:" + eventName), any(EventDetails.class));
+        verify(eventStore).delete("e");
+        verify(redisJsonService).delete("event:e");
     }
 }
