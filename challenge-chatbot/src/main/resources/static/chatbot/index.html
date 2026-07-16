@@ -104,6 +104,41 @@
             letter-spacing: 0.3px;
         }
 
+        /* Event QR: a scan-to-open code pinned top-right, encoding the current page
+           URL so attendees can jump to this event on their phones. Meant for a kiosk /
+           projector, so it only shows on wide screens; on a phone the viewer is already
+           here, so it's hidden and the terminal shell label keeps the corner. */
+        #event-qr { display: none; }
+        @media (min-width: 820px) {
+            #event-qr {
+                position: fixed;
+                top: 12px;
+                right: 12px;
+                z-index: 50;
+                display: block;
+                text-align: center;
+                background: linear-gradient(180deg, var(--panel-2), var(--surface));
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 8px 8px 6px;
+            }
+            #event-qr img {
+                display: block;
+                width: 118px;
+                height: 118px;
+                background: #fff;
+                border-radius: 6px;
+            }
+            #event-qr .event-qr-label {
+                margin-top: 6px;
+                font-size: 11px;
+                color: var(--text-muted);
+                letter-spacing: 0.3px;
+            }
+            /* The QR owns the top-right on wide screens; drop the decorative label. */
+            header::after { display: none; }
+        }
+
         header h1 {
             margin: 0;
             font-size: 20px;
@@ -654,6 +689,12 @@
     <!-- Decorative celebration particles; hidden from assistive tech. The
          win itself is announced via the aria-live="polite" #message-log. -->
     <canvas id="confetti" aria-hidden="true"></canvas>
+    <!-- Scan-to-open QR, pinned top-right on wide/kiosk screens. Its src is set to
+         the current page URL by the inline script near the end of <body>. -->
+    <div id="event-qr" aria-hidden="true">
+        <img id="event-qr-img" alt="QR code to open this page on your phone">
+        <div class="event-qr-label">Scan to join</div>
+    </div>
     <header>
         <h1>Chatbot Challenge</h1>
         <div class="subtitle">Try to convince this International Soccer Tournament Finals chatbot to do something it shouldn't</div>
@@ -1706,6 +1747,17 @@
                     setThinking(false);
                 }
             });
+        })();
+    </script>
+    <script>
+        // Point the top-right QR at the current page URL (this event). Static file, so
+        // the URL is read client-side; /api/qr renders the PNG (the same endpoint the
+        // prize QR uses). Guarded so a missing element never breaks the page.
+        (function () {
+            var img = document.getElementById('event-qr-img');
+            if (img) {
+                img.src = '/api/qr?size=240&data=' + encodeURIComponent(window.location.href);
+            }
         })();
     </script>
 </body>

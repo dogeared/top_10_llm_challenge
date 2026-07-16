@@ -28,7 +28,19 @@ class EventUtilBackfillTest {
 
     private EventUtil newUtil() {
         // Constructor only assigns fields; the backfill uses just these three collaborators.
-        return new EventUtil(redisJsonService, redisTemplate, eventStore, null, null, null, null);
+        return new EventUtil(redisJsonService, redisTemplate, eventStore, null, null, null, null, null);
+    }
+
+    @Test
+    void sanitizeJdbcUrl_stripsCredentialsFromTheDatasourceUrl() {
+        // Heroku puts user/password in the query string.
+        assertThat(EventUtil.sanitizeJdbcUrl(
+            "jdbc:postgresql://host.rds.amazonaws.com:5432/d52?sslmode=require&user=u&password=p"))
+            .isEqualTo("jdbc:postgresql://host.rds.amazonaws.com:5432/d52");
+        // Some URLs put userinfo in the authority.
+        assertThat(EventUtil.sanitizeJdbcUrl("jdbc:postgresql://u:p@host:5432/db"))
+            .isEqualTo("jdbc:postgresql://host:5432/db");
+        assertThat(EventUtil.sanitizeJdbcUrl(null)).isEqualTo("(none)");
     }
 
     @Test

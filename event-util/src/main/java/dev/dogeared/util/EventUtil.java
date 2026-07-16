@@ -25,6 +25,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 import javax.crypto.SecretKey;
+import javax.sql.DataSource;
 import java.io.BufferedReader;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -70,6 +71,7 @@ public class EventUtil implements CommandLineRunner {
     private final RedisJsonService redisJsonService;
     private final RedisTemplate<String, String> redisTemplate;
     private final EventStore eventStore;
+    private final DataSource dataSource;
     private final ConfigurableApplicationContext context;
     private final ConfigProperties configProperties;
     private final TranscriptService transcriptService;
@@ -79,6 +81,7 @@ public class EventUtil implements CommandLineRunner {
     public EventUtil(RedisJsonService redisJsonService,
                      RedisTemplate<String, String> redisTemplate,
                      EventStore eventStore,
+                     DataSource dataSource,
                      ConfigurableApplicationContext context,
                      ConfigProperties configProperties,
                      TranscriptService transcriptService,
@@ -86,6 +89,7 @@ public class EventUtil implements CommandLineRunner {
         this.redisJsonService = redisJsonService;
         this.redisTemplate = redisTemplate;
         this.eventStore = eventStore;
+        this.dataSource = dataSource;
         this.context = context;
         this.configProperties = configProperties;
         this.transcriptService = transcriptService;
@@ -193,13 +197,42 @@ public class EventUtil implements CommandLineRunner {
      */
     private void migrateEventsToPostgres() {
         System.out.println("\n--- Migrate events Redis→Postgres ---");
+        // Name the destination up front: this reads from Redis but writes to whatever Postgres the
+        // datasource resolves to, and running locally with only Redis pointed at prod silently
+        // writes to the local DB. Show the host/db (no credentials) and the before/after count so
+        // the destination — and that anything actually landed — is unambiguous.
+        System.out.println("Target Postgres: " + describeTargetDatasource());
+        int before = eventStore.names().size();
         try {
             int[] result = copyEventsRedisToPostgres();
-            System.out.println("Copied " + result[0] + " of " + result[1]
-                + " Redis event(s) into Postgres (idempotent; safe to re-run).");
+            int after = eventStore.names().size();
+            System.out.println("Copied " + result[0] + " of " + result[1] + " Redis event(s). "
+                + "The events table now holds " + after + " (was " + before + "). Idempotent; safe to re-run.");
         } catch (Exception e) {
             System.err.println("Migration failed: " + e.getMessage());
         }
+    }
+
+    /** The datasource's JDBC URL with the query string stripped (host + db only, never credentials). */
+    private String describeTargetDatasource() {
+        try (java.sql.Connection c = dataSource.getConnection()) {
+            return sanitizeJdbcUrl(c.getMetaData().getURL());
+        } catch (java.sql.SQLException e) {
+            return "(could not read datasource: " + e.getMessage() + ")";
+        }
+    }
+
+    /** Drop the query string and any userinfo so a printed JDBC URL can't leak user/password. */
+    static String sanitizeJdbcUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return "(none)";
+        }
+        String cleaned = url;
+        int q = cleaned.indexOf('?');
+        if (q >= 0) {
+            cleaned = cleaned.substring(0, q);          // Heroku puts user=/password= here
+        }
+        return cleaned.replaceFirst("//[^/@]*@", "//"); // strip host authority userinfo, if any
     }
 
     /**

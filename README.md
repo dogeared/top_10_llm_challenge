@@ -367,11 +367,14 @@ Events used to live in Redis (`event:<name>`). They now live in Postgres, with a
 This is gated by `events.redis-fallback.enabled` (default `true`). To complete the move on an existing deployment:
 
 1. **Deploy** this release. `V4` creates the empty `events` / `event_currencies` tables; live events keep serving via the read-through fallback.
-2. **Backfill** the bulk of them (idempotent, safe to re-run):
+2. **Backfill** the bulk of them (idempotent, safe to re-run). **Run it as a Heroku one-off** (not the local jar) so it targets the prod datasource — the command prints the target Postgres host/db and a before/after count, so confirm it names the prod database:
    ```bash
    heroku run java -jar event-util/target/event-util-app.jar -a $APP
    # choose: 14. Migrate events Redis→Postgres
+   #   Target Postgres: jdbc:postgresql://<host>.rds.amazonaws.com:5432/<db>
+   #   Copied N of N Redis event(s). The events table now holds N (was M).
    ```
+   > Running the **local** jar with only Redis pointed at prod writes to your *local* Postgres — the one-off avoids that by using the dyno's `JDBC_DATABASE_URL`.
 3. **Verify** the counts match, then spot-check an event URL and the admin Events tab:
    ```bash
    heroku pg:psql -a $APP -c "SELECT count(*) FROM events;"
