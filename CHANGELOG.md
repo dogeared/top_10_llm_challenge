@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-07-16
+
+### Added
+- **Scan-to-open QR on the `/chatbot` page.** A QR encoding the current page URL is pinned
+  top-right on wide/kiosk screens, so at a public event the chatbot can go up on a projector
+  and attendees scan to open it on their phones. Hidden on phones (the viewer is already
+  there). Client-side only — it reads `window.location.href` and renders via the existing
+  `/api/qr` endpoint.
+
+### Changed
+- **The `event-util` Redis→Postgres migration now names its destination.** It prints the target
+  Postgres JDBC host/db (credentials stripped) and the event-table count before/after, so a run
+  that silently wrote to the wrong database (e.g. a local DB when only Redis was pointed at prod)
+  is immediately obvious instead of a misleading "copied N" with nothing in prod.
+
 ## [4.0.0] - 2026-07-16
 
 Move the event model out of Redis and into Postgres — the last piece of core state

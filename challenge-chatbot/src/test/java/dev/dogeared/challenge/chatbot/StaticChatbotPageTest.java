@@ -423,6 +423,32 @@ class StaticChatbotPageTest {
     }
 
     @Test
+    void chatbotPage_carries_scan_to_open_qr_wired_to_the_current_url() {
+        // A QR pinned top-right (kiosk/projector) so attendees scan to open this event on
+        // their phones. Static page → the URL is read client-side and rendered via /api/qr.
+        // Behaviour/visual belongs in /browse smoke; here we guard the element + wiring.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+        Document doc = Jsoup.parse(body);
+
+        Element qr = doc.selectFirst("#event-qr");
+        assertThat(qr).as("#event-qr container missing").isNotNull();
+        assertThat(doc.selectFirst("#event-qr-img")).as("#event-qr-img missing").isNotNull();
+
+        // Encodes the current page URL, rendered by the internal /api/qr endpoint.
+        assertThat(body)
+            .as("the QR must encode the current URL (window.location.href)")
+            .contains("window.location.href");
+        assertThat(body)
+            .as("the QR must be rendered via the /api/qr endpoint")
+            .contains("/api/qr?size=");
+    }
+
+    @Test
     void chatbotPage_declaresUtf8Charset() {
         // Same bug class as the leaderboard mojibake fix: the served page carries
         // non-ASCII glyphs (em dash, middle dot, arrows), so it must declare UTF-8
