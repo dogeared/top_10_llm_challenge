@@ -7,12 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.4.0] - 2026-07-15
+## [4.0.0] - 2026-07-16
 
 Move the event model out of Redis and into Postgres — the last piece of core state
-still pinned to Redis. Consolidates the source of truth (admin console + `event-util`
-now share one authoritative store) and makes `claimPrize` an atomic DB operation
-instead of a `synchronized` single-dyno read-modify-write.
+still pinned to Redis, and a change to the event **system of record**, hence the major
+bump. Consolidates the source of truth (admin console + `event-util` now share one
+authoritative store) and makes `claimPrize` an atomic DB operation instead of a
+`synchronized` single-dyno read-modify-write. No breaking change to the public
+challenge API; the transition is zero-downtime and reversible (see below).
 
 ### Added
 - **Postgres-backed events.** Flyway `V4` creates normalized `events` / `event_currencies`
