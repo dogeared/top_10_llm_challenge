@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-07-20
+
+### Changed
+- **CI: split the pipeline into two event-scoped workflows.** `tests.yml` now triggers on
+  `pull_request` / `workflow_dispatch` and contains only `test` + `eval`, so a PR's checks
+  list shows just those two — no more `gate` / `finalize` / `deploy` jobs rendered as
+  "Skipped" (confusing for reviewers). The post-merge pipeline (`gate` → fallback `test` →
+  `finalize` → `deploy`) moves to a new push-only `deploy.yml`. `gate` still reuses the
+  PR's `test` conclusion so the suite isn't re-run on merge. Minor bump so merging also
+  exercises the new `deploy.yml` deploy path end-to-end.
+
 ## [4.3.1] - 2026-07-20
 
 ### Fixed
