@@ -183,6 +183,21 @@ jobs:
           name: jacoco-csv
           path: coverage/target/site/jacoco-aggregate/
 
+      # Make the coverage-carry outcome obvious in the run log — the cross-run
+      # download above can't be watched interactively, so state plainly whether
+      # it landed and the coverage badge will refresh.
+      - name: Report coverage-artifact outcome
+        run: |
+          if [[ -f coverage/target/site/jacoco-aggregate/jacoco.csv ]]; then
+            if [[ "${{ needs.gate.outputs.tests_passed }}" == "true" ]]; then
+              echo "✅ Coverage CSV pulled from PR test run ${{ needs.gate.outputs.tests_run_id }} — coverage badge will refresh."
+            else
+              echo "✅ Coverage CSV from fallback re-run — coverage badge will refresh."
+            fi
+          else
+            echo "⚠️ No coverage CSV landed — coverage badge left unchanged this run (tests badge still updates)."
+          fi
+
       - name: Generate coverage badge
         if: hashFiles('coverage/target/site/jacoco-aggregate/jacoco.csv') != ''
         uses: cicirello/jacoco-badge-generator@v2
