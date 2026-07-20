@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-07-20
+
+### Fixed
+- **Leaderboard transcript modal stuck open.** `.tv-overlay` set `display: flex`
+  unconditionally, which overrides the browser's built-in `[hidden] { display: none }`.
+  The modal is shown/hidden in JS via the `hidden` attribute, so the overlay rendered
+  on page load and the close (✕) button couldn't dismiss it. Added
+  `.tv-overlay[hidden] { display: none; }` so the CSS honors the hidden state.
+
 ## [4.1.0] - 2026-07-16
 
 ### Added
