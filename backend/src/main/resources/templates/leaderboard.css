@@ -224,6 +224,11 @@ body.tv-noscroll { overflow: hidden; }
     justify-content: center;
     padding: 20px;
 }
+/* The modal is shown/hidden via the [hidden] attribute in JS (overlay.hidden).
+   An author `display` rule beats the UA `[hidden]{display:none}`, so this must
+   restore it explicitly — otherwise the overlay is stuck visible on load and
+   the close button can't hide it. */
+.tv-overlay[hidden] { display: none; }
 .tv-card {
     width: 100%;
     max-width: 720px;
