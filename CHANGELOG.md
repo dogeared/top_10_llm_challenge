@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-07-20
+
+### Changed
+- **CI: split the pipeline into two event-scoped workflows.** `tests.yml` now triggers on
+  `pull_request` / `workflow_dispatch` and contains only `test` + `eval`, so a PR's checks
+  list shows just those two — no more `gate` / `finalize` / `deploy` jobs rendered as
+  "Skipped" (confusing for reviewers). The post-merge pipeline (`gate` → fallback `test` →
+  `finalize` → `deploy`) moves to a new push-only `deploy.yml`. `gate` still reuses the
+  PR's `test` conclusion so the suite isn't re-run on merge. Minor bump so merging also
+  exercises the new `deploy.yml` deploy path end-to-end.
+- **CI: keep the coverage badge fresh on the skip path.** When the post-merge push reuses
+  the PR's green result (no re-run), there's no local build to produce `jacoco.csv`, so the
+  coverage badge would go stale. `tests.yml` now uploads the coverage CSV as an artifact and
+  `deploy.yml`'s `finalize` downloads it from the PR's run (or from the fallback re-run when
+  that path is taken), so both the tests and coverage badges update on every merge. The
+  tests badge is regenerated on each push regardless.
+
+### Fixed
+- **Flaky `WebIntegrationTest.submitIncorrectOrder`.** The ordering challenge shuffles the
+  presented items per request, but the test submitted a fixed reversed index list and
+  assumed it was wrong — so ~1/n! of runs (the shuffle that makes reverse the correct
+  answer) got 200 instead of the expected 400 and failed CI. The test now derives the
+  correct order for that specific challenge from the presented titles and swaps two
+  positions, making the "incorrect" submission deterministic. Pre-existing flake, unrelated
+  to the workflow change.
+
 ## [4.3.1] - 2026-07-20
 
 ### Fixed
