@@ -9,12 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [4.3.1] - 2026-07-20
 
+### Changed
+- **CI: split the pipeline into two event-scoped workflows.** `tests.yml` now triggers on
+  `pull_request` / `workflow_dispatch` and contains only `test` + `eval`, so a PR's checks
+  list shows just those two — no more `gate` / `finalize` / `deploy` jobs rendered as
+  "Skipped" (confusing for reviewers). The post-merge pipeline (`gate` → fallback `test` →
+  `finalize` → `deploy`) moves to a new push-only `deploy.yml`. `gate` still reuses the
+  PR's `test` conclusion so the suite isn't re-run on merge. CI-only, does not deploy.
+
 ### Fixed
 - **CI: no more spurious "Artifact not found" error in `finalize`.** On the happy path the
   `test` job is skipped, so the `jacoco-csv` coverage artifact never exists; the download
   step logged a red error (harmless — `continue-on-error` kept the job green) on every
-  merge. It now only attempts the download when the `test` job actually ran. Patch bump —
-  CI-only, does not deploy.
+  merge. It now only attempts the download when the `test` job actually ran.
 
 ## [4.3.0] - 2026-07-20
 
