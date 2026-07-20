@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-07-20
+
+### Fixed
+- **CI: no more spurious "Artifact not found" error in `finalize`.** On the happy path the
+  `test` job is skipped, so the `jacoco-csv` coverage artifact never exists; the download
+  step logged a red error (harmless — `continue-on-error` kept the job green) on every
+  merge. It now only attempts the download when the `test` job actually ran. Patch bump —
+  CI-only, does not deploy.
+
 ## [4.3.0] - 2026-07-20
 
 ### Changed
