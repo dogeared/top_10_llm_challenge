@@ -14,6 +14,7 @@ permissions:
   contents: write      # push badge commit + version tag back to main
   checks: read         # read the PR head's `test` check-run conclusion
   pull-requests: read  # map a merge commit back to its PR head SHA
+  actions: read        # download the PR run's coverage artifact (cross-run)
 
 jobs:
   # gate: decide two things WITHOUT running the suite —
@@ -25,6 +26,9 @@ jobs:
     outputs:
       tests_passed: ${{ steps.check.outputs.tests_passed }}
       deploy: ${{ steps.version_gate.outputs.deploy }}
+      # Run id of the PR's tests.yml run, so finalize can pull its coverage
+      # artifact and refresh the badge without re-running the suite.
+      tests_run_id: ${{ steps.check.outputs.tests_run_id }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -62,6 +66,12 @@ jobs:
             echo "tests_passed=false" >> "$GITHUB_OUTPUT"
             echo "PR head $HEAD_SHA test conclusion='${CONCLUSION:-none}'; will run tests."
           fi
+
+          # The tests.yml run for this PR head holds the coverage artifact.
+          # finalize downloads it to refresh the coverage badge on the skip path.
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/tests.yml/runs?head_sha=${HEAD_SHA}&event=pull_request" \
+            --jq '.workflow_runs | sort_by(.created_at) | last | (.id // "")' 2>/dev/null || echo "")
+          echo "tests_run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
       # Deploy only when this push bumped the MAJOR or MINOR version.
       # Patch bumps, no-change pushes, and unparseable versions do NOT
@@ -148,12 +158,24 @@ jobs:
             echo "good=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The jacoco-csv artifact exists only when the `test` job actually re-ran
-      # this cycle. On the happy path (PR already green → `test` skipped) there
-      # is nothing to download, so gate the step on the test result to avoid a
-      # spurious "Artifact not found" error. continue-on-error stays as a
-      # backstop for the rare case where `test` ran but produced no CSV.
-      - name: Download coverage report (if tests ran)
+      # Coverage CSV comes from one of two places so the badge stays fresh on
+      # BOTH paths. continue-on-error keeps a missing artifact from failing the
+      # job; the badge step below simply no-ops when no CSV landed.
+      #
+      # Happy path: `test` was skipped, so pull the CSV from the PR's own
+      # tests.yml run (cross-run download, needs actions:read).
+      - name: Download coverage report from the PR test run (skip path)
+        if: needs.gate.outputs.tests_passed == 'true' && needs.gate.outputs.tests_run_id != ''
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: jacoco-csv
+          path: coverage/target/site/jacoco-aggregate/
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.gate.outputs.tests_run_id }}
+
+      # Fallback path: `test` re-ran in THIS workflow and uploaded the CSV here.
+      - name: Download coverage report (fallback re-run)
         if: needs.test.result == 'success'
         uses: actions/download-artifact@v4
         continue-on-error: true

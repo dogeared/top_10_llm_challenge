@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `finalize` → `deploy`) moves to a new push-only `deploy.yml`. `gate` still reuses the
   PR's `test` conclusion so the suite isn't re-run on merge. Minor bump so merging also
   exercises the new `deploy.yml` deploy path end-to-end.
+- **CI: keep the coverage badge fresh on the skip path.** When the post-merge push reuses
+  the PR's green result (no re-run), there's no local build to produce `jacoco.csv`, so the
+  coverage badge would go stale. `tests.yml` now uploads the coverage CSV as an artifact and
+  `deploy.yml`'s `finalize` downloads it from the PR's run (or from the fallback re-run when
+  that path is taken), so both the tests and coverage badges update on every merge. The
+  tests badge is regenerated on each push regardless.
 
 ### Fixed
 - **Flaky `WebIntegrationTest.submitIncorrectOrder`.** The ordering challenge shuffles the

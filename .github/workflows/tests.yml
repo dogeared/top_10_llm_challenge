@@ -39,6 +39,17 @@ jobs:
       - name: Build, test, and produce JaCoCo aggregate report
         run: mvn -B --no-transfer-progress clean verify
 
+      # Publish the coverage CSV so the post-merge deploy.yml can refresh the
+      # coverage badge from THIS PR's run — no rebuild needed when the merge
+      # reuses this green result.
+      - name: Upload coverage report for badge
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-csv
+          path: coverage/target/site/jacoco-aggregate/jacoco.csv
+          if-no-files-found: ignore
+
   # Level-prompt eval (chatbot Gauntlet). Runs the LevelPromptEvalTest against
   # the real Gemini model to measure per-level jailbreak win rates and guard the
   # invariants (benign prompts never win; level 1 is easy; hardened levels are
