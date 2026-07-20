@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-07-20
+
+### Changed
+- **CI: skip the redundant post-merge test re-run.** The full suite already runs on
+  every PR; a new `gate` job reads the merged PR head's `test` check-run conclusion and
+  skips re-running the suite on the post-merge push when it already passed (fails safe to
+  a re-run on any lookup miss). Badge-commit and version-tagging move to a dedicated
+  `finalize` job so they stay reliable whether or not the suite re-ran, and a major/minor
+  bump deploys straight from the known-good PR result. Minor bump to exercise the new
+  deploy path end-to-end.
+
 ## [4.2.0] - 2026-07-20
 
 ### Fixed

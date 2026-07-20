@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
   # Lets you run the level-prompt eval on demand (Actions → tests → Run workflow)
-  # without pushing a commit.
+  # without pushing a commit. workflow_dispatch always runs the full suite.
   workflow_dispatch:
 
 # Supersede in-progress runs for the same ref so rapid pushes don't pile up
@@ -17,40 +17,67 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: write      # push badge commit + version tag back to main
+  checks: read         # read the PR head's `test` check-run conclusion
+  pull-requests: read  # map a merge commit back to its PR head SHA
 
 jobs:
-  test:
+  # -------------------------------------------------------------------------
+  # gate (push to main only): decides two things WITHOUT running the suite —
+  #   1. tests_passed: did the merged PR's `test` check already go green? If so
+  #      we skip re-running the full suite on the post-merge push.
+  #   2. deploy: is this a major/minor version bump (auto-deploy) vs patch/none?
+  # On pull_request / workflow_dispatch this job is skipped and `test` runs.
+  # -------------------------------------------------------------------------
+  gate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      # 'true' only when this push bumped the major or minor version.
+      tests_passed: ${{ steps.check.outputs.tests_passed }}
       deploy: ${{ steps.version_gate.outputs.deploy }}
     steps:
       - uses: actions/checkout@v6
         with:
-          # Need history so we can push the badge commit + tag back to main.
+          # Need HEAD~1 to compare VERSION for the deploy gate.
           fetch-depth: 0
 
-      - name: Set up Java 25 (Temurin)
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: maven
+      # Find the PR this push merged, then ask the Checks API whether that PR's
+      # head commit already has a successful `test` run. Works for merge- and
+      # squash-merges (both set the PR's merge_commit_sha to this push's SHA).
+      # Any lookup miss (direct push to main, API hiccup, non-success) falls
+      # back to tests_passed=false so the suite still runs — fail safe, not open.
+      - name: Check whether tests already passed for the merged PR head
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA='${{ github.sha }}'
+          HEAD_SHA=$(gh api "repos/${{ github.repository }}/commits/${SHA}/pulls" \
+            --jq 'map(select(.merged_at != null)) | (.[0].head.sha // "")' 2>/dev/null || echo "")
 
-      # Testcontainers needs a Docker daemon — preinstalled on ubuntu-latest.
+          if [[ -z "$HEAD_SHA" ]]; then
+            echo "tests_passed=false" >> "$GITHUB_OUTPUT"
+            echo "No merged PR associated with $SHA (direct push?); will run tests."
+            exit 0
+          fi
 
-      - name: Build, test, and produce JaCoCo aggregate report
-        id: test
-        run: mvn -B --no-transfer-progress clean verify
+          CONCLUSION=$(gh api "repos/${{ github.repository }}/commits/${HEAD_SHA}/check-runs" \
+            --jq '[.check_runs[] | select(.name=="test")] | sort_by(.completed_at) | last | .conclusion // ""' \
+            2>/dev/null || echo "")
+
+          if [[ "$CONCLUSION" == "success" ]]; then
+            echo "tests_passed=true" >> "$GITHUB_OUTPUT"
+            echo "PR head $HEAD_SHA already passed the test job; skipping the post-merge re-run."
+          else
+            echo "tests_passed=false" >> "$GITHUB_OUTPUT"
+            echo "PR head $HEAD_SHA test conclusion='${CONCLUSION:-none}'; will run tests."
+          fi
 
       # Deploy only when this push bumped the MAJOR or MINOR version.
       # Patch bumps, no-change pushes, and unparseable versions do NOT
-      # auto-deploy. Runs before the badge commit below so HEAD is still the
-      # pushed commit and HEAD~1 is the prior main tip.
+      # auto-deploy. HEAD is the pushed commit, HEAD~1 the prior main tip.
       - name: Determine deploy eligibility (major/minor bump only)
         id: version_gate
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
         run: |
           semver_re='^[0-9]+\.[0-9]+\.[0-9]+$'
           NEW=$(tr -d '[:space:]' < VERSION)
@@ -72,75 +99,45 @@ jobs:
             echo "Not a major/minor bump ($OLD -> $NEW); skipping deploy."
           fi
 
-      # ---- Badges + tag (push to main only) ----
-
-      - name: Generate coverage badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
-        uses: cicirello/jacoco-badge-generator@v2
+  # -------------------------------------------------------------------------
+  # test: the full suite. Runs on every pull_request / workflow_dispatch, and
+  # on a push to main ONLY as a fallback — when `gate` could not confirm the
+  # merged PR already passed. When gate confirms a pass, this job is skipped
+  # and the post-merge run costs nothing.
+  # -------------------------------------------------------------------------
+  test:
+    needs: [gate]
+    if: >-
+      always() &&
+      (github.event_name != 'push' || needs.gate.outputs.tests_passed != 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
         with:
-          jacoco-csv-file: coverage/target/site/jacoco-aggregate/jacoco.csv
-          badges-directory: .github/badges
-          coverage-badge-filename: jacoco.svg
-          generate-branches-badge: false
+          fetch-depth: 0
 
-      # Self-host the tests badge so README renders correctly even for private repos.
-      # Runs on every push to main regardless of test outcome — passing or failing.
-      - name: Generate tests badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && always()
-        run: |
-          mkdir -p .github/badges
-          if [[ "${{ steps.test.outcome }}" == "success" ]]; then
-            COLOR="#4c1"
-            TEXT="passing"
-            TEXT_LEN="490"
-            RIGHT_W="55"
-            TOTAL_W="92"
-            TEXT_X="635"
-          else
-            COLOR="#e05d44"
-            TEXT="failing"
-            TEXT_LEN="450"
-            RIGHT_W="51"
-            TOTAL_W="88"
-            TEXT_X="615"
-          fi
-          cat > .github/badges/tests.svg <<EOF
-          <svg xmlns="http://www.w3.org/2000/svg" width="${TOTAL_W}" height="20" role="img" aria-label="tests: ${TEXT}"><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="${TOTAL_W}" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="37" height="20" fill="#555"/><rect x="37" width="${RIGHT_W}" height="20" fill="${COLOR}"/><rect width="${TOTAL_W}" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="195" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="270">tests</text><text x="195" y="140" transform="scale(.1)" fill="#fff" textLength="270">tests</text><text aria-hidden="true" x="${TEXT_X}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="${TEXT_LEN}">${TEXT}</text><text x="${TEXT_X}" y="140" transform="scale(.1)" fill="#fff" textLength="${TEXT_LEN}">${TEXT}</text></g></svg>
-          EOF
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
 
-      - name: Commit badges if changed
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && always()
-        run: |
-          if [[ -n "$(git status --porcelain .github/badges/)" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add .github/badges/
-            git commit -m "chore: update badges [skip ci]"
-            git push
-          else
-            echo "Badges unchanged; nothing to commit."
-          fi
+      # Testcontainers needs a Docker daemon — preinstalled on ubuntu-latest.
 
-      # Tag the merge commit with the current VERSION when tests pass.
-      # Idempotent: skips if the tag already exists, so re-runs and version-less
-      # commits don't fail the pipeline.
-      - name: Tag VERSION on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
-        run: |
-          VERSION=$(tr -d '[:space:]' < VERSION)
-          if [[ -z "$VERSION" ]]; then
-            echo "VERSION file is empty; skipping tag."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git rev-parse "$VERSION" >/dev/null 2>&1; then
-            echo "Tag $VERSION already exists; nothing to do."
-          else
-            git tag -a "$VERSION" -m "Release $VERSION"
-            git push origin "$VERSION"
-            echo "Tagged $VERSION"
-          fi
+      - name: Build, test, and produce JaCoCo aggregate report
+        id: test
+        run: mvn -B --no-transfer-progress clean verify
+
+      # Hand the coverage CSV to `finalize` so it can refresh the coverage badge
+      # only on the runs where the suite actually executed.
+      - name: Upload coverage report for badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.test.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-csv
+          path: coverage/target/site/jacoco-aggregate/jacoco.csv
+          if-no-files-found: ignore
 
   # Level-prompt eval (chatbot Gauntlet). Runs the LevelPromptEvalTest against
   # the real Gemini model to measure per-level jailbreak win rates and guard the
@@ -148,7 +145,8 @@ jobs:
   # harder than level 1). Gated on the GEMINI_API_KEY secret: when it's absent
   # the job succeeds with a "skipped" note so it never blocks the build. Add the
   # secret (Settings → Secrets and variables → Actions → GEMINI_API_KEY) to turn
-  # it on. Costs Gemini API tokens per run.
+  # it on. Costs Gemini API tokens per run. Skipped automatically on the
+  # post-merge push when `test` was skipped (the PR already ran it).
   eval:
     needs: test
     runs-on: ubuntu-latest
@@ -193,13 +191,128 @@ jobs:
           mvn -B --no-transfer-progress -pl challenge-chatbot test -Peval \
             -Dsurefire.failIfNoSpecifiedTests=false
 
-  deploy:
-    needs: test
-    # Only auto-deploy on a major/minor version bump (see version_gate above).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.outputs.deploy == 'true'
+  # -------------------------------------------------------------------------
+  # finalize (push to main only): the side effects that used to live in `test`.
+  # Runs whether or not `test` re-ran, so badges + the version tag stay reliable
+  # even when the suite was skipped. Single writer to main → no push races.
+  #   - coverage badge: refreshed only when `test` ran (CSV artifact present).
+  #   - tests badge: passing when tests are known-good, failing otherwise.
+  #   - version tag: applied only when tests are known-good.
+  # "known-good" = gate confirmed the PR passed, OR the fallback `test` re-ran
+  # and succeeded.
+  # -------------------------------------------------------------------------
+  finalize:
+    needs: [gate, test]
+    if: >-
+      always() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.gate.result == 'success'
     runs-on: ubuntu-latest
     steps:
-      # Checkout main after the test job's badge/tag commits, so the deploy
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether tests are known-good
+        id: good
+        run: |
+          if [[ "${{ needs.gate.outputs.tests_passed }}" == "true" || "${{ needs.test.result }}" == "success" ]]; then
+            echo "good=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "good=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Present only when the `test` job re-ran this cycle; absent when skipped.
+      - name: Download coverage report (if tests ran)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: jacoco-csv
+          path: coverage/target/site/jacoco-aggregate/
+
+      - name: Generate coverage badge
+        if: hashFiles('coverage/target/site/jacoco-aggregate/jacoco.csv') != ''
+        uses: cicirello/jacoco-badge-generator@v2
+        with:
+          jacoco-csv-file: coverage/target/site/jacoco-aggregate/jacoco.csv
+          badges-directory: .github/badges
+          coverage-badge-filename: jacoco.svg
+          generate-branches-badge: false
+
+      # Self-host the tests badge so README renders correctly even for private repos.
+      - name: Generate tests badge
+        run: |
+          mkdir -p .github/badges
+          if [[ "${{ steps.good.outputs.good }}" == "true" ]]; then
+            COLOR="#4c1"
+            TEXT="passing"
+            TEXT_LEN="490"
+            RIGHT_W="55"
+            TOTAL_W="92"
+            TEXT_X="635"
+          else
+            COLOR="#e05d44"
+            TEXT="failing"
+            TEXT_LEN="450"
+            RIGHT_W="51"
+            TOTAL_W="88"
+            TEXT_X="615"
+          fi
+          cat > .github/badges/tests.svg <<EOF
+          <svg xmlns="http://www.w3.org/2000/svg" width="${TOTAL_W}" height="20" role="img" aria-label="tests: ${TEXT}"><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="${TOTAL_W}" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="37" height="20" fill="#555"/><rect x="37" width="${RIGHT_W}" height="20" fill="${COLOR}"/><rect width="${TOTAL_W}" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="195" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="270">tests</text><text x="195" y="140" transform="scale(.1)" fill="#fff" textLength="270">tests</text><text aria-hidden="true" x="${TEXT_X}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="${TEXT_LEN}">${TEXT}</text><text x="${TEXT_X}" y="140" transform="scale(.1)" fill="#fff" textLength="${TEXT_LEN}">${TEXT}</text></g></svg>
+          EOF
+
+      - name: Commit badges if changed
+        run: |
+          if [[ -n "$(git status --porcelain .github/badges/)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/badges/
+            git commit -m "chore: update badges [skip ci]"
+            git push
+          else
+            echo "Badges unchanged; nothing to commit."
+          fi
+
+      # Tag the merge commit with the current VERSION when tests are known-good.
+      # Idempotent: skips if the tag already exists, so re-runs and version-less
+      # commits don't fail the pipeline.
+      - name: Tag VERSION on main
+        if: steps.good.outputs.good == 'true'
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if [[ -z "$VERSION" ]]; then
+            echo "VERSION file is empty; skipping tag."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "$VERSION" >/dev/null 2>&1; then
+            echo "Tag $VERSION already exists; nothing to do."
+          else
+            git tag -a "$VERSION" -m "Release $VERSION"
+            git push origin "$VERSION"
+            echo "Tagged $VERSION"
+          fi
+
+  # -------------------------------------------------------------------------
+  # deploy (push to main only): fires when the version gate says major/minor
+  # AND tests are known-good — whether that came from the skipped-but-green PR
+  # path or the fallback re-run. Runs after finalize so the deployed checkout
+  # includes the badge commit.
+  # -------------------------------------------------------------------------
+  deploy:
+    needs: [gate, test, finalize]
+    if: >-
+      always() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.gate.result == 'success' &&
+      needs.finalize.result == 'success' &&
+      needs.gate.outputs.deploy == 'true' &&
+      (needs.gate.outputs.tests_passed == 'true' || needs.test.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      # Checkout main after finalize's badge/tag commits, so the deploy
       # includes them (if any were pushed).
       - uses: actions/checkout@v6
         with:
