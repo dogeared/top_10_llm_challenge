@@ -222,8 +222,13 @@ jobs:
             echo "good=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Present only when the `test` job re-ran this cycle; absent when skipped.
+      # The jacoco-csv artifact exists only when the `test` job actually re-ran
+      # this cycle. On the happy path (PR already green → `test` skipped) there
+      # is nothing to download, so gate the step on the test result to avoid a
+      # spurious "Artifact not found" error. continue-on-error stays as a
+      # backstop for the rare case where `test` ran but produced no CSV.
       - name: Download coverage report (if tests ran)
+        if: needs.test.result == 'success'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
