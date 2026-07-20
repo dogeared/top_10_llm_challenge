@@ -20,6 +20,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -105,11 +106,21 @@ class WebIntegrationTest {
     void submitIncorrectOrder_WithConfiguredData_ShouldReturnIncorrect() {
         ResponseEntity<ChallengeResponseDto> challengeResponse = getChallenge();
         String token = challengeResponse.getBody().getToken();
+        List<String> presentedTitles = challengeResponse.getBody().getItems();
 
+        // The server shuffles the presented order per request, so a fixed
+        // submission (e.g. reversed indices) is flaky: ~1/n! of shuffles make
+        // that fixed order the CORRECT one, and the test then gets 200 instead
+        // of 400. Instead, derive the correct order for THIS challenge from the
+        // presented titles, then swap two positions so the submission is
+        // deterministically wrong.
         List<Integer> wrongOrder = new ArrayList<>();
-        for (int i = configProperties.getOwasp().getTop10().getItems().size() - 1; i >= 0; i--) {
-            wrongOrder.add(i);
+        for (Top10Item correctItem : configProperties.getOwasp().getTop10().getItems()) {
+            wrongOrder.add(presentedTitles.indexOf(correctItem.getTitle()));
         }
+        // Indices are a permutation of distinct values, so swapping any two
+        // positions guarantees a different (incorrect) order.
+        Collections.swap(wrongOrder, 0, 1);
 
         IndexSubmissionRequest submissionRequest = new IndexSubmissionRequest();
         submissionRequest.setToken(token);
