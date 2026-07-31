@@ -3,12 +3,14 @@ package dev.dogeared.admin.ui;
 import com.vaadin.flow.component.AbstractField;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.textfield.TextField;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.model.EventDetails;
+import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
@@ -392,5 +395,89 @@ class EventsTabTest {
 
         assertThat(tab.saveButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
         assertThat(tab.cancelButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
+    }
+
+    // --- currency claim windows: "apply to all" ---
+
+    private static CurrencyDetails currency(Instant claimStart, Instant claimEnd) {
+        CurrencyDetails details = new CurrencyDetails();
+        details.setPrizeValue(15);
+        details.setClaimStartDate(claimStart);
+        details.setClaimEndDate(claimEnd);
+        return details;
+    }
+
+    private static final Instant WINDOW_START = Instant.parse("2026-03-02T14:00:00Z");
+    private static final Instant WINDOW_END = Instant.parse("2026-03-06T22:30:00Z");
+
+    @Test
+    void withoutApplyToAll_aCurrencysWindowStaysItsOwn() {
+        tab.putCurrency("EUR", currency(WINDOW_START, WINDOW_END), false);
+        Instant otherStart = Instant.parse("2026-04-01T00:00:00Z");
+        Instant otherEnd = Instant.parse("2026-04-02T00:00:00Z");
+
+        tab.putCurrency("USD", currency(otherStart, otherEnd), false);
+
+        assertThat(tab.currencies.get("EUR").getClaimStartDate()).isEqualTo(WINDOW_START);
+        assertThat(tab.currencies.get("EUR").getClaimEndDate()).isEqualTo(WINDOW_END);
+        assertThat(tab.currencies.get("USD").getClaimStartDate()).isEqualTo(otherStart);
+    }
+
+    @Test
+    void applyToAll_copiesTheWindowOntoEveryOtherCurrency_andLeavesTheirOtherFieldsAlone() {
+        CurrencyDetails eur = currency(Instant.parse("2026-01-01T00:00:00Z"),
+            Instant.parse("2026-01-02T00:00:00Z"));
+        eur.seteGifterProductId("MGWGCPGREURB");
+        eur.setRegions(List.of("France"));
+        tab.putCurrency("EUR", eur, false);
+        tab.putCurrency("GBP", currency(null, null), false);   // no window at all
+
+        tab.putCurrency("USD", currency(WINDOW_START, WINDOW_END), true);
+
+        assertThat(tab.currencies.get("EUR").getClaimStartDate()).isEqualTo(WINDOW_START);
+        assertThat(tab.currencies.get("EUR").getClaimEndDate()).isEqualTo(WINDOW_END);
+        assertThat(tab.currencies.get("GBP").getClaimStartDate()).isEqualTo(WINDOW_START);
+        assertThat(tab.currencies.get("GBP").getClaimEndDate()).isEqualTo(WINDOW_END);
+        // Only the window travels — the rest of a currency's config is its own.
+        assertThat(tab.currencies.get("EUR").geteGifterProductId()).isEqualTo("MGWGCPGREURB");
+        assertThat(tab.currencies.get("EUR").getRegions()).containsExactly("France");
+        notifications.verify(() -> Notification.show("Applied USD's claim window to 2 other currencies"));
+    }
+
+    @Test
+    void applyToAll_withNoOtherCurrencies_saysNothing() {
+        tab.putCurrency("USD", currency(WINDOW_START, WINDOW_END), true);
+
+        assertThat(tab.currencies).containsOnlyKeys("USD");
+        notifications.verify(() -> Notification.show(anyString()), never());
+    }
+
+    /** Singular wording when exactly one other currency was touched. */
+    @Test
+    void applyToAll_reportsASingleUpdatedCurrencyInTheSingular() {
+        tab.putCurrency("EUR", currency(null, null), false);
+
+        tab.putCurrency("USD", currency(WINDOW_START, WINDOW_END), true);
+
+        notifications.verify(() -> Notification.show("Applied USD's claim window to 1 other currency"));
+    }
+
+    // --- currency grid ---
+
+    @Test
+    void theRegionsCellWrapsInsteadOfWideningTheGrid() {
+        CurrencyDetails eur = new CurrencyDetails();
+        eur.setRegions(List.of("Austria", "Belgium", "France"));
+
+        Span cell = EventsTab.regionsCell(eur);
+
+        assertThat(cell.getText()).isEqualTo("Austria, Belgium, France");
+        // Grid cells are nowrap by default; without this the long list forces horizontal scroll.
+        assertThat(cell.getStyle().get("white-space")).isEqualTo("normal");
+    }
+
+    @Test
+    void theRegionsCellIsBlankWhenACurrencyHasNoRegions() {
+        assertThat(EventsTab.regionsCell(new CurrencyDetails()).getText()).isEmpty();
     }
 }

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-07-31
+
+### Added
+- **"Apply to all" in the currency dialog.** A checkbox beside the prize claim end date; when it's
+  ticked, Save copies that currency's claim window onto **every other currency on the event** —
+  only the window, never their product ID, prize value, culture, or regions. Most events run one
+  shared window, so this saves reopening the dialog per currency. The copy lands in the working map
+  like every other edit, so Cancel still discards it, and a notification names how many other
+  currencies were touched (silence would be wrong — it edits rows the admin wasn't looking at).
+  `CurrencyDialog` now hands Save back through a `SaveHandler` (code, details, applyToAll) rather
+  than a `BiConsumer`; making the copy is `EventsTab`'s job, since only it holds the other currencies.
+
+### Changed
+- **Currencies grid: the Regions column wraps instead of widening the grid.** It was an auto-width
+  text column, which sizes to the longest single line — EUR's nine countries pushed the claim dates
+  and the row buttons off behind a horizontal scrollbar. Now a wrapping `Span` at a fixed 18em base
+  width that flex-grows into spare space.
+- **Currency dialog layout: the claim window is one row under a full-width Regions field.** Prize
+  claim start and end sit side by side (start on the left, end plus "Apply to all" on the right)
+  instead of being split across rows by the two-column form flow.
+
 ## [4.5.0] - 2026-07-31
 
 ### Changed

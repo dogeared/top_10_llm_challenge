@@ -2,10 +2,13 @@ package dev.dogeared.admin.ui;
 
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.orderedlayout.FlexComponent;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
@@ -19,7 +22,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiConsumer;
 
 /**
  * Modal editor for a single currency entry (currency code + {@link CurrencyDetails}).
@@ -31,9 +33,20 @@ import java.util.function.BiConsumer;
  *
  * <p>The prize-claim window lives here rather than on the event: currencies can have different
  * fulfilment deadlines. A new currency's window is seeded from the event's start/end dates -- the
- * usual case -- and can then be narrowed per currency.
+ * usual case -- and can then be narrowed per currency. "Apply to all" pushes the window onto every
+ * other currency on the event, for when they do all share one.
  */
 public class CurrencyDialog extends Dialog {
+
+    /**
+     * What Save hands back: the code, its details, and whether the claim window should be copied
+     * onto every other currency on the event ("apply to all"). A {@code BiConsumer} can't carry
+     * that third value, and the copy is the caller's to make -- only it holds the other currencies.
+     */
+    @FunctionalInterface
+    public interface SaveHandler {
+        void onSave(String code, CurrencyDetails details, boolean applyWindowToAllCurrencies);
+    }
 
     /**
      * @param existingCode  the currency being edited, or null to add a new one
@@ -48,7 +61,7 @@ public class CurrencyDialog extends Dialog {
                           Set<String> takenCodes,
                           EventWindow window,
                           ZoneId displayZone,
-                          BiConsumer<String, CurrencyDetails> onSave) {
+                          SaveHandler onSave) {
         boolean isNew = existingCode == null;
         setHeaderTitle(isNew ? "Add currency" : "Edit currency " + existingCode);
 
@@ -65,8 +78,13 @@ public class CurrencyDialog extends Dialog {
         TextField regions = new TextField("Regions (comma-separated)");
         String zoneLabel = displayZone == null ? "UTC" : displayZone.getId();
         DateTimePicker claimStart = new DateTimePicker("Prize claim start (" + zoneLabel + ")");
+        claimStart.setHelperText("Claims in this currency are rejected outside this window");
         DateTimePicker claimEnd = new DateTimePicker("Prize claim end (" + zoneLabel + ")");
-        claimEnd.setHelperText("Claims in this currency are rejected outside this window");
+        // Most events run one shared window; this saves reopening the dialog per currency. It only
+        // copies the window — every other field stays each currency's own.
+        Checkbox applyToAll = new Checkbox("Apply to all");
+        applyToAll.setTooltipText(
+            "Also set this claim window on every other currency on the event");
 
         CurrencyDetails source = existing != null ? existing : new CurrencyDetails();
 
@@ -118,8 +136,17 @@ public class CurrencyDialog extends Dialog {
         claimEnd.setValue(toLocalDateTime(
             source.getClaimEndDate() != null ? source.getClaimEndDate() : seed.end(), displayZone));
 
-        FormLayout form = new FormLayout(
-            code, productId, prizeValue, culture, regions, claimStart, claimEnd);
+        // Regions spans the full width (it holds a nine-country list for EUR), which also pushes the
+        // claim window onto a row of its own: start and end side by side, "apply to all" beside the
+        // end date. Aligned to the bottom of the row so the checkbox sits on the input line rather
+        // than against the field's label.
+        HorizontalLayout claimEndAndApply = new HorizontalLayout(claimEnd, applyToAll);
+        claimEndAndApply.setAlignItems(FlexComponent.Alignment.END);
+        claimEndAndApply.setWidthFull();
+
+        FormLayout form = new FormLayout(code, productId, prizeValue, culture, regions);
+        form.setColspan(regions, 2);
+        form.add(claimStart, claimEndAndApply);
         add(form);
 
         Button save = new Button("Save", e -> {
@@ -141,7 +168,7 @@ public class CurrencyDialog extends Dialog {
             out.setRegions(parseRegions(regions.getValue()));
             out.setClaimStartDate(toInstant(start, displayZone));
             out.setClaimEndDate(toInstant(end, displayZone));
-            onSave.accept(c.trim().toUpperCase(), out);
+            onSave.onSave(c.trim().toUpperCase(), out, applyToAll.getValue());
             close();
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);

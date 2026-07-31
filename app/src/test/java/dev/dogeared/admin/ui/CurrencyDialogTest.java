@@ -4,8 +4,11 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasLabel;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
@@ -22,7 +25,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiConsumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -40,7 +42,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class CurrencyDialogTest {
 
     private MockedStatic<Notification> notifications;
-    private BiConsumer<String, CurrencyDetails> onSave;
+    private CurrencyDialog.SaveHandler onSave;
 
     // The event whose window a new currency mirrors. A non-UTC zone on purpose: the pickers show
     // wall-clock in the event's zone while the model stores UTC instants, and a UTC-only fixture
@@ -62,13 +64,20 @@ class CurrencyDialogTest {
         return byLabel(dialog, DateTimePicker.class, "Prize claim end (America/New_York)");
     }
 
+    private static Checkbox applyToAll(CurrencyDialog dialog) {
+        return findAll(dialog, Checkbox.class).stream()
+            .filter(c -> "Apply to all".equals(c.getLabel()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No \"Apply to all\" checkbox"));
+    }
+
     @BeforeEach
     void setUp() {
         // save() reads UI.getCurrent() via Notification.show(); mock it out like EventsTabTest does
         // so these tests don't depend on Vaadin's UI ThreadLocal.
         notifications = mockStatic(Notification.class);
         UI.setCurrent(new UI());
-        onSave = mock(BiConsumer.class);
+        onSave = mock(CurrencyDialog.SaveHandler.class);
     }
 
     @AfterEach
@@ -213,12 +222,13 @@ class CurrencyDialogTest {
 
         byText(dialog, "Save").click();
 
-        verify(onSave).accept(org.mockito.ArgumentMatchers.eq("EUR"),
+        verify(onSave).onSave(org.mockito.ArgumentMatchers.eq("EUR"),
             org.mockito.ArgumentMatchers.argThat(details ->
                 "MGWGCPGREURB".equals(details.geteGifterProductId())
                     && Integer.valueOf(15).equals(details.getPrizeValue())
                     && "de-DE".equals(details.getCulture())
-                    && details.getRegions().equals(List.of("Germany", "Austria", "France"))));
+                    && details.getRegions().equals(List.of("Germany", "Austria", "France"))),
+            org.mockito.ArgumentMatchers.eq(false));
     }
 
     @Test
@@ -232,8 +242,9 @@ class CurrencyDialogTest {
 
         byText(dialog, "Save").click();
 
-        verify(onSave).accept(org.mockito.ArgumentMatchers.eq("USD"),
-            org.mockito.ArgumentMatchers.argThat(details -> details.getRegions() == null));
+        verify(onSave).onSave(org.mockito.ArgumentMatchers.eq("USD"),
+            org.mockito.ArgumentMatchers.argThat(details -> details.getRegions() == null),
+            org.mockito.ArgumentMatchers.eq(false));
     }
 
     @Test
@@ -271,10 +282,11 @@ class CurrencyDialogTest {
 
         // Untouched pickers must round-trip to exactly the event's instants — a zone mismatch
         // between display and save would shift the window by the UTC offset.
-        verify(onSave).accept(org.mockito.ArgumentMatchers.eq("USD"),
+        verify(onSave).onSave(org.mockito.ArgumentMatchers.eq("USD"),
             org.mockito.ArgumentMatchers.argThat(details ->
                 EVENT_START.equals(details.getClaimStartDate())
-                    && EVENT_END.equals(details.getClaimEndDate())));
+                    && EVENT_END.equals(details.getClaimEndDate())),
+            org.mockito.ArgumentMatchers.eq(false));
     }
 
     @Test
@@ -324,6 +336,64 @@ class CurrencyDialogTest {
 
         notifications.verify(() -> Notification.show("Prize claim end must be after the start"));
         verifyNoInteractions(onSave);
+    }
+
+    // --- "apply to all" ---
+
+    @Test
+    void applyToAll_isOffByDefault_soAWindowStaysOnItsOwnCurrency() {
+        CurrencyDialog dialog = dialog(null, null, Set.of("EUR"));
+
+        assertThat(applyToAll(dialog).getValue()).isFalse();
+    }
+
+    @Test
+    void save_withApplyToAllTicked_flagsTheHandler() {
+        CurrencyDialog dialog = dialog("USD", new CurrencyDetails(), Set.of("USD", "EUR"));
+
+        applyToAll(dialog).setValue(true);
+        byText(dialog, "Save").click();
+
+        // The dialog only reports the intent — the copy is EventsTab's, since it holds the others.
+        verify(onSave).onSave(org.mockito.ArgumentMatchers.eq("USD"),
+            org.mockito.ArgumentMatchers.any(CurrencyDetails.class),
+            org.mockito.ArgumentMatchers.eq(true));
+    }
+
+    @Test
+    void applyToAll_isNotReportedWhenTheSaveIsRejected() {
+        CurrencyDialog dialog = dialog(null, null, Set.of("EUR"));
+
+        applyToAll(dialog).setValue(true);   // no currency code selected, so Save must bail
+        byText(dialog, "Save").click();
+
+        notifications.verify(() -> Notification.show("Currency code is required"));
+        verifyNoInteractions(onSave);
+    }
+
+    // --- layout ---
+
+    /**
+     * The claim window shares one row under a full-width regions field, with the checkbox beside the
+     * end date. Asserted structurally (colspan + the wrapper the two share) because the row/column
+     * placement itself is what was asked for, and it only holds while those two facts hold.
+     */
+    @Test
+    void theClaimWindowSitsOnOneRowUnderAFullWidthRegionsField() {
+        CurrencyDialog dialog = dialog(null, null, Set.of());
+
+        FormLayout form = findAll(dialog, FormLayout.class).getFirst();
+        TextField regions = byLabel(dialog, TextField.class, "Regions (comma-separated)");
+        assertThat(form.getColspan(regions)).isEqualTo(2);   // full width -> claim fields start a row
+
+        // claimStart is a direct form child; claimEnd + the checkbox share a wrapper, which puts
+        // them in the row's second column rather than on a row of their own.
+        assertThat(form.getChildren()).contains(claimStart(dialog));
+        assertThat(claimEnd(dialog).getParent()).isPresent();
+        Component endWrapper = claimEnd(dialog).getParent().orElseThrow();
+        assertThat(endWrapper).isInstanceOf(HorizontalLayout.class);
+        assertThat(endWrapper.getChildren()).contains(applyToAll(dialog));
+        assertThat(form.getChildren()).contains(endWrapper);
     }
 
     @Test
