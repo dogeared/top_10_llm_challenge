@@ -1,10 +1,14 @@
 package dev.dogeared.controller;
 
 import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.ClaimRecord;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
 import dev.dogeared.model.PickupResponse;
+import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.QrCodeService;
 import dev.dogeared.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
 
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.regex.Pattern;
 
 /**
@@ -44,15 +49,18 @@ public class PickupController {
 
     private final TokenService tokenService;
     private final QrCodeService qrCodeService;
+    private final EventService eventService;
 
     private final String qrDisplayTemplate;
     private final String pickupPageTemplate;
 
     private final Logger log = LoggerFactory.getLogger(PickupController.class);
 
-    public PickupController(TokenService tokenService, QrCodeService qrCodeService) {
+    public PickupController(TokenService tokenService, QrCodeService qrCodeService,
+                            EventService eventService) {
         this.tokenService = tokenService;
         this.qrCodeService = qrCodeService;
+        this.eventService = eventService;
         this.qrDisplayTemplate = loadTemplate("templates/qr-display.html");
         this.pickupPageTemplate = loadTemplate("templates/pickup.html");
     }
@@ -186,8 +194,50 @@ public class PickupController {
         String claimResponse = ref == null ? null : ref.claimResponse();
         return ResponseEntity.ok(new PickupResponse(
             record.completionId(), record.completionToken(), record.currency(),
-            claimId, claimToken, claimResponse
+            claimId, claimToken, claimResponse,
+            shouldAutoClaim(eventName, claimId, claimResponse)
         ));
+    }
+
+    /**
+     * Whether the page should claim for the player rather than waiting for a tap.
+     *
+     * <p>Once proof is in and the window for this claim's currency is open, the "Claim Prize" tap
+     * adds a step without adding a decision — there is nothing to choose and the window is either
+     * open or it isn't. So claim and go straight to the gift-card link. This applies in every mode,
+     * not just public-machine events: the pickup wizard always runs on the player's own device (a
+     * kiosk hands off by QR, a personal device opens the link directly), so the situation is the
+     * same either way.
+     *
+     * <p>Deliberately false when the window is shut, rather than letting the page fire and surface
+     * the rejection: outside the window a claim cannot succeed, and the manual button already
+     * explains that in the player's own timezone when they tap it.
+     *
+     * <p>Fails closed. This runs on a GET, so it must never be the reason the page won't load — any
+     * problem resolving the event or the claim just leaves the player the manual button.
+     */
+    private boolean shouldAutoClaim(String eventName, String claimId, String claimResponse) {
+        if (claimId == null || claimResponse != null) {
+            return false;   // proof not submitted yet, or already redeemed
+        }
+        try {
+            EventDetails event = eventService.getEventDetails(eventName);
+            ClaimRecord claim = tokenService.getClaimRecord(eventName, claimId);
+            if (claim == null) {
+                return false;
+            }
+            PrizeClaimWindows.Window window =
+                PrizeClaimWindows.forCurrency(event, claim.getCurrency());
+            if (!window.isConfigured()) {
+                return false;
+            }
+            Instant now = Instant.now();
+            return !now.isBefore(window.start()) && !now.isAfter(window.end());
+        } catch (RuntimeException e) {
+            log.warn("Could not decide auto-claim for event {} claim {}; leaving the manual button",
+                eventName, claimId, e);
+            return false;
+        }
     }
 
     static String buildPickupUrl(HttpServletRequest request, String token) {

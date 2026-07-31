@@ -82,6 +82,9 @@
         .result { padding: 12px 14px; border-radius: 10px; margin-top: 12px; white-space: pre-wrap; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-word; display: none; }
         .result.success { background: var(--success-bg); color: var(--success); border: 1px solid currentColor; display: block; }
         .result.error { background: var(--error-bg); color: var(--error); border: 1px solid currentColor; display: block; }
+        /* The gift-card URL is rendered as a real anchor (see renderWithLinks) — tapping a bare
+           URL on a phone otherwise means selecting and copying it by hand. */
+        .result a { color: inherit; font-weight: 700; text-decoration: underline; }
         .loading { color: var(--text-muted); font-style: italic; }
         .raw-instructions { color: var(--text-muted); font-size: 13px; margin-top: 10px; }
         code.inline { background: #05080d; color: var(--cyan); padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 13px; }
@@ -139,13 +142,18 @@
         </section>
 
         <section class="card" id="claim-card" hidden>
-            <h2><span class="step-num">4</span> Claim your gift card</h2>
-            <p class="help">Verified! Submit the claim JSON below to <code class="inline">/api/claim</code> to redeem your gift card.</p>
-            <div class="json-block">
-                <button type="button" class="json-copy" id="claim-copy-btn" aria-label="Copy claim JSON to clipboard">Copy</button>
-                <pre class="json-pre" id="claim-json"></pre>
+            <h2><span class="step-num">4</span> <span id="claim-title">Claim your gift card</span></h2>
+            <p class="help" id="claim-help">Verified! Submit the claim JSON below to <code class="inline">/api/claim</code> to redeem your gift card.</p>
+            <!-- Hidden when the prize is claimed for the player as soon as step 4 is reached (the
+                 usual case — see autoClaim): there is nothing to decide, so the JSON and the button
+                 would just be a step between them and their gift card. -->
+            <div id="claim-manual">
+                <div class="json-block">
+                    <button type="button" class="json-copy" id="claim-copy-btn" aria-label="Copy claim JSON to clipboard">Copy</button>
+                    <pre class="json-pre" id="claim-json"></pre>
+                </div>
+                <button type="button" class="btn" id="claim-btn" style="margin-top:12px;">Claim Prize</button>
             </div>
-            <button type="button" class="btn" id="claim-btn" style="margin-top:12px;">Claim Prize</button>
             <div id="claim-result" class="result"></div>
         </section>
     </main>
@@ -169,6 +177,9 @@
             var verifyBtn = document.getElementById('verify-btn');
             var verifyResult = document.getElementById('verify-result');
             var claimCard = document.getElementById('claim-card');
+            var claimTitle = document.getElementById('claim-title');
+            var claimHelp = document.getElementById('claim-help');
+            var claimManual = document.getElementById('claim-manual');
             var claimJsonPre = document.getElementById('claim-json');
             var claimCopyBtn = document.getElementById('claim-copy-btn');
             var claimBtn = document.getElementById('claim-btn');
@@ -176,6 +187,9 @@
 
             var completionPretty = '';
             var claimPretty = '';
+            // One auto-claim per page, whichever path reached step 4. The server-side guards would
+            // reject a second attempt anyway, but firing twice would flicker the panel.
+            var autoClaimStarted = false;
 
             function showCompletionError(msg) {
                 loading.style.display = 'none';
@@ -238,11 +252,29 @@
                 if (data.claimId && data.claimToken) {
                     revealClaimStep({ claimId: data.claimId, claimToken: data.claimToken });
                     if (data.claimResponse) {
+                        showFinalStage();
                         showClaimResult('success', data.claimResponse);
                         claimBtn.disabled = true;
                         claimBtn.textContent = 'Claimed';
+                    } else if (data.autoClaim) {
+                        autoClaim();
                     }
                 }
+            }
+
+            /**
+             * Re-read the pickup record to find out whether to claim for the player. Called after a
+             * fresh /api/proof, when the first read predated the claim record — the server needs
+             * that record to know which currency's claim window applies.
+             */
+            async function autoClaimIfServerSaysSo() {
+                if (!token || autoClaimStarted) return;
+                try {
+                    var res = await fetch('/api/pickup?t=' + encodeURIComponent(token));
+                    if (!res.ok) return;                     // leave the manual button
+                    var data = await res.json();
+                    if (data && data.autoClaim) autoClaim();
+                } catch (err) { /* leave the manual button */ }
             }
 
             copyBtn.addEventListener('click', function () {
@@ -340,6 +372,9 @@
                     var fields = extractClaimFields(text);
                     if (fields) {
                         revealClaimStep(fields);
+                        // Ask the server whether to finish the job for them. The pickup read on page
+                        // load happened before this proof existed, so its answer is stale by now.
+                        autoClaimIfServerSaysSo();
                     }
                 } else {
                     var msg = text;
@@ -374,12 +409,54 @@
 
             function showClaimResult(kind, text) {
                 claimResult.className = 'result ' + kind;
-                claimResult.textContent = text;
+                renderWithLinks(claimResult, text);
             }
 
-            claimBtn.addEventListener('click', async function () {
-                if (!claimPretty) return;
-                claimBtn.disabled = true;
+            var URL_PATTERN = /https?:\/\/[^\s<>"']+/g;
+
+            /**
+             * Set `text` on `el`, with any http(s) URL in it as a real anchor — the gift-card link
+             * arrives inside a block of plain text, and a bare URL on a phone has to be selected and
+             * copied by hand. Built from text nodes and createElement, never innerHTML, and the
+             * pattern only ever matches an http(s) scheme, so nothing in the server's text can
+             * become markup or a javascript: URL.
+             */
+            function renderWithLinks(el, text) {
+                el.textContent = '';
+                if (!text) return;
+                var lastIndex = 0;
+                var match;
+                URL_PATTERN.lastIndex = 0;
+                while ((match = URL_PATTERN.exec(text)) !== null) {
+                    if (match.index > lastIndex) {
+                        el.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+                    }
+                    var link = document.createElement('a');
+                    link.href = match[0];
+                    link.textContent = match[0];
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    el.appendChild(link);
+                    lastIndex = match.index + match[0].length;
+                }
+                if (lastIndex < text.length) {
+                    el.appendChild(document.createTextNode(text.slice(lastIndex)));
+                }
+            }
+
+            /**
+             * Turn step 4 from "here's how to claim" into "here's your gift card": the claim JSON and
+             * the button describe work that is already done, so they only get in the way.
+             */
+            function showFinalStage() {
+                claimTitle.textContent = 'Your gift card';
+                claimHelp.textContent = 'Claimed! Follow the link below to collect your gift card.';
+                claimManual.hidden = true;
+                claimCard.hidden = false;
+            }
+
+            /** Shared by the Claim button and the automatic path. */
+            async function submitClaim() {
                 claimResult.className = 'result';
                 claimResult.style.display = 'block';
                 claimResult.textContent = 'Claiming…';
@@ -391,24 +468,59 @@
                         body: claimPretty
                     });
                 } catch (err) {
-                    showClaimResult('error', 'Network error — try again.');
-                    claimBtn.disabled = false;
-                    return;
+                    return { ok: false, text: 'Network error — try again.' };
                 }
                 var text = '';
                 try { text = await res.text(); } catch (e) { /* ignore */ }
                 if (res.ok) {
-                    showClaimResult('success', text || 'Claim successful.');
+                    return { ok: true, text: text || 'Claim successful.' };
+                }
+                var msg = text;
+                try {
+                    var parsed = JSON.parse(text);
+                    if (parsed && parsed.message) msg = parsed.message;
+                } catch (e) { /* not JSON — keep as plain text */ }
+                return { ok: false, text: msg || ('HTTP ' + res.status) };
+            }
+
+            /**
+             * Claim without waiting for a tap. Only ever reached when the server said the window is
+             * open for this claim's currency, but a claim can still fail for
+             * reasons the page can't see — an already-won account, an eGifter error. Fall back to the
+             * manual button in that case rather than stranding the player on a dead end.
+             */
+            async function autoClaim() {
+                if (autoClaimStarted || !claimPretty) return;
+                autoClaimStarted = true;
+                showFinalStage();
+                claimHelp.textContent = 'Verified! Claiming your prize…';
+                var outcome = await submitClaim();
+                if (outcome.ok) {
+                    claimHelp.textContent = 'Claimed! Follow the link below to collect your gift card.';
+                    showClaimResult('success', outcome.text);
+                    claimBtn.disabled = true;
+                    claimBtn.textContent = 'Claimed';
+                } else {
+                    claimTitle.textContent = 'Claim your gift card';
+                    claimHelp.textContent = 'Automatic claim didn’t go through — tap Claim Prize to try again.';
+                    claimManual.hidden = false;
+                    claimBtn.disabled = false;
+                    showClaimResult('error', outcome.text);
+                }
+            }
+
+            claimBtn.addEventListener('click', async function () {
+                if (!claimPretty) return;
+                claimBtn.disabled = true;
+                var outcome = await submitClaim();
+                if (outcome.ok) {
+                    showFinalStage();
+                    showClaimResult('success', outcome.text);
                     claimBtn.textContent = 'Claimed';
                     // Don't re-enable: each claim is one-shot, retrying just
                     // hits the "already claimed" guard server-side.
                 } else {
-                    var msg = text;
-                    try {
-                        var parsed = JSON.parse(text);
-                        if (parsed && parsed.message) msg = parsed.message;
-                    } catch (e) { /* not JSON — keep as plain text */ }
-                    showClaimResult('error', msg || ('HTTP ' + res.status));
+                    showClaimResult('error', outcome.text);
                     claimBtn.disabled = false;
                 }
             });

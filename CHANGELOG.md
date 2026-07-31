@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-07-31
+
+### Added
+- **The pickup wizard claims the prize for the player automatically.** Once the player reaches the
+  prize-claim stage (step 4, i.e. `/api/proof` has succeeded) and the claim window for **their
+  claim's currency** is open, the page calls `/api/claim` itself and goes straight to the final stage
+  with the gift-card link — no "Claim Prize" tap. There is nothing left to decide at that point, so
+  the tap was a step without a choice. Applies in **every mode**, public-machine or not: the wizard
+  always runs on the player's own device (a kiosk hands off by QR, a personal device opens the link
+  directly), so the situation is the same either way.
+  - `GET /api/pickup` gained an `autoClaim` flag. The decision is **server-side**: the page cannot
+    know the window, and the window is per currency, so it is read off the claim record's currency
+    (`PrizeClaimWindows.forCurrency`) — not off the pickup record, whose currency is null on
+    multi-currency events until the player picks one.
+  - `autoClaim` is false, leaving the manual button, when: proof hasn't been submitted; the prize is
+    already redeemed; the window is shut or unconfigured; or the event/claim can't be resolved. That
+    last case **fails closed** — this runs on a GET, so it must never be the reason the page won't
+    load.
+  - Claiming stays a client-driven `POST /api/claim`, which revalidates the window and every other
+    guard. A GET that placed a gift-card order would be a non-idempotent read, and prefetchers or
+    link scanners would trigger real orders.
+  - If the automatic claim fails anyway (already-won account, vendor error), the page falls back to
+    the manual button with the server's message rather than stranding the player.
+- **The gift-card link in the claim result is now a real link.** It arrives inside a block of plain
+  text, and a bare URL on a phone has to be selected and copied by hand. Rendered with
+  `createElement`/`textContent` and an http(s)-only pattern — never `innerHTML` — so nothing in the
+  response text can become markup or a `javascript:` URL. Applies to the manual path too.
+- `TokenService.getClaimRecord(eventName, claimId)` — a single claim by id, for resolving which
+  currency's window applies.
+
+### Changed
+- Step 4 of the pickup wizard renders as a final stage once claimed ("Your gift card" + the link);
+  the claim JSON and the Claim Prize button are hidden, since they describe work already done.
+
 ## [4.6.0] - 2026-07-31
 
 ### Added
