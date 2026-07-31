@@ -4,6 +4,7 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.HasLabel;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
@@ -15,6 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -37,6 +41,26 @@ class CurrencyDialogTest {
 
     private MockedStatic<Notification> notifications;
     private BiConsumer<String, CurrencyDetails> onSave;
+
+    // The event whose window a new currency mirrors. A non-UTC zone on purpose: the pickers show
+    // wall-clock in the event's zone while the model stores UTC instants, and a UTC-only fixture
+    // would let a missing conversion pass.
+    private static final ZoneId ZONE = ZoneId.of("America/New_York");
+    private static final Instant EVENT_START = Instant.parse("2026-03-02T14:00:00Z");
+    private static final Instant EVENT_END = Instant.parse("2026-03-06T22:30:00Z");
+
+    private CurrencyDialog dialog(String code, CurrencyDetails existing, Set<String> taken) {
+        return new CurrencyDialog(code, existing, taken,
+            new CurrencyDialog.EventWindow(EVENT_START, EVENT_END), ZONE, onSave);
+    }
+
+    private static DateTimePicker claimStart(CurrencyDialog dialog) {
+        return byLabel(dialog, DateTimePicker.class, "Prize claim start (America/New_York)");
+    }
+
+    private static DateTimePicker claimEnd(CurrencyDialog dialog) {
+        return byLabel(dialog, DateTimePicker.class, "Prize claim end (America/New_York)");
+    }
 
     @BeforeEach
     void setUp() {
@@ -87,7 +111,7 @@ class CurrencyDialogTest {
 
     @Test
     void addingANewCurrency_offersOnlyUntakenCodes() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of("USD", "EUR"), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of("USD", "EUR"));
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         assertThat(code.isReadOnly()).isFalse();
@@ -98,7 +122,7 @@ class CurrencyDialogTest {
 
     @Test
     void selectingACode_derivesTheProductIdAndSeedsRegions() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         code.setValue("AUD");
@@ -112,7 +136,7 @@ class CurrencyDialogTest {
 
     @Test
     void typedOverRegions_areNotClobberedByASubsequentCodeChange() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         TextField regions = byLabel(dialog, TextField.class, "Regions (comma-separated)");
@@ -132,7 +156,7 @@ class CurrencyDialogTest {
         existing.setCulture("en-US");
         existing.setRegions(List.of("United States of America", "Canada"));
 
-        CurrencyDialog dialog = new CurrencyDialog("USD", existing, Set.of("USD"), onSave);
+        CurrencyDialog dialog = dialog("USD", existing, Set.of("USD"));
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         assertThat(code.getValue()).isEqualTo("USD");
@@ -158,7 +182,7 @@ class CurrencyDialogTest {
         CurrencyDetails existing = new CurrencyDetails();
         existing.seteGifterProductId("LEGACY-ID");
 
-        CurrencyDialog dialog = new CurrencyDialog("ZZZ", existing, Set.of("ZZZ"), onSave);
+        CurrencyDialog dialog = dialog("ZZZ", existing, Set.of("ZZZ"));
 
         TextField productId = byLabel(dialog, TextField.class, "eGifter product ID");
         assertThat(productId.getValue()).isEqualTo("LEGACY-ID");
@@ -166,7 +190,7 @@ class CurrencyDialogTest {
 
     @Test
     void save_withoutACode_showsANotificationAndDoesNotCallBack() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
 
         byText(dialog, "Save").click();
 
@@ -176,7 +200,7 @@ class CurrencyDialogTest {
 
     @Test
     void save_handsBackTheUppercasedCodeAndParsedRegions() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         code.setValue("EUR");
@@ -199,7 +223,7 @@ class CurrencyDialogTest {
 
     @Test
     void save_withBlankRegions_storesNullNotAnEmptyList() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         code.setValue("USD");
@@ -214,7 +238,7 @@ class CurrencyDialogTest {
 
     @Test
     void cancel_closesWithoutCallingBack() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null, Set.of(), onSave);
+        CurrencyDialog dialog = dialog(null, null, Set.of());
         dialog.open();
         assertThat(dialog.isOpened()).isTrue();
 
@@ -224,10 +248,88 @@ class CurrencyDialogTest {
         assertThat(dialog.isOpened()).isFalse();
     }
 
+    // --- per-currency prize-claim window ---
+
+    @Test
+    void aNewCurrency_mirrorsTheEventWindow_shownAsWallClockInTheEventZone() {
+        CurrencyDialog dialog = dialog(null, null, Set.of());
+
+        assertThat(claimStart(dialog).getValue())
+            .isEqualTo(LocalDateTime.ofInstant(EVENT_START, ZONE));
+        assertThat(claimEnd(dialog).getValue())
+            .isEqualTo(LocalDateTime.ofInstant(EVENT_END, ZONE));
+    }
+
+    @Test
+    void save_convertsTheMirroredWindowBackToTheEventInstants() {
+        CurrencyDialog dialog = dialog(null, null, Set.of());
+
+        Select<String> code = byLabel(dialog, Select.class, "Currency code");
+        code.setValue("USD");
+
+        byText(dialog, "Save").click();
+
+        // Untouched pickers must round-trip to exactly the event's instants — a zone mismatch
+        // between display and save would shift the window by the UTC offset.
+        verify(onSave).accept(org.mockito.ArgumentMatchers.eq("USD"),
+            org.mockito.ArgumentMatchers.argThat(details ->
+                EVENT_START.equals(details.getClaimStartDate())
+                    && EVENT_END.equals(details.getClaimEndDate())));
+    }
+
+    @Test
+    void anExistingCurrencysOwnWindow_isNotOverwrittenByTheEventWindow() {
+        Instant ownStart = Instant.parse("2026-03-03T09:00:00Z");
+        Instant ownEnd = Instant.parse("2026-03-04T09:00:00Z");
+        CurrencyDetails existing = new CurrencyDetails();
+        existing.setClaimStartDate(ownStart);
+        existing.setClaimEndDate(ownEnd);
+
+        CurrencyDialog dialog = dialog("USD", existing, Set.of("USD"));
+
+        assertThat(claimStart(dialog).getValue()).isEqualTo(LocalDateTime.ofInstant(ownStart, ZONE));
+        assertThat(claimEnd(dialog).getValue()).isEqualTo(LocalDateTime.ofInstant(ownEnd, ZONE));
+    }
+
+    /** An event that predates per-currency windows: seed rather than leave blank (blank = no claims). */
+    @Test
+    void anExistingCurrencyWithNoWindow_isSeededFromTheEventWindow() {
+        CurrencyDetails existing = new CurrencyDetails();
+        existing.setPrizeValue(15);
+
+        CurrencyDialog dialog = dialog("USD", existing, Set.of("USD"));
+
+        assertThat(claimStart(dialog).getValue()).isEqualTo(LocalDateTime.ofInstant(EVENT_START, ZONE));
+        assertThat(claimEnd(dialog).getValue()).isEqualTo(LocalDateTime.ofInstant(EVENT_END, ZONE));
+    }
+
+    @Test
+    void aNewCurrency_onAnEventWithNoDatesYet_hasABlankWindow() {
+        CurrencyDialog dialog = new CurrencyDialog(
+            null, null, Set.of(), CurrencyDialog.EventWindow.EMPTY, ZONE, onSave);
+
+        assertThat(claimStart(dialog).getValue()).isNull();
+        assertThat(claimEnd(dialog).getValue()).isNull();
+    }
+
+    @Test
+    void save_withTheClaimEndBeforeTheStart_showsANotificationAndDoesNotCallBack() {
+        CurrencyDialog dialog = dialog(null, null, Set.of());
+
+        Select<String> code = byLabel(dialog, Select.class, "Currency code");
+        code.setValue("USD");
+        claimEnd(dialog).setValue(claimStart(dialog).getValue().minusDays(1));
+
+        byText(dialog, "Save").click();
+
+        notifications.verify(() -> Notification.show("Prize claim end must be after the start"));
+        verifyNoInteractions(onSave);
+    }
+
     @Test
     void whenEveryCurrencyIsAlreadyTaken_theCodeFieldIsInvalid() {
-        CurrencyDialog dialog = new CurrencyDialog(null, null,
-            Set.of("AUD", "BRL", "CAD", "EUR", "GBP", "INR", "NZD", "USD"), onSave);
+        CurrencyDialog dialog = dialog(null, null,
+            Set.of("AUD", "BRL", "CAD", "EUR", "GBP", "INR", "NZD", "USD"));
 
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         assertThat(code.isInvalid()).isTrue();

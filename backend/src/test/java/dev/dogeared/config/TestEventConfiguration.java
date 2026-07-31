@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import jakarta.annotation.PostConstruct;
 
@@ -28,9 +30,14 @@ public class TestEventConfiguration {
                 "UTC" // timezone
             );
 
-            // Set prize claim dates
-            testEvent.setPrizeClaimStartDate(Instant.parse("2024-01-01T00:00:00Z"));
-            testEvent.setPrizeClaimEndDate(Instant.parse("2030-12-31T23:59:59Z"));
+            // The claim window hangs off the currency, so the test event needs one to be claimable.
+            EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+            usd.seteGifterProductId("MGWGCPB");
+            usd.setPrizeValue(15);
+            usd.setRegions(java.util.List.of("United States of America"));
+            usd.setClaimStartDate(Instant.parse("2024-01-01T00:00:00Z"));
+            usd.setClaimEndDate(Instant.parse("2030-12-31T23:59:59Z"));
+            testEvent.setCurrencies(new LinkedHashMap<>(Map.of("USD", usd)));
 
             // Store in Redis with keys for both localhost and test:event hostnames
             String eventPrefix = KeyStorePrefix.EVENT.toString();

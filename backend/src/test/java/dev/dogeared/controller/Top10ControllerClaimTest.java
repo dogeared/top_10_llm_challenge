@@ -336,8 +336,8 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            eventDetails.setPrizeClaimStartDate(null);
-            eventDetails.setPrizeClaimEndDate(null);
+            eventDetails.getCurrencies().get("USD").setClaimStartDate(null);
+            eventDetails.getCurrencies().get("USD").setClaimEndDate(null);
             lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
             lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
@@ -368,7 +368,7 @@ class Top10ControllerClaimTest {
             lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
 
             EventDetails eventDetails = createValidEventDetails();
-            eventDetails.setPrizeClaimStartDate(null);
+            eventDetails.getCurrencies().get("USD").setClaimStartDate(null);
             lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
             lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
@@ -400,7 +400,8 @@ class Top10ControllerClaimTest {
 
             EventDetails eventDetails = createValidEventDetails();
             // Set start date to tomorrow
-            eventDetails.setPrizeClaimStartDate(Instant.now().plus(1, ChronoUnit.DAYS));
+            eventDetails.getCurrencies().get("USD")
+                .setClaimStartDate(Instant.now().plus(1, ChronoUnit.DAYS));
             lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
             lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
@@ -432,7 +433,8 @@ class Top10ControllerClaimTest {
 
             EventDetails eventDetails = createValidEventDetails();
             // Set end date to yesterday
-            eventDetails.setPrizeClaimEndDate(Instant.now().minus(1, ChronoUnit.DAYS));
+            eventDetails.getCurrencies().get("USD")
+                .setClaimEndDate(Instant.now().minus(1, ChronoUnit.DAYS));
             lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
             lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
 
@@ -441,6 +443,74 @@ class Top10ControllerClaimTest {
                 Instant.now().toString(),
                 "valid-token",
                 "USD",
+                VALID_GITHUB_URL
+            );
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+
+            VerificationException exception = assertThrows(
+                VerificationException.class,
+                () -> controller.claim(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Prize claiming has ended"));
+        }
+
+        @Test
+        void shouldFail_WhenClaimCurrencyIsNotOnTheEvent() {
+            ClaimRequestDto request = new ClaimRequestDto();
+            request.setClaimId("valid-claim-id");
+            request.setClaimToken("valid-token");
+
+            HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+
+            EventDetails eventDetails = createValidEventDetails();   // USD only
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+
+            ClaimRecord claimRecord = new ClaimRecord(
+                "valid-claim-id",
+                Instant.now().toString(),
+                "valid-token",
+                "EUR",
+                VALID_GITHUB_URL
+            );
+            lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
+
+            VerificationException exception = assertThrows(
+                VerificationException.class,
+                () -> controller.claim(mockRequest, request)
+            );
+
+            assertTrue(exception.getMessage().contains("Prize claim dates are not configured"));
+        }
+
+        @Test
+        void shouldUseTheWindowOfTheClaimsOwnCurrency_notAnotherCurrencysWindow() {
+            ClaimRequestDto request = new ClaimRequestDto();
+            request.setClaimId("valid-claim-id");
+            request.setClaimToken("valid-token");
+
+            HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+            lenient().when(mockRequest.getServerName()).thenReturn("test-event.example.com");
+
+            // USD is still open; EUR closed yesterday. A EUR claim must be rejected on EUR's window
+            // even though the event has an open currency.
+            EventDetails eventDetails = createValidEventDetails();
+            EventDetails.CurrencyDetails eur = new EventDetails.CurrencyDetails();
+            eur.seteGifterProductId("456");
+            eur.setPrizeValue(25);
+            eur.setClaimStartDate(Instant.now().minus(7, ChronoUnit.DAYS));
+            eur.setClaimEndDate(Instant.now().minus(1, ChronoUnit.DAYS));
+            eventDetails.getCurrencies().put("EUR", eur);
+            lenient().when(eventService.getEventDetails(anyString())).thenReturn(eventDetails);
+            lenient().when(tokenService.isTokenValid("valid-token")).thenReturn(true);
+
+            ClaimRecord claimRecord = new ClaimRecord(
+                "valid-claim-id",
+                Instant.now().toString(),
+                "valid-token",
+                "EUR",
                 VALID_GITHUB_URL
             );
             lenient().when(redisJsonService.get(anyString(), eq(ClaimRecord.class))).thenReturn(claimRecord);
@@ -643,8 +713,6 @@ class Top10ControllerClaimTest {
         EventDetails eventDetails = new EventDetails();
         eventDetails.setStartDate(Instant.now().minus(7, ChronoUnit.DAYS));
         eventDetails.setEndDate(Instant.now().plus(7, ChronoUnit.DAYS));
-        eventDetails.setPrizeClaimStartDate(Instant.now().minus(7, ChronoUnit.DAYS));
-        eventDetails.setPrizeClaimEndDate(Instant.now().plus(7, ChronoUnit.DAYS));
         eventDetails.setMaxPrizes(100);
         eventDetails.setClaimedPrizes(10);
         eventDetails.setTimezone("America/New_York");
@@ -655,6 +723,8 @@ class Top10ControllerClaimTest {
         usdConfig.setPrizeValue(25);
         usdConfig.setCulture("en-US");
         usdConfig.setRegions(List.of("US", "CA"));
+        usdConfig.setClaimStartDate(Instant.now().minus(7, ChronoUnit.DAYS));
+        usdConfig.setClaimEndDate(Instant.now().plus(7, ChronoUnit.DAYS));
         currencies.put("USD", usdConfig);
 
         eventDetails.setCurrencies(currencies);

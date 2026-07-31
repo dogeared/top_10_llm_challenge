@@ -21,6 +21,7 @@ import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.RedisJsonService;
 import dev.dogeared.service.SCMUserValidation;
 import dev.dogeared.service.TokenService;
@@ -157,14 +158,19 @@ public class Top10Controller {
         // Generate new claimId and claimToken
         String claimId = tokenService.generateUniqueClaimId();
 
-        if (eventDetails.getPrizeClaimEndDate() == null) {
-            log.error("Prize claim end date is not configured for event");
-            throw new IllegalStateException("Prize claim end date is not configured for this event");
+        // The claim token expires with the window of the currency the player chose (validated in
+        // step 8), so it can't outlive the deadline it will be checked against at /api/claim.
+        PrizeClaimWindows.Window window =
+            PrizeClaimWindows.forCurrency(eventDetails, completionRecord.currency());
+        if (!window.isConfigured()) {
+            log.error("Prize claim window is not configured for currency {}", completionRecord.currency());
+            throw new IllegalStateException(
+                "Prize claim dates are not configured for currency " + completionRecord.currency());
         }
 
         String claimToken = tokenService.generateClaimToken(
             claimId,
-            Date.from(eventDetails.getPrizeClaimEndDate())
+            Date.from(window.end())
         );
 
         // Store claim record in Redis with key: claim:<event>:<claimId>.
@@ -222,8 +228,8 @@ public class Top10Controller {
             .replaceAll("\\{\\{claim-id\\}\\}", claimId)
             .replaceAll("\\{\\{claim-token\\}\\}", claimToken)
             .replace("{{currency}}", completionRecord.currency())
-            .replace("{{event.claim-start}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone()))
-            .replace("{{event.claim-end}}", DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone()));
+            .replace("{{event.claim-start}}", DateFormatter.formatInstant(window.start(), eventDetails.getTimezone()))
+            .replace("{{event.claim-end}}", DateFormatter.formatInstant(window.end(), eventDetails.getTimezone()));
 
         return ResponseEntity
             .status(HttpStatus.OK)
@@ -262,16 +268,20 @@ public class Top10Controller {
             throw new VerificationException("Claim token mismatch");
         }
 
+        // The window belongs to the currency on the claim record — the one chosen at /api/proof —
+        // not to the event, so two players on the same event can have different deadlines.
         Instant now = Instant.now();
-        if (eventDetails.getPrizeClaimStartDate() == null || eventDetails.getPrizeClaimEndDate() == null) {
-            throw new VerificationException("Prize claim dates are not configured for this event");
+        PrizeClaimWindows.Window window =
+            PrizeClaimWindows.forCurrency(eventDetails, claimRecord.getCurrency());
+        if (!window.isConfigured()) {
+            throw new VerificationException("Prize claim dates are not configured for this currency");
         }
-        if (now.isBefore(eventDetails.getPrizeClaimStartDate())) {
-            String formattedStartDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimStartDate(), eventDetails.getTimezone());
+        if (now.isBefore(window.start())) {
+            String formattedStartDate = DateFormatter.formatInstant(window.start(), eventDetails.getTimezone());
             throw new VerificationException("Prize claiming has not started yet. Please try again after " + formattedStartDate);
         }
-        if (now.isAfter(eventDetails.getPrizeClaimEndDate())) {
-            String formattedEndDate = DateFormatter.formatInstant(eventDetails.getPrizeClaimEndDate(), eventDetails.getTimezone());
+        if (now.isAfter(window.end())) {
+            String formattedEndDate = DateFormatter.formatInstant(window.end(), eventDetails.getTimezone());
             throw new VerificationException("Prize claiming has ended. The deadline was " + formattedEndDate);
         }
 

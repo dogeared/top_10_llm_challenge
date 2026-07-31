@@ -45,12 +45,6 @@ public class Event {
     @Column(name = "end_date")
     private Instant endDate;
 
-    @Column(name = "prize_claim_start_date")
-    private Instant prizeClaimStartDate;
-
-    @Column(name = "prize_claim_end_date")
-    private Instant prizeClaimEndDate;
-
     @Column(name = "timezone")
     private String timezone;
 
@@ -132,16 +126,26 @@ public class Event {
         @Column(name = "regions")
         private String regions;
 
+        // When prizes in this currency can be claimed (see EventDetails.CurrencyDetails).
+        @Column(name = "claim_start_date")
+        private Instant claimStartDate;
+
+        @Column(name = "claim_end_date")
+        private Instant claimEndDate;
+
         protected CurrencyRow() {
         }
 
         public CurrencyRow(String code, String egifterProductId, Integer prizeValue,
-                           String culture, String regions) {
+                           String culture, String regions,
+                           Instant claimStartDate, Instant claimEndDate) {
             this.code = code;
             this.egifterProductId = egifterProductId;
             this.prizeValue = prizeValue;
             this.culture = culture;
             this.regions = regions;
+            this.claimStartDate = claimStartDate;
+            this.claimEndDate = claimEndDate;
         }
 
         public String getCode() {
@@ -162,6 +166,14 @@ public class Event {
 
         public String getRegions() {
             return regions;
+        }
+
+        public Instant getClaimStartDate() {
+            return claimStartDate;
+        }
+
+        public Instant getClaimEndDate() {
+            return claimEndDate;
         }
     }
 
@@ -205,22 +217,6 @@ public class Event {
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
-    }
-
-    public Instant getPrizeClaimStartDate() {
-        return prizeClaimStartDate;
-    }
-
-    public void setPrizeClaimStartDate(Instant prizeClaimStartDate) {
-        this.prizeClaimStartDate = prizeClaimStartDate;
-    }
-
-    public Instant getPrizeClaimEndDate() {
-        return prizeClaimEndDate;
-    }
-
-    public void setPrizeClaimEndDate(Instant prizeClaimEndDate) {
-        this.prizeClaimEndDate = prizeClaimEndDate;
     }
 
     public String getTimezone() {

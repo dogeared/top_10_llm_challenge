@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -71,6 +72,31 @@ class EventServiceTest {
 
         assertThat(result).isSameAs(fromRedis);
         verify(eventStore).save("e", fromRedis);   // lazy read-through backfill
+    }
+
+    @Test
+    void getEventDetails_fansAPre450EventLevelClaimWindowOntoItsCurrencies() {
+        // The window is per currency as of 4.5.0, but Redis still holds events that stored one
+        // event-level pair. Without the fan-out the backfilled event would have no window at all
+        // and every claim on a live event would start failing at the deploy.
+        Instant claimStart = Instant.parse("2026-03-02T14:00:00Z");
+        Instant claimEnd = Instant.parse("2026-03-06T22:30:00Z");
+        EventDetails legacy = active(10, 5);
+        legacy.setLegacyPrizeClaimStartDate(claimStart);
+        legacy.setLegacyPrizeClaimEndDate(claimEnd);
+        legacy.setCurrencies(new java.util.LinkedHashMap<>(
+            Map.of("USD", new EventDetails.CurrencyDetails())));
+        when(eventStore.find("legacy")).thenReturn(Optional.empty());
+        when(redisJsonService.get("event:legacy", EventDetails.class)).thenReturn(legacy);
+
+        EventDetails result = withFallback().getEventDetails("legacy");
+
+        PrizeClaimWindows.Window window = PrizeClaimWindows.forCurrency(result, "USD");
+        assertThat(window.isConfigured()).isTrue();
+        assertThat(window.start()).isEqualTo(claimStart);
+        assertThat(window.end()).isEqualTo(claimEnd);
+        // The backfill must persist the fanned-out window, not the empty currency.
+        verify(eventStore).save("legacy", legacy);
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.dogeared.admin.ui;
 
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.notification.Notification;
@@ -11,6 +12,10 @@ import com.vaadin.flow.component.textfield.TextField;
 import dev.dogeared.model.CurrencyDefaults;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -23,17 +28,26 @@ import java.util.function.BiConsumer;
  * <p>The code is chosen from {@link CurrencyDefaults}, which also supplies the eGifter product ID
  * (read-only -- it is a property of the currency, not something to be typed) and seeds the regions,
  * which stay editable so an event can run in a subset of them.
+ *
+ * <p>The prize-claim window lives here rather than on the event: currencies can have different
+ * fulfilment deadlines. A new currency's window is seeded from the event's start/end dates -- the
+ * usual case -- and can then be narrowed per currency.
  */
 public class CurrencyDialog extends Dialog {
 
     /**
-     * @param existingCode the currency being edited, or null to add a new one
-     * @param takenCodes   codes already on the event; excluded from the dropdown when adding, so a
-     *                     new entry can't silently overwrite an existing one
+     * @param existingCode  the currency being edited, or null to add a new one
+     * @param takenCodes    codes already on the event; excluded from the dropdown when adding, so a
+     *                      new entry can't silently overwrite an existing one
+     * @param window        the event's start/end dates, mirrored onto a NEW currency's claim window
+     * @param displayZone   the event's timezone; claim times are entered and shown as wall-clock in
+     *                      it and stored as UTC instants, matching the event date fields
      */
     public CurrencyDialog(String existingCode,
                           CurrencyDetails existing,
                           Set<String> takenCodes,
+                          EventWindow window,
+                          ZoneId displayZone,
                           BiConsumer<String, CurrencyDetails> onSave) {
         boolean isNew = existingCode == null;
         setHeaderTitle(isNew ? "Add currency" : "Edit currency " + existingCode);
@@ -49,6 +63,10 @@ public class CurrencyDialog extends Dialog {
         prizeValue.setHelperText("Whole currency units — 15 = $15, not cents");
         TextField culture = new TextField("Culture");
         TextField regions = new TextField("Regions (comma-separated)");
+        String zoneLabel = displayZone == null ? "UTC" : displayZone.getId();
+        DateTimePicker claimStart = new DateTimePicker("Prize claim start (" + zoneLabel + ")");
+        DateTimePicker claimEnd = new DateTimePicker("Prize claim end (" + zoneLabel + ")");
+        claimEnd.setHelperText("Claims in this currency are rejected outside this window");
 
         CurrencyDetails source = existing != null ? existing : new CurrencyDetails();
 
@@ -91,7 +109,17 @@ public class CurrencyDialog extends Dialog {
         }
         culture.setValue(nz(source.getCulture()));
 
-        FormLayout form = new FormLayout(code, productId, prizeValue, culture, regions);
+        // Mirror the event window onto a new currency. Also fills a stored currency that has no
+        // window yet (an event that predates per-currency dates), rather than leaving it blank --
+        // blank dates reject every claim, and the admin can still overwrite what they see here.
+        EventWindow seed = window == null ? EventWindow.EMPTY : window;
+        claimStart.setValue(toLocalDateTime(
+            source.getClaimStartDate() != null ? source.getClaimStartDate() : seed.start(), displayZone));
+        claimEnd.setValue(toLocalDateTime(
+            source.getClaimEndDate() != null ? source.getClaimEndDate() : seed.end(), displayZone));
+
+        FormLayout form = new FormLayout(
+            code, productId, prizeValue, culture, regions, claimStart, claimEnd);
         add(form);
 
         Button save = new Button("Save", e -> {
@@ -100,17 +128,43 @@ public class CurrencyDialog extends Dialog {
                 Notification.show("Currency code is required");
                 return;
             }
+            LocalDateTime start = claimStart.getValue();
+            LocalDateTime end = claimEnd.getValue();
+            if (start != null && end != null && !end.isAfter(start)) {
+                Notification.show("Prize claim end must be after the start");
+                return;
+            }
             CurrencyDetails out = new CurrencyDetails();
             out.seteGifterProductId(emptyToNull(productId.getValue()));
             out.setPrizeValue(prizeValue.getValue());
             out.setCulture(emptyToNull(culture.getValue()));
             out.setRegions(parseRegions(regions.getValue()));
+            out.setClaimStartDate(toInstant(start, displayZone));
+            out.setClaimEndDate(toInstant(end, displayZone));
             onSave.accept(c.trim().toUpperCase(), out);
             close();
         });
         save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         Button cancel = new Button("Cancel", e -> close());
         getFooter().add(cancel, save);
+    }
+
+    /** The event's start/end dates — what a new currency's claim window is seeded from. */
+    public record EventWindow(Instant start, Instant end) {
+        public static final EventWindow EMPTY = new EventWindow(null, null);
+    }
+
+    // Wall-clock in the event's zone <-> UTC instant, matching how EventsTab stores the event dates.
+    private static LocalDateTime toLocalDateTime(Instant instant, ZoneId zone) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, zoneOrUtc(zone));
+    }
+
+    private static Instant toInstant(LocalDateTime ldt, ZoneId zone) {
+        return ldt == null ? null : ldt.atZone(zoneOrUtc(zone)).toInstant();
+    }
+
+    private static ZoneId zoneOrUtc(ZoneId zone) {
+        return zone == null ? ZoneOffset.UTC : zone;
     }
 
     private static String productIdFor(String code, String storedFallback) {

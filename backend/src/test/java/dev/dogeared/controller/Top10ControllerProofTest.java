@@ -120,17 +120,15 @@ class Top10ControllerProofTest {
             java.time.Instant.now().plusSeconds(3600),
             "UTC");
 
-        // Set prize claim dates (required for proof endpoint)
-        mockEventDetails.setPrizeClaimStartDate(java.time.Instant.now().minusSeconds(1800)); // started 30 min ago
-        mockEventDetails.setPrizeClaimEndDate(java.time.Instant.now().plusSeconds(7200)); // ends in 2 hours
-
-        // Add currencies to EventDetails
+        // Add currencies to EventDetails, each carrying its own claim window (required for proof)
         Map<String, EventDetails.CurrencyDetails> currencies = new java.util.HashMap<>();
         EventDetails.CurrencyDetails usdCurrency = new EventDetails.CurrencyDetails();
         usdCurrency.setPrizeValue(15);
         usdCurrency.seteGifterProductId("test-product-id");
         usdCurrency.setCulture("en-US");
         usdCurrency.setRegions(List.of("US", "CA"));
+        usdCurrency.setClaimStartDate(java.time.Instant.now().minusSeconds(1800)); // started 30 min ago
+        usdCurrency.setClaimEndDate(java.time.Instant.now().plusSeconds(7200));    // ends in 2 hours
         currencies.put("USD", usdCurrency);
         mockEventDetails.setCurrencies(currencies);
 

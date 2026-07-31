@@ -77,8 +77,6 @@ public class EventStore {
         e.setClaimedPrizes(d.getClaimedPrizes() == null ? 0 : d.getClaimedPrizes());
         e.setStartDate(d.getStartDate());
         e.setEndDate(d.getEndDate());
-        e.setPrizeClaimStartDate(d.getPrizeClaimStartDate());
-        e.setPrizeClaimEndDate(d.getPrizeClaimEndDate());
         e.setTimezone(d.getTimezone());
         e.setCustomDomain(d.getCustomDomain());
         e.setTermsAndConditionsUrl(d.getTermsAndConditionsUrl());
@@ -95,7 +93,7 @@ public class EventStore {
         if (d.getCurrencies() != null) {
             d.getCurrencies().forEach((code, c) -> rows.add(new Event.CurrencyRow(
                 code, c.geteGifterProductId(), c.getPrizeValue(), c.getCulture(),
-                joinRegions(c.getRegions()))));
+                joinRegions(c.getRegions()), c.getClaimStartDate(), c.getClaimEndDate())));
         }
         e.getCurrencies().clear();
         e.getCurrencies().addAll(rows);
@@ -107,8 +105,6 @@ public class EventStore {
         d.setClaimedPrizes(e.getClaimedPrizes());
         d.setStartDate(e.getStartDate());
         d.setEndDate(e.getEndDate());
-        d.setPrizeClaimStartDate(e.getPrizeClaimStartDate());
-        d.setPrizeClaimEndDate(e.getPrizeClaimEndDate());
         d.setTimezone(e.getTimezone());
         d.setCustomDomain(e.getCustomDomain());
         d.setTermsAndConditionsUrl(e.getTermsAndConditionsUrl());
@@ -131,6 +127,8 @@ public class EventStore {
                     c.setPrizeValue(row.getPrizeValue());
                     c.setCulture(row.getCulture());
                     c.setRegions(splitRegions(row.getRegions()));
+                    c.setClaimStartDate(row.getClaimStartDate());
+                    c.setClaimEndDate(row.getClaimEndDate());
                     currencies.put(row.getCode(), c);
                 });
             d.setCurrencies(currencies);

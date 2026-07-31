@@ -98,6 +98,21 @@ class OwaspOrderingControllerBranchesTest {
         return new EventDetails(maxPrizes, claimedPrizes, now.minusSeconds(3600), now.plusSeconds(3600), "UTC");
     }
 
+    /**
+     * An active event with one claimable currency. The claim window hangs off the currency now, so
+     * an event with no currencies has no window at all — which is what {@link #activeEvent} gives.
+     */
+    private static EventDetails claimableEvent(int maxPrizes, int claimedPrizes) {
+        EventDetails event = activeEvent(maxPrizes, claimedPrizes);
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.seteGifterProductId("MGWGCPB");
+        usd.setPrizeValue(15);
+        usd.setClaimStartDate(Instant.now().minusSeconds(3600));
+        usd.setClaimEndDate(Instant.now().plusSeconds(3600));
+        event.setCurrencies(new LinkedHashMap<>(Map.of("USD", usd)));
+        return event;
+    }
+
     // --- submitOrder: valid token, but no (or empty) cached order ---
 
     @Test
@@ -152,7 +167,7 @@ class OwaspOrderingControllerBranchesTest {
     @Test
     void submitOrder_WithCorrectOrderButMissingPrizeClaimEndDate_ShouldThrowIllegalStateException() {
         String eventName = "branch-no-claim-date";
-        storeEvent(eventName, activeEvent(100, 0)); // prizeClaimEndDate left unset
+        storeEvent(eventName, activeEvent(100, 0)); // no currencies, so no claim window anywhere
 
         HttpServletRequest mockRequest = mockRequestForHost(eventName);
         var challengeResponse = controller.getChallenge(mockRequest);
@@ -173,8 +188,7 @@ class OwaspOrderingControllerBranchesTest {
     @Test
     void submitOrder_WithPublicMachineMode_ShouldReturnPickupUrlsAndHideCompletionToken() {
         String eventName = "branch-public-machine";
-        EventDetails event = activeEvent(100, 0);
-        event.setPrizeClaimEndDate(Instant.now().plusSeconds(3600));
+        EventDetails event = claimableEvent(100, 0);
         event.setPublicMachineMode(true);
         storeEvent(eventName, event);
 
@@ -213,8 +227,8 @@ class OwaspOrderingControllerBranchesTest {
         assertFalse(body.contains("Support:"));
         // maxPrizes=100, claimedPrizes=0 -> prizesLeft=100 (plural wording).
         assertTrue(body.contains("There are 100 prizes remaining."));
-        // No currencies configured on the default test event.
-        assertTrue(body.contains("N/A"));
+        // The default test event carries the one USD currency it needs to be claimable.
+        assertTrue(body.contains("USD: United States of America"));
     }
 
     @Test

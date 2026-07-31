@@ -35,6 +35,8 @@ class EventStoreTest {
         usd.setPrizeValue(15);
         usd.setCulture("en-US");
         usd.setRegions(List.of("United States of America"));
+        usd.setClaimStartDate(Instant.parse("2026-07-16T14:00:00Z"));
+        usd.setClaimEndDate(Instant.parse("2026-07-20T03:59:00Z"));
         d.setCurrencies(Map.of("USD", usd));
         d.setTimezone("America/New_York");
         d.setMaxLevel(4);
@@ -60,6 +62,8 @@ class EventStoreTest {
         assertThat(usd.geteGifterProductId()).isEqualTo("MGWGCPB");
         assertThat(usd.getPrizeValue()).isEqualTo(15);
         assertThat(usd.getRegions()).containsExactly("United States of America");
+        assertThat(usd.getClaimStartDate()).isEqualTo(Instant.parse("2026-07-16T14:00:00Z"));
+        assertThat(usd.getClaimEndDate()).isEqualTo(Instant.parse("2026-07-20T03:59:00Z"));
     }
 
     @Test

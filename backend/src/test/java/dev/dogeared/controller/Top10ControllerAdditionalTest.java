@@ -108,15 +108,14 @@ class Top10ControllerAdditionalTest {
         mockEventDetails = new EventDetails(
             100, 50, Instant.now().minusSeconds(3600), Instant.now().plusSeconds(3600), "UTC"
         );
-        mockEventDetails.setPrizeClaimStartDate(Instant.now().minusSeconds(1800));
-        mockEventDetails.setPrizeClaimEndDate(Instant.now().plusSeconds(7200));
-
         Map<String, EventDetails.CurrencyDetails> currencies = new java.util.HashMap<>();
         EventDetails.CurrencyDetails usdCurrency = new EventDetails.CurrencyDetails();
         usdCurrency.setPrizeValue(15);
         usdCurrency.seteGifterProductId("test-product-id");
         usdCurrency.setCulture("en-US");
         usdCurrency.setRegions(List.of("US", "CA"));
+        usdCurrency.setClaimStartDate(Instant.now().minusSeconds(1800));
+        usdCurrency.setClaimEndDate(Instant.now().plusSeconds(7200));
         currencies.put("USD", usdCurrency);
         mockEventDetails.setCurrencies(currencies);
 
@@ -169,7 +168,7 @@ class Top10ControllerAdditionalTest {
         verify(mockSCMUserValidation, org.mockito.Mockito.never()).isAccountOldEnough(anyString(), org.mockito.ArgumentMatchers.anyInt());
     }
 
-    // --- proof(): unconfigured prizeClaimEndDate guard ---
+    // --- proof(): unconfigured claim window guard (on the chosen currency) ---
 
     @Test
     void proof_throwsIllegalState_whenPrizeClaimEndDateIsNotConfigured() throws Exception {
@@ -184,7 +183,7 @@ class Top10ControllerAdditionalTest {
 
         // Validation only checks startDate/endDate, not the prize-claim window, so
         // this is reachable even though getValidatedEventDetails already ran.
-        mockEventDetails.setPrizeClaimEndDate(null);
+        mockEventDetails.getCurrencies().get("USD").setClaimEndDate(null);
 
         CompleteSubmissionRequest request = new CompleteSubmissionRequest();
         request.setVerifyUrl(VALID_GITHUB_URL);
@@ -194,7 +193,7 @@ class Top10ControllerAdditionalTest {
             () -> controller.proof(mockRequest(), request)
         );
 
-        assertTrue(exception.getMessage().contains("Prize claim end date is not configured"));
+        assertTrue(exception.getMessage().contains("Prize claim dates are not configured for currency USD"));
     }
 
     // --- proof(): claimPrize failure is swallowed ---

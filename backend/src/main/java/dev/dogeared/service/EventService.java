@@ -183,7 +183,12 @@ public class EventService {
 
     private EventDetails readFromRedis(String eventName) {
         try {
-            return redisJsonService.get(redisKey(eventName), EventDetails.class);
+            EventDetails details = redisJsonService.get(redisKey(eventName), EventDetails.class);
+            // A pre-4.5.0 event stored one claim window for the whole event. Push it down onto the
+            // currencies before anyone reads a window off them, or the backfill to Postgres would
+            // persist currencies with no window at all and every claim would be rejected.
+            PrizeClaimWindows.applyLegacyEventWindow(details);
+            return details;
         } catch (RuntimeException e) {
             log.error("Error retrieving/parsing event details from Redis for event: {}", eventName, e);
             throw new InvalidEventException(

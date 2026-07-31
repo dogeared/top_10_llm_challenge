@@ -45,8 +45,8 @@ class EventsTabTest {
 
     /**
      * Simulate typing. {@code setValue} is a programmatic write ({@code fromClient=false}), which
-     * the mirroring listeners deliberately ignore — only a human's keystrokes should re-derive the
-     * custom domain or the prize-claim window.
+     * the mirroring listener deliberately ignores — only a human's keystrokes should re-derive the
+     * custom domain.
      */
     private static void typeInto(TextField field, String value) {
         String old = field.getValue();

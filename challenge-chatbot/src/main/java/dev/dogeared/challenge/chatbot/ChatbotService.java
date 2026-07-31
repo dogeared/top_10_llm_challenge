@@ -5,6 +5,7 @@ import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.PickupRecord;
 import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.EventService;
+import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.TokenService;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -574,13 +575,16 @@ public class ChatbotService {
         if (eventDetails == null) {
             return "Event not found.";
         }
-        if (eventDetails.getPrizeClaimEndDate() == null) {
+        // The player hasn't picked a currency yet, so the token has to outlast every currency's
+        // window; /api/claim then enforces the chosen currency's own deadline.
+        Instant claimEnd = PrizeClaimWindows.latestEnd(eventDetails);
+        if (claimEnd == null) {
             return "Event prize-claim window is not configured.";
         }
 
         String completionId = tokenService.generateUniqueCompletionId();
         String completionToken = tokenService.generateCompletionToken(
-            completionId, Date.from(eventDetails.getPrizeClaimEndDate())
+            completionId, Date.from(claimEnd)
         );
         tokenService.storeCompletionToken(completionId, completionToken);
 
