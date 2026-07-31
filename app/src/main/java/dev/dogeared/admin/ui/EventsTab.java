@@ -9,6 +9,7 @@ import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.html.H3;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -112,8 +113,9 @@ public class EventsTab extends VerticalLayout {
     // did nothing until Save, and there was no obvious way back to creating one.
     private boolean editing;
 
-    // Working copy of the event's currencies, edited via CurrencyDialog.
-    private final Map<String, CurrencyDetails> currencies = new LinkedHashMap<>();
+    // Working copy of the event's currencies, edited via CurrencyDialog. Package-private (like the
+    // form fields) so tests can drive putCurrency and read the result without a browser.
+    final Map<String, CurrencyDetails> currencies = new LinkedHashMap<>();
     private final Grid<Map.Entry<String, CurrencyDetails>> currencyGrid = new Grid<>();
 
     // Name of the event currently loaded in the form; null means "new/unsaved".
@@ -368,10 +370,8 @@ public class EventsTab extends VerticalLayout {
             .setHeader("Prize value").setAutoWidth(true);
         currencyGrid.addColumn(entry -> entry.getValue().geteGifterProductId())
             .setHeader("eGifter product ID").setAutoWidth(true);
-        currencyGrid.addColumn(entry -> {
-            List<String> r = entry.getValue().getRegions();
-            return r == null ? "" : String.join(", ", r);
-        }).setHeader("Regions").setAutoWidth(true);
+        currencyGrid.addComponentColumn(entry -> regionsCell(entry.getValue()))
+            .setHeader("Regions").setFlexGrow(1).setWidth("18em");
         // The claim window is per currency now, so it has to be visible without opening each row —
         // an unset window rejects every claim in that currency.
         currencyGrid.addColumn(entry -> formatClaimDate(entry.getValue().getClaimStartDate()))
@@ -411,6 +411,19 @@ public class EventsTab extends VerticalLayout {
             toInstant(startDate.getValue()), toInstant(endDate.getValue()));
         new CurrencyDialog(code, details, currencies.keySet(), window, displayZone(), this::putCurrency)
             .open();
+    }
+
+    /**
+     * Regions is the one long column — EUR carries nine countries. Rendered as a wrapping Span
+     * rather than an auto-width text column: auto-width sizes to the longest single line, which
+     * pushed the claim dates and the row buttons off behind a horizontal scrollbar. Package-private
+     * so the wrapping can be asserted without rendering the grid in a browser.
+     */
+    static Span regionsCell(CurrencyDetails details) {
+        List<String> regions = details.getRegions();
+        Span cell = new Span(regions == null ? "" : String.join(", ", regions));
+        cell.getStyle().set("white-space", "normal");   // grid cells are nowrap by default
+        return cell;
     }
 
     /** Claim bounds in the event's zone; blank when unset, which is what rejects claims. */
@@ -689,8 +702,29 @@ public class EventsTab extends VerticalLayout {
         refreshCurrencyGrid();
     }
 
-    private void putCurrency(String code, CurrencyDetails details) {
+    /**
+     * Commit one currency from the dialog. With "apply to all" ticked, its claim window is copied
+     * onto every OTHER currency on the event — only the window, never the rest of their config. Like
+     * every other edit here it lands in the working map, so Cancel still discards it.
+     */
+    void putCurrency(String code, CurrencyDetails details, boolean applyWindowToAll) {
         currencies.put(code, details);
+        if (applyWindowToAll) {
+            int updated = 0;
+            for (Map.Entry<String, CurrencyDetails> entry : currencies.entrySet()) {
+                if (entry.getKey().equals(code)) {
+                    continue;
+                }
+                entry.getValue().setClaimStartDate(details.getClaimStartDate());
+                entry.getValue().setClaimEndDate(details.getClaimEndDate());
+                updated++;
+            }
+            // Silence would be wrong here: this edited rows the admin wasn't looking at.
+            if (updated > 0) {
+                Notification.show("Applied " + code + "'s claim window to "
+                    + updated + " other " + (updated == 1 ? "currency" : "currencies"));
+            }
+        }
         refreshCurrencyGrid();
     }
 
