@@ -202,10 +202,12 @@ public class PickupController {
     /**
      * Whether the page should claim for the player rather than waiting for a tap.
      *
-     * <p>On a public-machine event the player has already been handed off to their own phone, so the
-     * "Claim Prize" tap adds a step without adding a decision — there is nothing to choose and the
-     * window is either open or it isn't. So: claim automatically once proof is in and the window for
-     * this claim's currency is open, and go straight to the gift-card link.
+     * <p>Once proof is in and the window for this claim's currency is open, the "Claim Prize" tap
+     * adds a step without adding a decision — there is nothing to choose and the window is either
+     * open or it isn't. So claim and go straight to the gift-card link. This applies in every mode,
+     * not just public-machine events: the pickup wizard always runs on the player's own device (a
+     * kiosk hands off by QR, a personal device opens the link directly), so the situation is the
+     * same either way.
      *
      * <p>Deliberately false when the window is shut, rather than letting the page fire and surface
      * the rejection: outside the window a claim cannot succeed, and the manual button already
@@ -220,9 +222,6 @@ public class PickupController {
         }
         try {
             EventDetails event = eventService.getEventDetails(eventName);
-            if (!Boolean.TRUE.equals(event.getPublicMachineMode())) {
-                return false;
-            }
             ClaimRecord claim = tokenService.getClaimRecord(eventName, claimId);
             if (claim == null) {
                 return false;

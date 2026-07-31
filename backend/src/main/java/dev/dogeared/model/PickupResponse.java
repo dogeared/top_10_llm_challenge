@@ -22,9 +22,9 @@ public record PickupResponse(
     // card claim link and lock step 4.
     String claimResponse,
     // True when the page should claim the prize for the player instead of
-    // waiting for a tap: public-machine events, once proof is in and the
-    // claim window for THIS claim's currency is open. Server-decided — the
-    // page can't know the window, and /api/claim revalidates it anyway, so
-    // a tampered false/true only costs the player the automatic step.
+    // waiting for a tap: proof is in and the claim window for THIS claim's
+    // currency is open. Server-decided — the page can't know the window, and
+    // /api/claim revalidates it anyway, so a tampered false/true only costs
+    // the player the automatic step.
     boolean autoClaim
 ) {}

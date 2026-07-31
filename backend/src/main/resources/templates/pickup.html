@@ -144,9 +144,9 @@
         <section class="card" id="claim-card" hidden>
             <h2><span class="step-num">4</span> <span id="claim-title">Claim your gift card</span></h2>
             <p class="help" id="claim-help">Verified! Submit the claim JSON below to <code class="inline">/api/claim</code> to redeem your gift card.</p>
-            <!-- Hidden on public-machine events, where the prize is claimed for the player as soon
-                 as step 4 is reached: there is nothing to decide, so the JSON and the button would
-                 just be a step between them and their gift card. -->
+            <!-- Hidden when the prize is claimed for the player as soon as step 4 is reached (the
+                 usual case — see autoClaim): there is nothing to decide, so the JSON and the button
+                 would just be a step between them and their gift card. -->
             <div id="claim-manual">
                 <div class="json-block">
                     <button type="button" class="json-copy" id="claim-copy-btn" aria-label="Copy claim JSON to clipboard">Copy</button>
@@ -485,7 +485,7 @@
 
             /**
              * Claim without waiting for a tap. Only ever reached when the server said the window is
-             * open for this claim's currency (public-machine events), but a claim can still fail for
+             * open for this claim's currency, but a claim can still fail for
              * reasons the page can't see — an already-won account, an eGifter error. Fall back to the
              * manual button in that case rather than stranding the player on a dead end.
              */

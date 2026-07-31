@@ -190,14 +190,13 @@ class PickupControllerTest {
         assertEquals("Your gift card claim link: ...", body.claimResponse());
     }
 
-    // --- autoClaim: public-machine events claim for the player once the window is open ---
+    // --- autoClaim: claim for the player once proof is in and the window is open ---
 
     private static final String TOKEN = "22222222222222222222222222222222";
 
-    /** An event with one currency whose claim window spans now, and the given public-machine mode. */
-    private EventDetails eventWithOpenWindow(boolean publicMachineMode) {
+    /** An event with one currency whose claim window spans now. */
+    private EventDetails eventWithOpenWindow() {
         EventDetails event = new EventDetails();
-        event.setPublicMachineMode(publicMachineMode);
         EventDetails.CurrencyDetails eur = new EventDetails.CurrencyDetails();
         eur.setClaimStartDate(Instant.now().minusSeconds(3600));
         eur.setClaimEndDate(Instant.now().plusSeconds(3600));
@@ -223,26 +222,36 @@ class PickupControllerTest {
     }
 
     @Test
-    void autoClaim_isTrueOnAPublicMachineEvent_whenProofIsInAndTheWindowIsOpen() {
+    void autoClaim_isTrueWhenProofIsInAndTheWindowIsOpen() {
         givenProofSubmitted();
-        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(true));
+        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow());
 
         assertTrue(autoClaimFor(TOKEN));
     }
 
+    /**
+     * Not gated on public-machine mode. The pickup wizard always runs on the player's own device —
+     * a kiosk hands off by QR, a personal device opens the link directly — so the tap is redundant
+     * either way. Both modes are asserted so re-adding a mode gate is a visible change.
+     */
     @Test
-    void autoClaim_isFalseWhenTheEventIsNotInPublicMachineMode() {
+    void autoClaim_isTrueInEitherMachineMode() {
         givenProofSubmitted();
-        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(false));
+        EventDetails personalDevice = eventWithOpenWindow();
+        personalDevice.setPublicMachineMode(false);
+        when(eventService.getEventDetails("demo")).thenReturn(personalDevice);
+        assertTrue(autoClaimFor(TOKEN), "personal-device event should still auto-claim");
 
-        // The player chose to run this on their own device; leave them the button.
-        assertFalse(autoClaimFor(TOKEN));
+        EventDetails kiosk = eventWithOpenWindow();
+        kiosk.setPublicMachineMode(true);
+        when(eventService.getEventDetails("demo")).thenReturn(kiosk);
+        assertTrue(autoClaimFor(TOKEN), "public-machine event should auto-claim");
     }
 
     @Test
     void autoClaim_isFalseBeforeTheWindowOpens() {
         givenProofSubmitted();
-        EventDetails event = eventWithOpenWindow(true);
+        EventDetails event = eventWithOpenWindow();
         event.getCurrencies().get("EUR").setClaimStartDate(Instant.now().plusSeconds(3600));
         when(eventService.getEventDetails("demo")).thenReturn(event);
 
@@ -252,7 +261,7 @@ class PickupControllerTest {
     @Test
     void autoClaim_isFalseAfterTheWindowCloses() {
         givenProofSubmitted();
-        EventDetails event = eventWithOpenWindow(true);
+        EventDetails event = eventWithOpenWindow();
         event.getCurrencies().get("EUR").setClaimEndDate(Instant.now().minusSeconds(1));
         when(eventService.getEventDetails("demo")).thenReturn(event);
 
@@ -263,7 +272,7 @@ class PickupControllerTest {
     @Test
     void autoClaim_readsTheWindowOfTheClaimsCurrency_notAnotherCurrencys() {
         givenProofSubmitted();   // claim record is in EUR
-        EventDetails event = eventWithOpenWindow(true);
+        EventDetails event = eventWithOpenWindow();
         event.getCurrencies().get("EUR").setClaimEndDate(Instant.now().minusSeconds(1));  // EUR shut
         EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();            // USD open
         usd.setClaimStartDate(Instant.now().minusSeconds(3600));
@@ -300,7 +309,7 @@ class PickupControllerTest {
     @Test
     void autoClaim_isFalseWhenTheClaimsCurrencyHasNoWindowConfigured() {
         givenProofSubmitted();
-        EventDetails event = eventWithOpenWindow(true);
+        EventDetails event = eventWithOpenWindow();
         event.getCurrencies().get("EUR").setClaimEndDate(null);
         when(eventService.getEventDetails("demo")).thenReturn(event);
 
@@ -311,7 +320,7 @@ class PickupControllerTest {
     void autoClaim_isFalseWhenTheClaimRecordIsGone() {
         givenProofSubmitted();
         when(tokenService.getClaimRecord("demo", "claim-uuid")).thenReturn(null);
-        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(true));
+        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow());
 
         assertFalse(autoClaimFor(TOKEN));
     }
