@@ -1,9 +1,13 @@
 package dev.dogeared.controller;
 
+import dev.dogeared.exception.InvalidEventException;
 import dev.dogeared.exception.VerificationException;
+import dev.dogeared.model.ClaimRecord;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.PickupClaimRef;
 import dev.dogeared.model.PickupRecord;
 import dev.dogeared.model.PickupResponse;
+import dev.dogeared.service.EventService;
 import dev.dogeared.service.QrCodeService;
 import dev.dogeared.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,12 +21,18 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,6 +40,7 @@ class PickupControllerTest {
 
     @Mock private TokenService tokenService;
     @Mock private HttpServletRequest request;
+    @Mock private EventService eventService;
 
     private QrCodeService qrCodeService;
     private PickupController controller;
@@ -37,7 +48,7 @@ class PickupControllerTest {
     @BeforeEach
     void setUp() {
         qrCodeService = new QrCodeService();
-        controller = new PickupController(tokenService, qrCodeService);
+        controller = new PickupController(tokenService, qrCodeService, eventService);
         // Default request: subdomain "demo" so EventUtils.getEventName returns "demo".
         lenient().when(request.getServerName()).thenReturn("demo.example.com");
         lenient().when(request.getRequestURL()).thenReturn(new StringBuffer("https://demo.example.com/qr-display"));
@@ -177,6 +188,147 @@ class PickupControllerTest {
         // gift card link so a returning player can still redeem.
         assertEquals("claim-uuid", body.claimId());
         assertEquals("Your gift card claim link: ...", body.claimResponse());
+    }
+
+    // --- autoClaim: public-machine events claim for the player once the window is open ---
+
+    private static final String TOKEN = "22222222222222222222222222222222";
+
+    /** An event with one currency whose claim window spans now, and the given public-machine mode. */
+    private EventDetails eventWithOpenWindow(boolean publicMachineMode) {
+        EventDetails event = new EventDetails();
+        event.setPublicMachineMode(publicMachineMode);
+        EventDetails.CurrencyDetails eur = new EventDetails.CurrencyDetails();
+        eur.setClaimStartDate(Instant.now().minusSeconds(3600));
+        eur.setClaimEndDate(Instant.now().plusSeconds(3600));
+        event.setCurrencies(new java.util.LinkedHashMap<>(Map.of("EUR", eur)));
+        return event;
+    }
+
+    /** Proof is in and unclaimed — the state in which autoClaim is decided. */
+    private void givenProofSubmitted() {
+        lenient().when(tokenService.getPickupRecord("demo", TOKEN))
+            .thenReturn(new PickupRecord("comp", "jwt", "EUR"));
+        lenient().when(tokenService.getPickupClaimRef("demo", "comp"))
+            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt", null));
+        lenient().when(tokenService.getClaimRecord("demo", "claim-uuid")).thenReturn(
+            new ClaimRecord("claim-uuid", Instant.now().toString(), "claim-jwt", "EUR",
+                "https://github.com/u/r"));
+    }
+
+    private boolean autoClaimFor(String token) {
+        PickupResponse body = controller.pickupData(request, token).getBody();
+        assertNotNull(body);
+        return body.autoClaim();
+    }
+
+    @Test
+    void autoClaim_isTrueOnAPublicMachineEvent_whenProofIsInAndTheWindowIsOpen() {
+        givenProofSubmitted();
+        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(true));
+
+        assertTrue(autoClaimFor(TOKEN));
+    }
+
+    @Test
+    void autoClaim_isFalseWhenTheEventIsNotInPublicMachineMode() {
+        givenProofSubmitted();
+        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(false));
+
+        // The player chose to run this on their own device; leave them the button.
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    @Test
+    void autoClaim_isFalseBeforeTheWindowOpens() {
+        givenProofSubmitted();
+        EventDetails event = eventWithOpenWindow(true);
+        event.getCurrencies().get("EUR").setClaimStartDate(Instant.now().plusSeconds(3600));
+        when(eventService.getEventDetails("demo")).thenReturn(event);
+
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    @Test
+    void autoClaim_isFalseAfterTheWindowCloses() {
+        givenProofSubmitted();
+        EventDetails event = eventWithOpenWindow(true);
+        event.getCurrencies().get("EUR").setClaimEndDate(Instant.now().minusSeconds(1));
+        when(eventService.getEventDetails("demo")).thenReturn(event);
+
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    /** The window is per currency: the claim's own currency decides, not just any open one. */
+    @Test
+    void autoClaim_readsTheWindowOfTheClaimsCurrency_notAnotherCurrencys() {
+        givenProofSubmitted();   // claim record is in EUR
+        EventDetails event = eventWithOpenWindow(true);
+        event.getCurrencies().get("EUR").setClaimEndDate(Instant.now().minusSeconds(1));  // EUR shut
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();            // USD open
+        usd.setClaimStartDate(Instant.now().minusSeconds(3600));
+        usd.setClaimEndDate(Instant.now().plusSeconds(3600));
+        event.getCurrencies().put("USD", usd);
+        when(eventService.getEventDetails("demo")).thenReturn(event);
+
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    @Test
+    void autoClaim_isFalseBeforeProofHasBeenSubmitted() {
+        when(tokenService.getPickupRecord("demo", TOKEN))
+            .thenReturn(new PickupRecord("comp", "jwt", "EUR"));
+        when(tokenService.getPickupClaimRef("demo", "comp")).thenReturn(null);
+
+        // Nothing to claim yet, so the event is never even consulted.
+        assertFalse(autoClaimFor(TOKEN));
+        verify(eventService, never()).getEventDetails(anyString());
+    }
+
+    @Test
+    void autoClaim_isFalseWhenThePrizeHasAlreadyBeenRedeemed() {
+        when(tokenService.getPickupRecord("demo", TOKEN))
+            .thenReturn(new PickupRecord("comp", "jwt", "EUR"));
+        when(tokenService.getPickupClaimRef("demo", "comp"))
+            .thenReturn(new PickupClaimRef("claim-uuid", "claim-jwt", "Link: https://egifter/x"));
+
+        // Re-claiming would just hit the already-won guard; the page re-shows the link instead.
+        assertFalse(autoClaimFor(TOKEN));
+        verify(eventService, never()).getEventDetails(anyString());
+    }
+
+    @Test
+    void autoClaim_isFalseWhenTheClaimsCurrencyHasNoWindowConfigured() {
+        givenProofSubmitted();
+        EventDetails event = eventWithOpenWindow(true);
+        event.getCurrencies().get("EUR").setClaimEndDate(null);
+        when(eventService.getEventDetails("demo")).thenReturn(event);
+
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    @Test
+    void autoClaim_isFalseWhenTheClaimRecordIsGone() {
+        givenProofSubmitted();
+        when(tokenService.getClaimRecord("demo", "claim-uuid")).thenReturn(null);
+        when(eventService.getEventDetails("demo")).thenReturn(eventWithOpenWindow(true));
+
+        assertFalse(autoClaimFor(TOKEN));
+    }
+
+    /** A GET must still serve the page even if the event can't be resolved — fail closed, not loud. */
+    @Test
+    void autoClaim_isFalseAndThePageStillLoads_whenTheEventLookupThrows() {
+        givenProofSubmitted();
+        when(eventService.getEventDetails("demo"))
+            .thenThrow(new InvalidEventException("no event details found for event: demo"));
+
+        ResponseEntity<PickupResponse> response = controller.pickupData(request, TOKEN);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().autoClaim());
+        assertEquals("claim-uuid", response.getBody().claimId());   // manual flow intact
     }
 
     @Test

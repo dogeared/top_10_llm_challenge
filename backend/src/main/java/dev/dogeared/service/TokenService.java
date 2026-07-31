@@ -311,6 +311,19 @@ public class TokenService {
         return redisJsonService.get(pickupClaimKey(eventName, completionId), PickupClaimRef.class);
     }
 
+    /**
+     * One claim by id, or null. The pickup page needs the claim's currency to resolve which
+     * prize-claim window applies to it — the window is per currency, and the currency is only
+     * settled once /api/proof has written the claim record.
+     */
+    public ClaimRecord getClaimRecord(String eventName, String claimId) {
+        if (eventName == null || claimId == null || claimId.isBlank()) {
+            return null;
+        }
+        return redisJsonService.get(
+            KeyStorePrefix.CLAIM + ":" + eventName + ":" + claimId, ClaimRecord.class);
+    }
+
     private String pickupClaimKey(String eventName, String completionId) {
         return KeyStorePrefix.PICKUP_CLAIM + ":" + eventName + ":" + completionId;
     }

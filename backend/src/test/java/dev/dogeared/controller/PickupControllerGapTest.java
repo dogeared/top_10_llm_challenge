@@ -1,5 +1,6 @@
 package dev.dogeared.controller;
 
+import dev.dogeared.service.EventService;
 import dev.dogeared.service.QrCodeService;
 import dev.dogeared.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +32,7 @@ class PickupControllerGapTest {
 
     @BeforeEach
     void setUp() {
-        controller = new PickupController(tokenService, new QrCodeService());
+        controller = new PickupController(tokenService, new QrCodeService(), mock(EventService.class));
     }
 
     @Test
