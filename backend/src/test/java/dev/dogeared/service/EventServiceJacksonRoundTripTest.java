@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -65,8 +66,10 @@ class EventServiceJacksonRoundTripTest {
               "endDate": "2099-12-31T23:59:59Z",
               "timezone": "UTC",
               "currencies": {
-                "USD": {"eGifterProductId": "PROD-USD-1", "prizeValue": 25, "regions": ["US"]},
-                "EUR": {"eGifterProductId": "PROD-EUR-1", "prizeValue": 22, "regions": ["DE", "FR"]}
+                "USD": {"eGifterProductId": "PROD-USD-1", "prizeValue": 25, "regions": ["US"],
+                        "claimStartDate": "2020-01-02T00:00:00Z", "claimEndDate": "2099-12-30T00:00:00Z"},
+                "EUR": {"eGifterProductId": "PROD-EUR-1", "prizeValue": 22, "regions": ["DE", "FR"],
+                        "claimStartDate": "2020-01-03T00:00:00Z", "claimEndDate": "2099-12-29T00:00:00Z"}
               }
             }
             """;
@@ -99,5 +102,22 @@ class EventServiceJacksonRoundTripTest {
             "USD regions must survive — was: " + writtenJson);
         assertTrue(writtenJson.contains("\"regions\":[\"DE\",\"FR\"]"),
             "EUR regions must survive — was: " + writtenJson);
+
+        // The claim window is per currency as of 4.5.0. Dropping it here would leave the mirrored
+        // event unclaimable if a rollback ever read it back out of Redis.
+        assertTrue(writtenJson.contains("\"claimStartDate\":\"2020-01-02T00:00:00Z\""),
+            "USD claimStartDate must survive — was: " + writtenJson);
+        assertTrue(writtenJson.contains("\"claimEndDate\":\"2099-12-30T00:00:00Z\""),
+            "USD claimEndDate must survive — was: " + writtenJson);
+        assertTrue(writtenJson.contains("\"claimStartDate\":\"2020-01-03T00:00:00Z\""),
+            "EUR claimStartDate must survive — was: " + writtenJson);
+        assertTrue(writtenJson.contains("\"claimEndDate\":\"2099-12-29T00:00:00Z\""),
+            "EUR claimEndDate must survive — was: " + writtenJson);
+
+        // The legacy event-level pair is read-only compatibility state; it must never be written back.
+        assertFalse(writtenJson.contains("prizeClaimStartDate"),
+            "the legacy event-level window must not be serialized — was: " + writtenJson);
+        assertFalse(writtenJson.contains("prizeClaimEndDate"),
+            "the legacy event-level window must not be serialized — was: " + writtenJson);
     }
 }

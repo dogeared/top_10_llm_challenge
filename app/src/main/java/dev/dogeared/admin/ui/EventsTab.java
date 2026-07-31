@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,10 @@ public class EventsTab extends VerticalLayout {
     /** Every IANA zone the JVM knows, sorted -- the timezone dropdown's items. */
     private static final List<String> ZONE_IDS = ZoneId.getAvailableZoneIds().stream().sorted().toList();
 
+    /** Grid rendering of a currency's claim bounds. Minutes, no seconds -- windows aren't that fine. */
+    private static final DateTimeFormatter CLAIM_DATE_FORMAT =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
     final TextField eventName = new TextField("Event name (Redis key)");
     final IntegerField maxPrizes = new IntegerField("Max prizes");
     private final IntegerField claimedPrizes = new IntegerField("Claimed prizes");
@@ -64,8 +69,6 @@ public class EventsTab extends VerticalLayout {
     // default. Values are stored as UTC instants but shown/entered in the event's timezone.
     final DateTimePicker startDate = new DateTimePicker("Start date (UTC)");
     final DateTimePicker endDate = new DateTimePicker("End date (UTC)");
-    private final DateTimePicker prizeClaimStartDate = new DateTimePicker("Prize claim start (UTC)");
-    private final DateTimePicker prizeClaimEndDate = new DateTimePicker("Prize claim end (UTC)");
     final ComboBox<String> timezone = new ComboBox<>("Timezone (IANA)");
     private final TextField termsUrl = new TextField("Terms & conditions URL");
     private final TextField supportUrl = new TextField("Support URL");
@@ -109,11 +112,6 @@ public class EventsTab extends VerticalLayout {
     // did nothing until Save, and there was no obvious way back to creating one.
     private boolean editing;
 
-    // The prize-claim window mirrors the event window until an admin edits it by hand -- after
-    // that it's theirs, and moving the event dates must not silently overwrite their choice.
-    private boolean prizeClaimStartEdited;
-    private boolean prizeClaimEndEdited;
-
     // Working copy of the event's currencies, edited via CurrencyDialog.
     private final Map<String, CurrencyDetails> currencies = new LinkedHashMap<>();
     private final Grid<Map.Entry<String, CurrencyDetails>> currencyGrid = new Grid<>();
@@ -135,7 +133,6 @@ public class EventsTab extends VerticalLayout {
         configureEventGrid();
         configureTimezone();
         configureMaxLevel();
-        configurePrizeClaimMirroring();
         configureCustomDomain();
         configureBinder();
 
@@ -171,7 +168,6 @@ public class EventsTab extends VerticalLayout {
             eventName, timezone,
             maxPrizes, claimedPrizes,
             startDate, endDate,
-            prizeClaimStartDate, prizeClaimEndDate,
             termsUrl, supportUrl,
             leaderboardRefresh, maxLevel,
             leaderboardQrCode, publicMachineMode,
@@ -376,9 +372,14 @@ public class EventsTab extends VerticalLayout {
             List<String> r = entry.getValue().getRegions();
             return r == null ? "" : String.join(", ", r);
         }).setHeader("Regions").setAutoWidth(true);
+        // The claim window is per currency now, so it has to be visible without opening each row —
+        // an unset window rejects every claim in that currency.
+        currencyGrid.addColumn(entry -> formatClaimDate(entry.getValue().getClaimStartDate()))
+            .setHeader("Claim start").setAutoWidth(true);
+        currencyGrid.addColumn(entry -> formatClaimDate(entry.getValue().getClaimEndDate()))
+            .setHeader("Claim end").setAutoWidth(true);
         currencyGrid.addComponentColumn(entry -> {
-            Button edit = new Button("Edit", e -> new CurrencyDialog(
-                entry.getKey(), entry.getValue(), currencies.keySet(), this::putCurrency).open());
+            Button edit = new Button("Edit", e -> openCurrencyDialog(entry.getKey(), entry.getValue()));
             edit.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
             Button remove = new Button("Remove", e -> {
                 currencies.remove(entry.getKey());
@@ -393,12 +394,29 @@ public class EventsTab extends VerticalLayout {
         }).setHeader("").setAutoWidth(true);
         currencyGrid.setAllRowsVisible(true);
 
-        addCurrency.addClickListener(
-            e -> new CurrencyDialog(null, null, currencies.keySet(), this::putCurrency).open());
+        addCurrency.addClickListener(e -> openCurrencyDialog(null, null));
 
         VerticalLayout section = new VerticalLayout(new H3("Currencies"), addCurrency, currencyGrid);
         section.setPadding(false);
         return section;
+    }
+
+    /**
+     * Open the currency editor, handing it the event window a new currency's claim window is
+     * mirrored from. The dates come off the live form fields, not the stored event, so an admin
+     * who has just typed the event dates gets those — not the values from before the edit.
+     */
+    private void openCurrencyDialog(String code, CurrencyDetails details) {
+        CurrencyDialog.EventWindow window = new CurrencyDialog.EventWindow(
+            toInstant(startDate.getValue()), toInstant(endDate.getValue()));
+        new CurrencyDialog(code, details, currencies.keySet(), window, displayZone(), this::putCurrency)
+            .open();
+    }
+
+    /** Claim bounds in the event's zone; blank when unset, which is what rejects claims. */
+    private String formatClaimDate(Instant instant) {
+        LocalDateTime local = toLocalDateTime(instant);
+        return local == null ? "" : local.format(CLAIM_DATE_FORMAT);
     }
 
     private void configureTimezone() {
@@ -418,34 +436,6 @@ public class EventsTab extends VerticalLayout {
         maxLevel.setMax(availableLevels);
         maxLevel.setStepButtonsVisible(true);
         maxLevel.setHelperText("1–" + availableLevels + "; empty = all levels");
-    }
-
-    /**
-     * Seed the prize-claim window from the event window. The claim window is almost always the
-     * event window, and a value out of range here silently breaks claiming, so default it — but
-     * only until the admin sets it themselves ({@code isFromClient}), never after.
-     */
-    private void configurePrizeClaimMirroring() {
-        prizeClaimStartDate.addValueChangeListener(e -> {
-            if (e.isFromClient()) {
-                prizeClaimStartEdited = true;
-            }
-        });
-        prizeClaimEndDate.addValueChangeListener(e -> {
-            if (e.isFromClient()) {
-                prizeClaimEndEdited = true;
-            }
-        });
-        startDate.addValueChangeListener(e -> {
-            if (e.isFromClient() && !prizeClaimStartEdited) {
-                prizeClaimStartDate.setValue(e.getValue());
-            }
-        });
-        endDate.addValueChangeListener(e -> {
-            if (e.isFromClient() && !prizeClaimEndEdited) {
-                prizeClaimEndDate.setValue(e.getValue());
-            }
-        });
     }
 
     /**
@@ -479,12 +469,6 @@ public class EventsTab extends VerticalLayout {
         binder.forField(endDate)
             .withConverter(this::toInstant, this::toLocalDateTime)
             .bind(EventDetails::getEndDate, EventDetails::setEndDate);
-        binder.forField(prizeClaimStartDate)
-            .withConverter(this::toInstant, this::toLocalDateTime)
-            .bind(EventDetails::getPrizeClaimStartDate, EventDetails::setPrizeClaimStartDate);
-        binder.forField(prizeClaimEndDate)
-            .withConverter(this::toInstant, this::toLocalDateTime)
-            .bind(EventDetails::getPrizeClaimEndDate, EventDetails::setPrizeClaimEndDate);
         binder.forField(customDomain).bind(EventDetails::getCustomDomain, EventDetails::setCustomDomain);
         binder.forField(termsUrl).bind(EventDetails::getTermsAndConditionsUrl, EventDetails::setTermsAndConditionsUrl);
         binder.forField(supportUrl).bind(EventDetails::getSupportUrl, EventDetails::setSupportUrl);
@@ -507,10 +491,6 @@ public class EventsTab extends VerticalLayout {
         eventName.setValue(name);
         ensureTimezoneSelectable(details.getTimezone());
         binder.readBean(details);
-        // A claim window already on the event is the admin's, not ours to re-mirror. One that
-        // isn't set yet still gets seeded when they pick the event dates.
-        prizeClaimStartEdited = details.getPrizeClaimStartDate() != null;
-        prizeClaimEndEdited = details.getPrizeClaimEndDate() != null;
         customDomainEdited = details.getCustomDomain() != null;
         // Events created before the custom-domain feature have no stored hostname, and the
         // autofill listener only fires while typing a NEW event's name. Derive the default here so
@@ -698,10 +678,7 @@ public class EventsTab extends VerticalLayout {
         editingKey = null;
         eventName.clear();
         ensureTimezoneSelectable(null);
-        // A new event's claim window is unset, so it mirrors the event dates as they're picked.
-        prizeClaimStartEdited = false;
-        prizeClaimEndEdited = false;
-        // Likewise the custom domain, which tracks the event name until it's typed over.
+        // The custom domain tracks the event name until it's typed over.
         customDomainEdited = false;
         herokuCname.clear();
         binder.readBean(new EventDetails());
@@ -757,7 +734,5 @@ public class EventsTab extends VerticalLayout {
         String suffix = timezone.isEmpty() ? "UTC" : timezone.getValue().trim();
         startDate.setLabel("Start date (" + suffix + ")");
         endDate.setLabel("End date (" + suffix + ")");
-        prizeClaimStartDate.setLabel("Prize claim start (" + suffix + ")");
-        prizeClaimEndDate.setLabel("Prize claim end (" + suffix + ")");
     }
 }

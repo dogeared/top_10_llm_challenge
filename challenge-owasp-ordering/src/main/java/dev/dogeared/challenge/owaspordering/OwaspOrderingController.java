@@ -10,6 +10,7 @@ import dev.dogeared.service.ChallengeCache;
 import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.TokenService;
 import dev.dogeared.service.WebClientUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -182,15 +184,18 @@ public class OwaspOrderingController {
         HttpStatus responseStatus;
         boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
         if (isCorrectOrder) {
-            if (eventDetails.getPrizeClaimEndDate() == null) {
-                log.error("Prize claim end date is not configured for event");
+            // The player picks a currency later, at /api/proof, so the token has to outlast every
+            // currency's window; the chosen currency's own deadline is enforced at /api/claim.
+            Instant claimEnd = PrizeClaimWindows.latestEnd(eventDetails);
+            if (claimEnd == null) {
+                log.error("No currency on this event has a prize claim end date configured");
                 throw new IllegalStateException("Prize claim end date is not configured for this event");
             }
 
             String completionId = tokenService.generateUniqueCompletionId();
             String completionToken = tokenService.generateCompletionToken(
                 completionId,
-                Date.from(eventDetails.getPrizeClaimEndDate())
+                Date.from(claimEnd)
             );
 
             tokenService.storeCompletionToken(completionId, completionToken);

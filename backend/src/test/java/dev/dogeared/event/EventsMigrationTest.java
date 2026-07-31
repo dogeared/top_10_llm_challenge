@@ -55,10 +55,13 @@ class EventsMigrationTest {
             .query(String.class).list();
         assertThat(columns).contains(
             "name", "max_prizes", "claimed_prizes", "start_date", "end_date",
-            "prize_claim_start_date", "prize_claim_end_date", "timezone", "custom_domain",
+            "timezone", "custom_domain",
             "terms_and_conditions_url", "support_url", "leaderboard_qr_code", "leaderboard_refresh",
             "public_machine_mode", "max_level", "capture_transcripts", "transcript_exposure",
             "created_at", "updated_at");
+        // V5 moved the claim window onto the currency; the event-level pair must be gone, or the
+        // Hibernate-generated H2 schema and this DDL would no longer match field-for-field.
+        assertThat(columns).doesNotContain("prize_claim_start_date", "prize_claim_end_date");
     }
 
     @Test
@@ -67,7 +70,8 @@ class EventsMigrationTest {
                 "SELECT column_name FROM information_schema.columns WHERE table_name = 'event_currencies'")
             .query(String.class).list();
         assertThat(columns).contains(
-            "event_name", "code", "egifter_product_id", "prize_value", "culture", "regions");
+            "event_name", "code", "egifter_product_id", "prize_value", "culture", "regions",
+            "claim_start_date", "claim_end_date");
     }
 
     @Test

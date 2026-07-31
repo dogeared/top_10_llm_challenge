@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-07-31
+
+### Changed
+- **The prize-claim window is now per currency, not per event.** `EventDetails.prizeClaimStartDate`
+  / `prizeClaimEndDate` are gone; `EventDetails.CurrencyDetails` carries `claimStartDate` /
+  `claimEndDate` instead. One event can offer USD and EUR with different fulfilment deadlines,
+  which a single event-level window could not express. New shared helper
+  `PrizeClaimWindows` reads a window by currency (`forCurrency`) or takes the latest across an
+  event's currencies (`latestEnd`).
+  - `POST /api/claim` validates against the window of the currency **on the claim record**, so two
+    players on the same event can have different deadlines.
+  - `POST /api/proof` expires the claim token with the window of the currency the player chose, and
+    renders that currency's window into the proof instructions.
+  - The chatbot and OWASP-ordering challenges mint the completion token before the player picks a
+    currency, so it now expires at the **latest** deadline across the event's currencies. The real
+    per-currency window is still enforced at claim time, so a generous token expiry grants nothing.
+- **Admin console: the claim window moved into the currency dialog.** The two event-level pickers
+  (and their mirroring listeners) are gone from the Events tab. Adding a currency seeds its window
+  from the event's start/end dates — the usual case needs no extra input — and editing a stored
+  currency that has no window yet seeds it the same way rather than leaving it blank, since a blank
+  window rejects every claim. Save rejects an end that isn't after the start. The currency grid
+  gained Claim start / Claim end columns, so an unset window is visible without opening each row.
+- **`event-util`: prompts for the claim window per currency.** Create/Update Event no longer ask for
+  an event-level window; Add/Update Currency ask for one each, pre-filled with the event dates
+  (Enter accepts). Read Event prints each currency's window.
+- **Dependencies: netty 4.2.15.Final → 4.2.16.Final and tools.jackson 3.1.4 → 3.1.5.** Patches
+  seven highs published against the previously-pinned versions: unbounded resource allocation across
+  `netty-codec-http`/`-http2`/`-http3`, an infinite loop in `netty-codec-compression`
+  (SNYK-JAVA-IONETTY-18170202, -18170213, -18233079, -18170204, -18170205, -18230936), and
+  Incorrect Authorization in `jackson-databind` (SNYK-JAVA-TOOLSJACKSONCORE-17972609).
+  `snyk test --all-projects --severity-threshold=high` is clean across all 8 projects.
+
+### Migration
+- **Flyway `V5`** adds `event_currencies.claim_start_date` / `claim_end_date`, **backfills every
+  currency from its event's old window**, then drops `events.prize_claim_start_date` /
+  `prize_claim_end_date`. Events in flight keep the window they were being claimed under, so the
+  deploy doesn't start rejecting live claims. Events with no currency rows lose the window with
+  nothing to carry it — they could not be claimed anyway, since a claim resolves its window through
+  the chosen currency.
+- While `events.redis-fallback.enabled` is still on, an event read out of Redis with the legacy
+  event-level pair has it **fanned out onto its currencies on read**
+  (`PrizeClaimWindows.applyLegacyEventWindow`, wired into `EventService`'s Redis read and
+  `event-util`'s Redis→Postgres copy), so the read-through backfill persists a claimable event. The
+  legacy fields are write-only for Jackson — read from old JSON, never serialized back. This
+  compatibility path retires with the Redis fallback.
+
 ## [4.4.1] - 2026-07-20
 
 ### Changed

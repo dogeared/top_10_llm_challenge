@@ -6,7 +6,7 @@
 
     <groupId>dev.dogeared</groupId>
     <artifactId>owasp-top10-llm-parent</artifactId>
-    <version>4.4.1</version>
+    <version>4.5.0</version>
     <packaging>pom</packaging>
 
     <name>OWASP Top 10 LLM Challenge - Parent</name>
@@ -61,17 +61,21 @@
             </dependency>
             <!--
               Override Spring Boot's transitive netty (4.2.12.Final via lettuce-core)
-              to 4.2.15.Final. This originally pinned 4.2.13.Final to patch 6 highs
+              to 4.2.16.Final. This originally pinned 4.2.13.Final to patch 6 highs
               (SNYK-JAVA-IONETTY-16438323, -16438931, -16438929, -16438936, -16438938,
-              -16438978); bumped to 4.2.15.Final for advisories published against 4.2.13:
+              -16438978); then 4.2.15.Final for advisories published against 4.2.13:
                 - SNYK-JAVA-IONETTY-17254120 (Critical: Incorrect Comparison, netty-handler)
                 - highs across netty-handler/resolver-dns/codec-http3/codec-classes-quic
                   (-17254117, -17334567, -17261020, -17262734, -17263195, -17337009, -17265116).
+              Now 4.2.16.Final for six highs published against 4.2.15 — unbounded resource
+              allocation across codec-http/http2/http3 and an infinite loop in
+              codec-compression (-18170202, -18170213, -18233079, -18170204, -18170205,
+              -18230936).
             -->
             <dependency>
                 <groupId>io.netty</groupId>
                 <artifactId>netty-bom</artifactId>
-                <version>4.2.15.Final</version>
+                <version>4.2.16.Final</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -103,15 +107,17 @@
 
             <!--
               The app's own JSON handling uses Jackson 3 (tools.jackson). Override
-              Spring Boot 4.0.6's managed tools.jackson 3.1.2 to 3.1.4 (via the
-              Jackson 3 BOM), patching two critical databind advisories Snyk flags:
-                - SNYK-JAVA-TOOLSJACKSONCORE-17440365 (Incomplete List of Disallowed Inputs)
-                - SNYK-JAVA-TOOLSJACKSONCORE-17440597 (Deserialization of Untrusted Data)
+              Spring Boot 4.0.6's managed tools.jackson 3.1.2 to 3.1.5 (via the
+              Jackson 3 BOM), patching three databind advisories Snyk flags:
+                - SNYK-JAVA-TOOLSJACKSONCORE-17440365 (Critical: Incomplete List of Disallowed Inputs)
+                - SNYK-JAVA-TOOLSJACKSONCORE-17440597 (Critical: Deserialization of Untrusted Data)
+                - SNYK-JAVA-TOOLSJACKSONCORE-17972609 (High: Incorrect Authorization) — published
+                  against 3.1.4, which the first two fixes had pinned us to
             -->
             <dependency>
                 <groupId>tools.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
-                <version>3.1.4</version>
+                <version>3.1.5</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

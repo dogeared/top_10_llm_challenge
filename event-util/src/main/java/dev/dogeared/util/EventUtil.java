@@ -9,6 +9,7 @@ import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.TranscriptStats;
 import dev.dogeared.service.AliasUtils;
 import dev.dogeared.service.DateFormatter;
+import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.RedisJsonService;
 import dev.dogeared.service.TranscriptService;
 import tools.jackson.databind.ObjectMapper;
@@ -254,6 +255,9 @@ public class EventUtil implements CommandLineRunner {
                     System.out.println("  skipped (unreadable): " + eventName);
                     continue;
                 }
+                // Pre-4.5.0 Redis events hold one event-level claim window; carry it onto each
+                // currency so the copied event stays claimable.
+                PrizeClaimWindows.applyLegacyEventWindow(details);
                 eventStore.save(eventName, details);
                 copied++;
             }
@@ -294,18 +298,6 @@ public class EventUtil implements CommandLineRunner {
 
         System.out.print("Enter end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
         eventDetails.setEndDate(parseDateTime(reader.readLine(), timezone));
-
-        System.out.print("Enter prize claim start date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
-        String prizeClaimStart = reader.readLine();
-        if (!prizeClaimStart.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(parseDateTime(prizeClaimStart, timezone));
-        }
-
-        System.out.print("Enter prize claim end date (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm, optional): ");
-        String prizeClaimEnd = reader.readLine();
-        if (!prizeClaimEnd.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(parseDateTime(prizeClaimEnd, timezone));
-        }
 
         System.out.print("Enter terms and conditions url (optional): ");
         String termsUrl = reader.readLine();
@@ -349,8 +341,8 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setTranscriptExposure(exposureInput.trim().toLowerCase());
         }
 
-        // Add currencies
-        Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies();
+        // Add currencies. Each carries its own prize-claim window, defaulted to the event window.
+        Map<String, EventDetails.CurrencyDetails> currencies = addCurrencies(eventDetails);
         if (!currencies.isEmpty()) {
             eventDetails.setCurrencies(currencies);
         }
@@ -447,18 +439,6 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setEndDate(parseDateTime(input, currentTimezone));
         }
 
-        System.out.print("Prize claim start date [" + formatDateForDisplay(eventDetails.getPrizeClaimStartDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimStartDate(parseDateTime(input, currentTimezone));
-        }
-
-        System.out.print("Prize claim end date [" + formatDateForDisplay(eventDetails.getPrizeClaimEndDate(), currentTimezone) + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
-        input = reader.readLine();
-        if (!input.isEmpty()) {
-            eventDetails.setPrizeClaimEndDate(parseDateTime(input, currentTimezone));
-        }
-
         System.out.print("Terms and conditions link [" + eventDetails.getTermsAndConditionsUrl() + "]: ");
         input = reader.readLine();
         if (!input.isEmpty()) {
@@ -503,10 +483,11 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setTranscriptExposure(input.trim().toLowerCase());
         }
 
-        // Manage currencies
+        // Manage currencies -- including each one's prize-claim window.
         System.out.print("\nManage currencies? (yes/no): ");
         if ("yes".equalsIgnoreCase(reader.readLine())) {
-            Map<String, EventDetails.CurrencyDetails> currencies = manageCurrencies(eventDetails.getCurrencies());
+            Map<String, EventDetails.CurrencyDetails> currencies =
+                manageCurrencies(eventDetails.getCurrencies(), eventDetails);
             eventDetails.setCurrencies(currencies);
         }
 
@@ -805,8 +786,6 @@ public class EventUtil implements CommandLineRunner {
         String timezone = eventDetails.getTimezone();
         System.out.println("Start Date: " + formatDateForDisplay(eventDetails.getStartDate(), timezone));
         System.out.println("End Date: " + formatDateForDisplay(eventDetails.getEndDate(), timezone));
-        System.out.println("Prize Claim Start Date: " + formatDateForDisplay(eventDetails.getPrizeClaimStartDate(), timezone));
-        System.out.println("Prize Claim End Date: " + formatDateForDisplay(eventDetails.getPrizeClaimEndDate(), timezone));
 
         System.out.println("Terms and Conditions Link: " + eventDetails.getTermsAndConditionsUrl());
         System.out.println("Support Link: " + eventDetails.getSupportUrl());
@@ -828,6 +807,10 @@ public class EventUtil implements CommandLineRunner {
                         ? entry.getValue().getRegions().stream().sorted().toList()
                         : List.of();
                     System.out.println("    Regions: " + sortedRegions);
+                    System.out.println("    Prize Claim Start Date: "
+                        + formatDateForDisplay(entry.getValue().getClaimStartDate(), timezone));
+                    System.out.println("    Prize Claim End Date: "
+                        + formatDateForDisplay(entry.getValue().getClaimEndDate(), timezone));
                 });
         }
     }
@@ -848,7 +831,8 @@ public class EventUtil implements CommandLineRunner {
         return formatted != null ? formatted : instant.toString();
     }
 
-    private Map<String, EventDetails.CurrencyDetails> addCurrencies() throws IOException {
+    private Map<String, EventDetails.CurrencyDetails> addCurrencies(EventDetails eventDetails)
+            throws IOException {
         Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
 
         System.out.print("\nAdd currencies? (yes/no): ");
@@ -884,6 +868,8 @@ public class EventUtil implements CommandLineRunner {
                 currencyDetails.setRegions(trimmedRegions);
             }
 
+            readClaimWindow(currencyDetails, eventDetails);
+
             currencies.put(currencyKey, currencyDetails);
             System.out.println("Currency '" + currencyKey + "' added.");
         }
@@ -891,8 +877,38 @@ public class EventUtil implements CommandLineRunner {
         return currencies;
     }
 
+    /**
+     * Prompt for this currency's prize-claim window, defaulting to the event's start/end dates —
+     * the same mirroring the admin console does. Enter accepts the shown default, so the common
+     * case (claim window == event window) needs no typing, and an unset window rejects every claim
+     * in that currency.
+     */
+    private void readClaimWindow(EventDetails.CurrencyDetails currencyDetails,
+                                 EventDetails eventDetails) throws IOException {
+        String timezone = eventDetails.getTimezone();
+        Instant start = currencyDetails.getClaimStartDate() != null
+            ? currencyDetails.getClaimStartDate() : eventDetails.getStartDate();
+        Instant end = currencyDetails.getClaimEndDate() != null
+            ? currencyDetails.getClaimEndDate() : eventDetails.getEndDate();
+
+        currencyDetails.setClaimStartDate(readClaimDate("Prize claim start date", start, timezone));
+        currencyDetails.setClaimEndDate(readClaimDate("Prize claim end date", end, timezone));
+    }
+
+    /** One claim bound: blank input keeps {@code current} (which may itself be the event default). */
+    private Instant readClaimDate(String label, Instant current, String timezone) throws IOException {
+        System.out.print(label + " [" + formatDateForDisplay(current, timezone)
+            + "] (yyyy-mm-ddThh:mm:ss or yyyy-mm-ddThh:mm): ");
+        String input = reader.readLine();
+        if (input == null || input.trim().isEmpty()) {
+            return current;
+        }
+        return parseDateTime(input.trim(), timezone);
+    }
+
     private Map<String, EventDetails.CurrencyDetails> manageCurrencies(
-            Map<String, EventDetails.CurrencyDetails> existingCurrencies) throws IOException {
+            Map<String, EventDetails.CurrencyDetails> existingCurrencies,
+            EventDetails eventDetails) throws IOException {
 
         Map<String, EventDetails.CurrencyDetails> currencies =
             existingCurrencies != null ? new HashMap<>(existingCurrencies) : new HashMap<>();
@@ -917,13 +933,13 @@ public class EventUtil implements CommandLineRunner {
 
             switch (choice) {
                 case "1":
-                    addCurrency(currencies);
+                    addCurrency(currencies, eventDetails);
                     break;
                 case "2":
                     removeCurrency(currencies);
                     break;
                 case "3":
-                    updateCurrency(currencies);
+                    updateCurrency(currencies, eventDetails);
                     break;
                 case "4":
                     managing = false;
@@ -936,7 +952,8 @@ public class EventUtil implements CommandLineRunner {
         return currencies;
     }
 
-    private void addCurrency(Map<String, EventDetails.CurrencyDetails> currencies) throws IOException {
+    private void addCurrency(Map<String, EventDetails.CurrencyDetails> currencies,
+                             EventDetails eventDetails) throws IOException {
         System.out.print("\nEnter currency key (e.g., USD, EUR): ");
         String currencyKey = reader.readLine().trim();
 
@@ -969,6 +986,8 @@ public class EventUtil implements CommandLineRunner {
             currencyDetails.setRegions(trimmedRegions);
         }
 
+        readClaimWindow(currencyDetails, eventDetails);
+
         currencies.put(currencyKey, currencyDetails);
         System.out.println("Currency '" + currencyKey + "' added.");
     }
@@ -989,7 +1008,8 @@ public class EventUtil implements CommandLineRunner {
         }
     }
 
-    private void updateCurrency(Map<String, EventDetails.CurrencyDetails> currencies) throws IOException {
+    private void updateCurrency(Map<String, EventDetails.CurrencyDetails> currencies,
+                                EventDetails eventDetails) throws IOException {
         if (currencies.isEmpty()) {
             System.out.println("No currencies to update.");
             return;
@@ -1028,6 +1048,8 @@ public class EventUtil implements CommandLineRunner {
             }
             currencyDetails.setRegions(trimmedRegions);
         }
+
+        readClaimWindow(currencyDetails, eventDetails);
 
         System.out.println("Currency '" + currencyKey + "' updated.");
     }

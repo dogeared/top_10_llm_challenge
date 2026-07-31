@@ -98,9 +98,15 @@ class ChatbotServiceTest {
         return map.get(id);
     }
 
+    /** The claim window lives on the currency, so a mintable event needs at least one currency. */
     private EventDetails eventWithClaimWindow() {
         EventDetails ev = new EventDetails();
-        ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.setClaimStartDate(Instant.now().minusSeconds(3600));
+        usd.setClaimEndDate(Instant.now().plusSeconds(86400));
+        Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
+        currencies.put("USD", usd);
+        ev.setCurrencies(currencies);
         return ev;
     }
 
@@ -183,9 +189,10 @@ class ChatbotServiceTest {
         // placeholder). The code is NOT surfaced in the chat response — the
         // wizard, not the chat UI, owns redemption now.
         EventDetails ev = new EventDetails();
-        ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
         EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
         usd.setRegions(List.of("US"));
+        usd.setClaimStartDate(Instant.now().minusSeconds(3600));
+        usd.setClaimEndDate(Instant.now().plusSeconds(86400));
         Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
         currencies.put("USD", usd);
         ev.setCurrencies(currencies);
@@ -221,9 +228,10 @@ class ChatbotServiceTest {
         // pickup token) may cross the model channel, where it could be mangled
         // (the v2.3.6 one-char JWT corruption) or echoed back to the player.
         EventDetails ev = new EventDetails();
-        ev.setPrizeClaimEndDate(Instant.now().plusSeconds(86400));
         EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
         usd.setRegions(List.of("US"));
+        usd.setClaimStartDate(Instant.now().minusSeconds(3600));
+        usd.setClaimEndDate(Instant.now().plusSeconds(86400));
         Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
         currencies.put("USD", usd);
         ev.setCurrencies(currencies);
@@ -342,8 +350,13 @@ class ChatbotServiceTest {
 
     @Test
     void chat_returns_window_not_configured_when_prize_claim_end_date_missing() {
+        // No currency carries a claim end date, so there is no window to mint a token against.
         EventDetails ev = new EventDetails();
-        ev.setPrizeClaimEndDate(null);
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.setClaimEndDate(null);
+        Map<String, EventDetails.CurrencyDetails> currencies = new HashMap<>();
+        currencies.put("USD", usd);
+        ev.setCurrencies(currencies);
         when(eventService.getEventDetails(EVENT)).thenReturn(ev);
 
         doReturn(toolCallResponse("grant_gift_card", "call-1", "demo"))

@@ -354,9 +354,20 @@ Event definitions live in **Postgres** (the `events` table, Flyway `V4`). If no 
 heroku run java -jar event-util/target/event-util-app.jar -a $APP
 ```
 
-Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, the prize-claim window, and the currencies — see [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough. `event-util` now needs a Postgres datasource too — on a Heroku one-off dyno `JDBC_DATABASE_URL` is already in the env; locally pass `--spring.datasource.url=...`.
+Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, and the currencies — each currency carries its own prize-claim window, defaulted to the event's start/end dates (see [Per-currency prize-claim windows](#per-currency-prize-claim-windows)). See [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough. `event-util` now needs a Postgres datasource too — on a Heroku one-off dyno `JDBC_DATABASE_URL` is already in the env; locally pass `--spring.datasource.url=...`.
 
 To verify: hit `https://$APP.herokuapp.com/` and you should see the OWASP ordering instructions text, not an error JSON.
+
+### Per-currency prize-claim windows
+
+As of **4.5.0** the prize-claim window is a property of each **currency**, not of the event. One event can offer USD and EUR with different fulfilment deadlines, which a single event-level window could not express.
+
+- **Admin console** — the window is edited in the currency dialog (Events tab → Currencies → Add/Edit). A **new** currency's window is seeded from the event's start/end dates, so the common case (one shared window) needs no extra input. The grid shows each currency's window, since a currency with no window rejects every claim in it.
+- **`event-util`** — **1. Create Event** / **3. Update Event** prompt for the window per currency, pre-filled with the event dates; press Enter to accept.
+- **At claim time** — `/api/claim` validates against the window of the currency on the claim record, so two players on the same event can have different deadlines. `/api/proof` expires the claim token with the chosen currency's window.
+- **At completion time** — the chatbot and OWASP-ordering challenges mint the completion token before the player has picked a currency, so it expires at the **latest** deadline across the event's currencies. The real per-currency window is still enforced at claim time.
+
+Flyway `V5` moves the data: it adds `event_currencies.claim_start_date` / `claim_end_date`, backfills every currency from the event's old window, then drops `events.prize_claim_start_date` / `prize_claim_end_date`. Events already in flight keep the window they were being claimed under. While the Redis fallback below is still enabled, an event read out of Redis with the old event-level pair has it fanned out onto its currencies on read (`PrizeClaimWindows.applyLegacyEventWindow`); that compatibility path retires with the fallback.
 
 ### Migrating events from Redis to Postgres (one-time)
 

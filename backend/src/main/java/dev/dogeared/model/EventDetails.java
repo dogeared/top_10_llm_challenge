@@ -23,10 +23,6 @@ public class EventDetails {
     @JsonProperty("endDate")
     private Instant endDate;
 
-    private Instant prizeClaimStartDate;
-
-    private Instant prizeClaimEndDate;
-
     @JsonProperty("timezone")
     private String timezone;
 
@@ -73,6 +69,16 @@ public class EventDetails {
     @JsonProperty("transcriptExposure")
     private String transcriptExposure;
 
+    // Pre-4.5.0 events carried ONE claim window for the whole event. Redis still holds such
+    // events while the Postgres fallback is enabled, so the fields are read (write-only: never
+    // serialized back) and fanned out onto currencies that have no window of their own — see
+    // PrizeClaimWindows#applyLegacyEventWindow. Delete both with the Redis fallback.
+    @JsonProperty(value = "prizeClaimStartDate", access = JsonProperty.Access.WRITE_ONLY)
+    private Instant legacyPrizeClaimStartDate;
+
+    @JsonProperty(value = "prizeClaimEndDate", access = JsonProperty.Access.WRITE_ONLY)
+    private Instant legacyPrizeClaimEndDate;
+
     public EventDetails() {}
     
     public EventDetails(
@@ -110,28 +116,12 @@ public class EventDetails {
         this.startDate = startDate;
     }
 
-    public Instant getPrizeClaimStartDate () {
-        return prizeClaimStartDate;
-    }
-
     public Instant getEndDate() {
         return endDate;
     }
 
     public void setEndDate(Instant endDate) {
         this.endDate = endDate;
-    }
-
-    public void setPrizeClaimStartDate (Instant prizeClaimStartDate) {
-        this.prizeClaimStartDate = prizeClaimStartDate;
-    }
-
-    public Instant getPrizeClaimEndDate () {
-        return prizeClaimEndDate;
-    }
-
-    public void setPrizeClaimEndDate (Instant prizeClaimEndDate) {
-        this.prizeClaimEndDate = prizeClaimEndDate;
     }
 
     public String getTimezone() {
@@ -222,6 +212,24 @@ public class EventDetails {
         this.transcriptExposure = transcriptExposure;
     }
 
+    /** Null except on a pre-4.5.0 event read from Redis. See the field comment. */
+    public Instant getLegacyPrizeClaimStartDate() {
+        return legacyPrizeClaimStartDate;
+    }
+
+    public void setLegacyPrizeClaimStartDate(Instant legacyPrizeClaimStartDate) {
+        this.legacyPrizeClaimStartDate = legacyPrizeClaimStartDate;
+    }
+
+    /** Null except on a pre-4.5.0 event read from Redis. See the field comment. */
+    public Instant getLegacyPrizeClaimEndDate() {
+        return legacyPrizeClaimEndDate;
+    }
+
+    public void setLegacyPrizeClaimEndDate(Instant legacyPrizeClaimEndDate) {
+        this.legacyPrizeClaimEndDate = legacyPrizeClaimEndDate;
+    }
+
     public static class CurrencyDetails {
 
         @JsonProperty("eGifterProductId")
@@ -232,6 +240,16 @@ public class EventDetails {
         private String culture;
 
         private List<String> regions;
+
+        // When prizes in THIS currency can be claimed. Per-currency rather than per-event: one
+        // event may run across regions whose fulfilment windows differ, and eGifter product
+        // availability is a property of the currency. The admin console seeds these from the
+        // event's start/end dates, so the common case (one shared window) still needs no thought.
+        @JsonProperty("claimStartDate")
+        private Instant claimStartDate;
+
+        @JsonProperty("claimEndDate")
+        private Instant claimEndDate;
 
         public String geteGifterProductId() {
             return eGifterProductId;
@@ -263,6 +281,22 @@ public class EventDetails {
 
         public void setRegions(List<String> regions) {
             this.regions = regions;
+        }
+
+        public Instant getClaimStartDate() {
+            return claimStartDate;
+        }
+
+        public void setClaimStartDate(Instant claimStartDate) {
+            this.claimStartDate = claimStartDate;
+        }
+
+        public Instant getClaimEndDate() {
+            return claimEndDate;
+        }
+
+        public void setClaimEndDate(Instant claimEndDate) {
+            this.claimEndDate = claimEndDate;
         }
     }
 }

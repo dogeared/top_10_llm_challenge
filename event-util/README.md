@@ -31,6 +31,11 @@ prints per-event session counts, outcome distribution, and average messages per
 session; option 13 dumps an event's full transcripts as NDJSON (one session per
 line) to a file or stdout for offline analysis.
 
+Create/Update Event prompt for a **prize-claim window per currency** (4.5.0+ — the window is a
+property of the currency, not the event). The prompt is pre-filled with the event's start/end dates,
+so pressing Enter accepts the usual case of one shared window; a currency left without a window
+rejects every claim in it. See the [main README](../README.md#per-currency-prize-claim-windows).
+
 Use it to seed test events, inspect/update production events, or reconcile claim state.
 
 ## Build
