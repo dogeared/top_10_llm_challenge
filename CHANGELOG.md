@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.1] - 2026-07-20
+
+### Changed
+- **Test coverage raised to ~90% instruction (from ~80%).** Added 38 deterministic test
+  classes (~230 tests) across all five modules — no production code changed. Highlights:
+  the previously-uncovered Vaadin admin UI (`AdminView` 100%, `CurrencyDialog` ~99.5%,
+  `AdministratorsTab` ~96%), the model/DTO/record layer and `HttpsRedirectFilter` (all
+  branches), backend services (`TokenService`, `RedisJsonService`, `EventService`,
+  `TranscriptService`) and controllers (`Top10Controller`, `PickupController`,
+  `OwaspOrderingController`, `ChatbotController`/`ChatbotService`, `ChatTranscriptRecorder`).
+  All tests are deterministic (mocked Redis/JDBC/HTTP/LLM collaborators, fixed time offsets,
+  no network) to keep CI reliable. Patch bump — test-only, does not deploy.
+
 ## [4.4.0] - 2026-07-20
 
 ### Changed
