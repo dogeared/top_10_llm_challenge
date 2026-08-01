@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.dogeared</groupId>
         <artifactId>owasp-top10-llm-parent</artifactId>
-        <version>4.7.0</version>
+        <version>4.8.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 

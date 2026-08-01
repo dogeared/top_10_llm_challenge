@@ -7,7 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [4.7.0] - 2026-07-31
+## [4.8.0] - 2026-08-01
+
+### Added
+- **Build info pane in the admin console**, under the events list on the Events tab: version linked
+  to its GitHub tag, short commit linked to the commit, release date/time in UTC, and the Heroku
+  release. Answers "is the fix I just shipped actually live?" without an SSH session or a Heroku
+  dashboard tab — the question that comes up mid-event, when the answer needs to take seconds.
+  - Values are assembled by `BuildInfoService` from three sources, because none is available
+    everywhere: `BuildProperties` (version + build time, from a new `spring-boot:build-info`
+    execution), `GitProperties` (commit, from `git-commit-id-maven-plugin`), and Heroku's
+    dyno-metadata env vars. Heroku's `HEROKU_SLUG_COMMIT` wins on the commit, since it names what the
+    running slug was built from; Heroku builds the slug with no `.git`, so `git.properties` is
+    normally the local-build source and the env var the deployed one.
+  - **Requires `heroku labs:enable runtime-dyno-metadata -a $APP`** for the Heroku release and its
+    timestamp. Without it the pane falls back to the build time and relabels that row **Built**
+    rather than **Released**, so a build timestamp is never read as a release, and it says which lab
+    to enable.
+  - Missing values render as "unknown" instead of dropping the row — a pane that silently omits the
+    commit looks identical to one whose commit is fine.
+  - Links point at `build-info.repository-url`, defaulting to this repo (`BUILD_INFO_REPOSITORY_URL`
+    to override on a fork). With no repository configured the values still show, just unlinked.
+- **The same line is logged once at startup** (`Running version=… commit=… released=… herokuRelease=…`),
+  so `heroku logs` answers the question too — and a broken metadata pipeline shows up as `unknown` in
+  the deploy log rather than as a quietly under-reporting console.
+
+### Changed
+- `git-commit-id-maven-plugin` runs with `failOnNoGitDirectory=false`: Heroku builds from a pushed
+  tree with no `.git`, and a missing repo must not fail the slug build.
 
 ### Added
 - **The pickup wizard claims the prize for the player automatically.** Once the player reaches the

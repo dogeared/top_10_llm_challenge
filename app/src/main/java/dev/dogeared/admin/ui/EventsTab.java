@@ -19,6 +19,7 @@ import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
+import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
@@ -54,6 +55,10 @@ public class EventsTab extends VerticalLayout {
     private final NetlifyDnsService netlifyDns;
 
     final Grid<String> eventGrid = new Grid<>();
+
+    /** Sits under the events list. Package-private so tests can read what it rendered. */
+    final BuildInfoPane buildInfo;
+
     private final Binder<EventDetails> binder = new Binder<>(EventDetails.class);
 
     /** Every IANA zone the JVM knows, sorted -- the timezone dropdown's items. */
@@ -124,7 +129,8 @@ public class EventsTab extends VerticalLayout {
     public EventsTab(EventService eventService,
                      ChatbotService chatbotService,
                      HerokuDomainService herokuDomains,
-                     NetlifyDnsService netlifyDns) {
+                     NetlifyDnsService netlifyDns,
+                     BuildInfoService buildInfoService) {
         this.eventService = eventService;
         this.availableLevels = chatbotService.availableLevels();
         this.herokuDomains = herokuDomains;
@@ -138,10 +144,19 @@ public class EventsTab extends VerticalLayout {
         configureCustomDomain();
         configureBinder();
 
+        // Events list with what's running underneath it: "is my fix live?" is asked mid-event, and
+        // the answer belongs next to the events rather than behind a Heroku dashboard tab.
+        buildInfo = new BuildInfoPane(buildInfoService);
+        VerticalLayout sidebar = new VerticalLayout(eventGrid, buildInfo);
+        sidebar.setPadding(false);
+        sidebar.setSpacing(false);
+        sidebar.setWidth("260px");
+        sidebar.setHeightFull();
+
         VerticalLayout editor = buildEditor();
-        HorizontalLayout body = new HorizontalLayout(eventGrid, editor);
+        HorizontalLayout body = new HorizontalLayout(sidebar, editor);
         body.setSizeFull();
-        body.setFlexGrow(0, eventGrid);
+        body.setFlexGrow(0, sidebar);
         body.setFlexGrow(1, editor);
         add(body);
         expand(body);

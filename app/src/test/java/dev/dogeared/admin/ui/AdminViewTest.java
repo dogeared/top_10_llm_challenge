@@ -11,6 +11,7 @@ import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.spring.security.AuthenticationContext;
 import dev.dogeared.admin.service.AdminUserService;
+import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
@@ -45,6 +46,7 @@ class AdminViewTest {
     private ChatbotService chatbotService;
     private HerokuDomainService herokuDomains;
     private NetlifyDnsService netlifyDns;
+    private BuildInfoService buildInfoService;
     private MockedStatic<Notification> notifications;
 
     @BeforeEach
@@ -63,6 +65,9 @@ class AdminViewTest {
 
         chatbotService = mock(ChatbotService.class);
         when(chatbotService.availableLevels()).thenReturn(5);
+
+        buildInfoService = mock(BuildInfoService.class);
+        when(buildInfoService.buildInfo()).thenReturn(BuildInfoFixtures.everything());
 
         herokuDomains = mock(HerokuDomainService.class);
         when(herokuDomains.isConfigured()).thenReturn(true);
@@ -92,7 +97,8 @@ class AdminViewTest {
     }
 
     private AdminView newView() {
-        return new AdminView(authContext, adminUserService, eventService, chatbotService, herokuDomains, netlifyDns);
+        return new AdminView(authContext, adminUserService, eventService, chatbotService,
+            herokuDomains, netlifyDns, buildInfoService);
     }
 
     @Test
