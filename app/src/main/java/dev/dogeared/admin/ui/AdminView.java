@@ -11,6 +11,7 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.security.AuthenticationContext;
 import dev.dogeared.admin.service.AdminUserService;
+import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
@@ -33,7 +34,8 @@ public class AdminView extends VerticalLayout {
                      EventService eventService,
                      ChatbotService chatbotService,
                      HerokuDomainService herokuDomains,
-                     NetlifyDnsService netlifyDns) {
+                     NetlifyDnsService netlifyDns,
+                     BuildInfoService buildInfoService) {
         setSizeFull();
 
         String currentEmail = authContext.getPrincipalName().orElse("");
@@ -51,7 +53,8 @@ public class AdminView extends VerticalLayout {
 
         TabSheet tabs = new TabSheet();
         tabs.setSizeFull();
-        tabs.add("Events", new EventsTab(eventService, chatbotService, herokuDomains, netlifyDns));
+        tabs.add("Events",
+            new EventsTab(eventService, chatbotService, herokuDomains, netlifyDns, buildInfoService));
         tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
 
         add(header, tabs);

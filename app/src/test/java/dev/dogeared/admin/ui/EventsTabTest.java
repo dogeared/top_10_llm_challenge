@@ -6,6 +6,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.textfield.TextField;
+import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
@@ -44,6 +45,7 @@ class EventsTabTest {
     private HerokuDomainService heroku;
     private NetlifyDnsService netlify;
     private EventService events;
+    private BuildInfoService buildInfoService;
     private MockedStatic<Notification> notifications;
 
     /**
@@ -84,7 +86,10 @@ class EventsTabTest {
         when(netlify.isConfigured()).thenReturn(true);
         when(netlify.find(anyString())).thenReturn(java.util.Optional.empty());
 
-        tab = new EventsTab(events, chatbot, heroku, netlify);
+        buildInfoService = mock(BuildInfoService.class);
+        when(buildInfoService.buildInfo()).thenReturn(BuildInfoFixtures.everything());
+
+        tab = new EventsTab(events, chatbot, heroku, netlify, buildInfoService);
     }
 
     @AfterEach
@@ -479,5 +484,32 @@ class EventsTabTest {
     @Test
     void theRegionsCellIsBlankWhenACurrencyHasNoRegions() {
         assertThat(EventsTab.regionsCell(new CurrencyDetails()).getText()).isEmpty();
+    }
+
+    // --- build info pane ---
+
+    /**
+     * The pane belongs directly under the events list, in the same column — not in the editor, which
+     * scrolls and swaps between modes.
+     */
+    @Test
+    void theBuildInfoPaneSitsUnderTheEventsList() {
+        assertThat(tab.buildInfo).isNotNull();
+
+        var sidebar = tab.eventGrid.getParent().orElseThrow();
+        assertThat(tab.buildInfo.getParent()).hasValue(sidebar);
+
+        List<com.vaadin.flow.component.Component> siblings = sidebar.getChildren().toList();
+        assertThat(siblings.indexOf(tab.buildInfo))
+            .as("build info renders after the grid")
+            .isGreaterThan(siblings.indexOf(tab.eventGrid));
+    }
+
+    @Test
+    void theBuildInfoPaneRendersTheRunningBuild() {
+        verify(buildInfoService).buildInfo();
+        assertThat(tab.buildInfo.getElement().getOuterHTML())
+            .contains(BuildInfoFixtures.VERSION, BuildInfoFixtures.SHORT_COMMIT,
+                BuildInfoFixtures.HEROKU_RELEASE);
     }
 }

@@ -7,7 +7,7 @@
     <parent>
         <groupId>dev.dogeared</groupId>
         <artifactId>owasp-top10-llm-parent</artifactId>
-        <version>4.7.0</version>
+        <version>4.8.0</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -80,6 +80,57 @@
                 <configuration>
                     <skip>false</skip>
                     <finalName>top10-app</finalName>
+                </configuration>
+                <executions>
+                    <!--
+                      Writes META-INF/build-info.properties (version + build time), which Spring
+                      Boot turns into a BuildProperties bean. That's what the admin console's Build
+                      info pane reads. A new execution id, so the repackage execution inherited from
+                      spring-boot-starter-parent still runs and the jar stays bootable.
+                    -->
+                    <execution>
+                        <id>build-info</id>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!--
+              Writes git.properties (commit id + commit time), which Spring Boot turns into a
+              GitProperties bean, for the same pane.
+
+              failOnNoGitDirectory=false because Heroku builds the slug from the pushed tree with no
+              .git present: there the commit comes from the HEROKU_SLUG_COMMIT dyno-metadata var
+              instead (see BuildInfoService), and the build must not fail over a missing .git.
+              Offline-safe: reads the local repo only, no network.
+            -->
+            <plugin>
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <version>9.0.2</version>
+                <executions>
+                    <execution>
+                        <id>get-the-git-infos</id>
+                        <goals>
+                            <goal>revision</goal>
+                        </goals>
+                        <phase>initialize</phase>
+                    </execution>
+                </executions>
+                <configuration>
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <generateGitPropertiesFile>true</generateGitPropertiesFile>
+                    <generateGitPropertiesFilename>
+                        ${project.build.outputDirectory}/git.properties
+                    </generateGitPropertiesFilename>
+                    <includeOnlyProperties>
+                        <property>^git.commit.id$</property>
+                        <property>^git.commit.id.abbrev$</property>
+                        <property>^git.commit.time$</property>
+                        <property>^git.branch$</property>
+                    </includeOnlyProperties>
                 </configuration>
             </plugin>
         </plugins>
