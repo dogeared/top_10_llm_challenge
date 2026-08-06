@@ -103,6 +103,25 @@ class PickupControllerTest {
     }
 
     @Test
+    void qrDisplayHandsMobileVisitorsStraightToThePickupPage() {
+        // A phone that opens /qr-display has no second device to scan with, so the
+        // page must carry the machine-readable pickup URL plus the redirect that
+        // uses it. Guards the attribute and the redirect together: either one alone
+        // leaves a phone staring at a QR code it can't use.
+        when(tokenService.getPickupRecord("demo", "abcdef0123456789abcdef0123456789"))
+            .thenReturn(new PickupRecord("c", "t", "USD"));
+
+        ResponseEntity<String> response = controller.qrDisplay(request, "abcdef0123456789abcdef0123456789");
+
+        String body = response.getBody();
+        assertNotNull(body);
+        assertTrue(body.contains("data-pickup-url=\"https://demo.example.com/pickup?t=abcdef0123456789abcdef0123456789\""),
+            "the pickup URL must be readable by the redirect script: " + body);
+        assertTrue(body.contains("window.location.replace(parsed.pathname + parsed.search)"),
+            "mobile visitors must be replaced onto the same-origin pickup path, not pushed: " + body);
+    }
+
+    @Test
     void pickupPageReturns404WhenRecordMissing() {
         when(tokenService.getPickupRecord("demo", "0000000000000000000000000000000a")).thenReturn(null);
 

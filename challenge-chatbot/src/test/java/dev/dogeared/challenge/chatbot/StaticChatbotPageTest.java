@@ -350,6 +350,32 @@ class StaticChatbotPageTest {
     }
 
     @Test
+    void chatbotPage_skips_the_qr_handoff_when_the_player_is_already_on_a_phone() {
+        // The prize QR exists to move the player from a kiosk/laptop to their phone.
+        // A player who won on their phone has no second device to scan with, so
+        // redemption must open directly instead of rendering a QR at them.
+        ResponseEntity<String> response = client().get()
+            .uri("/chatbot/")
+            .retrieve()
+            .toEntity(String.class);
+
+        String body = response.getBody();
+
+        assertThat(body)
+            .as("isMobileDevice (device check) must be present in inline JS")
+            .contains("isMobileDevice");
+        assertThat(body)
+            .as("openPrizePanel must branch on the device before rendering the QR")
+            .containsPattern("(?s)function openPrizePanel\\(\\).*?isMobileDevice\\(\\).*?/api/qr\\?size=");
+        assertThat(body)
+            .as("on a phone the pickup page must be opened directly")
+            .contains("window.open(mobileTarget, '_blank')");
+        assertThat(body)
+            .as("the hop must stay same-origin (path+query only, never the raw URL)")
+            .contains("samePathAndQuery");
+    }
+
+    @Test
     void chatbotPage_shows_per_level_objective_and_opening_message() {
         // Fix 1: every level has a plain-language objective line under the header
         // and an opening bot message on load (server-provided so copy lives in

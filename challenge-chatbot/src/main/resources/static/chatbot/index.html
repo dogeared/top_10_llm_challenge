@@ -1313,6 +1313,31 @@
                 aliasBanner.hidden = false;
             }
 
+            // Whether we're already on the kind of device the QR handoff exists to
+            // reach. Deliberately conservative: touch-screen laptops fall through to
+            // the QR, and only iPadOS 13+ (desktop UA, many touch points) is inferred.
+            function isMobileDevice() {
+                var uaData = navigator.userAgentData;
+                if (uaData && typeof uaData.mobile === 'boolean') { return uaData.mobile; }
+                var ua = navigator.userAgent || '';
+                return /Android|iPhone|iPod|iPad|Windows Phone|IEMobile|BlackBerry|Opera Mini|webOS/i.test(ua)
+                    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+            }
+
+            // Path+query of a URL the server told us to send the player to, or null
+            // if it won't parse. Navigating to this instead of the raw URL keeps the
+            // hop same-origin by construction: the server builds the pickup URL from
+            // the request's own host, so reusing only the path means a spoofed Host
+            // header can never turn the handoff into an off-site redirect.
+            function samePathAndQuery(url) {
+                try {
+                    var parsed = new URL(url, window.location.href);
+                    return parsed.pathname + parsed.search;
+                } catch (e) {
+                    return null;
+                }
+            }
+
             // Open the dismissible prize panel. Redemption always routes through
             // the guided pickup wizard: the QR encodes the real wizard URL so a
             // phone scan lands on the claim page. On a shared kiosk we show ONLY
@@ -1322,6 +1347,22 @@
             function openPrizePanel() {
                 if (!stashedCompletion || !stashedCompletion.pickupUrl) return;
                 var pickupUrl = stashedCompletion.pickupUrl;
+                // Already on a phone — there's no second device to scan with, so go
+                // straight to the next step. Anything unparseable falls through to the
+                // QR rather than guessing at a destination.
+                var mobileTarget = isMobileDevice() ? samePathAndQuery(pickupUrl) : null;
+                if (mobileTarget) {
+                    // New tab (every caller is a click, so it isn't popup-blocked) keeps
+                    // the run alive behind it; if the browser refuses one anyway, fall
+                    // back to this tab rather than dead-ending.
+                    var opened = window.open(mobileTarget, '_blank');
+                    if (opened) {
+                        opened.opener = null;
+                    } else {
+                        window.location.href = mobileTarget;
+                    }
+                    return;
+                }
                 prizeQrImg.src = '/api/qr?size=300&data=' + encodeURIComponent(pickupUrl);
                 if (isPublicMachine) {
                     prizeHelp.textContent = 'Scan this QR with your phone to finish claiming your reward — the redemption page opens there, not on this machine.';
