@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-08-06
+
+### Changed
+- **A player who finishes on their phone skips the QR handoff and lands on the next step directly.**
+  The QR exists to move a completion from a kiosk or laptop onto the player's own device; when the
+  player is *already* holding that device, it asks them to scan a code with the phone displaying it.
+  Both places that render it now branch on the device first:
+  - `/qr-display` (the public-machine landing page) redirects to `/pickup?t=<token>` on mobile. The
+    check runs in `<head>` so the QR never paints, and via `location.replace` so Back doesn't bounce
+    the player back through the page they were just sent away from.
+  - The chatbot's prize panel opens the redemption page instead of the QR panel. It opens in a new
+    tab — every caller is a click, so it isn't popup-blocked — which leaves the run alive behind it,
+    and falls back to the same tab if the browser refuses one rather than dead-ending.
+  - Detection prefers `navigator.userAgentData.mobile` and falls back to a phone/tablet UA match plus
+    the iPadOS 13+ case (desktop UA, multiple touch points). Deliberately conservative: a
+    touch-screen laptop still gets the QR, since it's the kiosk case the handoff was built for. Note
+    that spoofing only the UA string in a desktop browser will *not* reproduce the redirect —
+    client hints still report desktop, and they win.
+  - Both navigations reuse only the path+query of the server-supplied pickup URL, so the hop is
+    same-origin by construction: the URL is built from the request's own host, and a spoofed `Host`
+    header must not be able to turn the handoff into an off-site redirect.
+  - The OWASP-ordering challenge is unchanged. Its public-machine handoff is a plain-text response to
+    a curl-style flow, with no client to detect a device in, and it already offers the phone URL
+    directly alongside the QR page.
+
 ## [4.8.0] - 2026-08-01
 
 ### Added

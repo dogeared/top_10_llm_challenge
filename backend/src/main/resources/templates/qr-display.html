@@ -1,9 +1,41 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-pickup-url="{{PICKUP_URL}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Scan to complete on your phone</title>
+    <script>
+        // A phone that lands here has nothing to scan: the QR is a handoff to the
+        // device the player is already holding. Skip the hop and open the pickup
+        // page directly. Runs in <head> so the QR never paints first, and uses
+        // replace() so Back doesn't bounce the player through here again.
+        (function () {
+            var pickupUrl = document.documentElement.getAttribute('data-pickup-url');
+            if (!pickupUrl) { return; }
+            var uaData = navigator.userAgentData;
+            var ua = navigator.userAgent || '';
+            var isMobile;
+            if (uaData && typeof uaData.mobile === 'boolean') {
+                isMobile = uaData.mobile;
+            } else {
+                // Touch-screen laptops deliberately fall through to the QR: only a
+                // phone/tablet UA counts, plus iPadOS 13+, which ships a desktop UA
+                // and is only distinguishable by its touch points.
+                isMobile = /Android|iPhone|iPod|iPad|Windows Phone|IEMobile|BlackBerry|Opera Mini|webOS/i.test(ua)
+                    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+            }
+            if (!isMobile) { return; }
+            // Reuse only the path+query, so the hop stays same-origin by construction:
+            // the server builds this URL from the request's own host, and a spoofed
+            // Host header must not be able to redirect the player off-site.
+            try {
+                var parsed = new URL(pickupUrl, window.location.href);
+                window.location.replace(parsed.pathname + parsed.search);
+            } catch (e) {
+                /* unparseable — leave the QR up rather than guess at a destination */
+            }
+        })();
+    </script>
     <style>
         :root {
             --bg: #0a0e14;
