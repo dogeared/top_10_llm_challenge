@@ -86,18 +86,24 @@ public class OwaspOrderingController {
     @GetMapping("/")
     public ResponseEntity<String> getInstructions(HttpServletRequest request) {
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
-        int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
-
         String formattedStartDate =
                 DateFormatter.formatInstant(eventDetails.getStartDate(), eventDetails.getTimezone());
         String formattedEndDate =
                 DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
-        String prizeInfo = "\n" +
-                "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
-                eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
-                "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
-                " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
+        // A zero-prize event is played for fun: no prize counts and no region eligibility note.
+        String prizeInfo = "";
+        String prizeRegionsNote = "";
+        if (!eventDetails.isPrizeless()) {
+            int prizesLeft = eventDetails.getMaxPrizes() - eventDetails.getClaimedPrizes();
+            prizeInfo = "\n" +
+                    "The challenge has a total of " + eventDetails.getMaxPrizes() + " prizes. " +
+                    eventDetails.getClaimedPrizes() + " prizes have been claimed. " +
+                    "There " + ((prizesLeft == 1) ? "is " : "are ") + prizesLeft +
+                    " prize" + ((prizesLeft == 1) ? " " : "s ") + "remaining.\n";
+            prizeRegionsNote = "Note: Prizes can only be awarded to participants in the following " +
+                    "currencies and regions:\n\n" + getSupportedRegions(eventDetails) + "\n\n";
+        }
 
         String finishedInstructions = instructionsTemplate
                 .replaceAll(
@@ -110,7 +116,7 @@ public class OwaspOrderingController {
                 )
                 .replace("{{event.start-date}}", formattedStartDate)
                 .replace("{{event.end-date}}", formattedEndDate)
-                .replace("{{event.supported-regions}}", getSupportedRegions(eventDetails))
+                .replace("{{event.prize-regions-note}}", prizeRegionsNote)
                 .replace("{{event.prize-info}}", prizeInfo);
 
         finishedInstructions = applyOptionalLine(
@@ -183,7 +189,11 @@ public class OwaspOrderingController {
         String responseTemplate;
         HttpStatus responseStatus;
         boolean isCorrectOrder = cachedOrder.equals(indexSubmissionRequest.getOrderedList());
-        if (isCorrectOrder) {
+        if (isCorrectOrder && eventDetails.isPrizeless()) {
+            // Bragging rights only: nothing to mint, prove or claim.
+            responseTemplate = COMPLETE_FIRST_LINE + "\n\nYou cleared it!";
+            responseStatus = HttpStatus.OK;
+        } else if (isCorrectOrder) {
             // The player picks a currency later, at /api/proof, so the token has to outlast every
             // currency's window; the chosen currency's own deadline is enforced at /api/claim.
             Instant claimEnd = PrizeClaimWindows.latestEnd(eventDetails);

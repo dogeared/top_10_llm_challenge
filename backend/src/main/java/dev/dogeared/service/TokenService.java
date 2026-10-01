@@ -155,6 +155,25 @@ public class TokenService {
         return redisJsonService.get(key, CompletionMeta.class);
     }
 
+    /**
+     * Records (or updates) a leaderboard row for a clear on a zero-prize event. Normally a row is
+     * only written at /api/proof, but there is no proof or claim when nothing is at stake, and the
+     * leaderboard is the whole point of those events (bragging rights). claimId == completionId so
+     * the alias the player sees in the chatbot matches the leaderboard row. No TTL: the row is the
+     * permanent record. The original timestamp is kept across higher-level clears, so the
+     * earliest-clear tiebreak stays honest.
+     */
+    public void recordPrizelessClear(String eventName, String completionId, int maxLevel, int messages) {
+        String key = KeyStorePrefix.CLAIM + ":" + eventName + ":" + completionId;
+        ClaimRecord record = redisJsonService.get(key, ClaimRecord.class);
+        if (record == null) {
+            record = new ClaimRecord(completionId, Instant.now().toString(), null, null, null, completionId);
+        }
+        record.setMaxLevel(maxLevel);
+        record.setMessages(messages);
+        redisJsonService.set(key, record);
+    }
+
     public boolean isValidCompletionId(String completionId) {
         String orderSuccessKey = KeyStorePrefix.ORDERED + ":" + completionId;
         return redisTemplate.hasKey(orderSuccessKey);

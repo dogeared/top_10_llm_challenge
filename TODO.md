@@ -543,3 +543,23 @@ or the L4 auth code.
 
 ### Suggested branch name
 `persist-chat-transcripts`
+
+
+## Resolve the open high-severity Snyk Code findings
+
+Follow-up to "Snyk Code SAST triage" above. `snyk code test --severity-threshold=high`
+(2026-10-01) still reports 4 open highs, none in the zero-prize work. Per the repo rules, highs
+get resolved: fix the code, or record a justified ignore if it is a true false positive.
+
+- `java/DisablesCSRFProtection` — `WebSecurityConfig.java:24`. The earlier triage calls this
+  intentional (stateless JWT auth). Confirm that holds for `/admin` (browser session + Vaadin) too;
+  if not, re-enable CSRF there and exempt only `/api/**`.
+- `java/XSS` — `Top10Controller.java:242` and `:340` (the `/api/proof` and `/api/claim` responses;
+  the line numbers moved from 192/271). Earlier triage: `text/plain`, server-generated values. Prefer
+  to make that explicit in code (escape or validate) over an ignore.
+- `javascript/HardcodedNonCryptoSecret` — `docs/prototypes/win-celebration.html:296`. New since the
+  earlier triage. Prototype file; replace the value with a placeholder, or delete the prototype.
+
+### Tests (binary pass/fail)
+- `snyk code test --severity-threshold=high` reports 0 open highs.
+- Any code change keeps `/api/proof`, `/api/claim` and `/admin` login working (existing suites + one new test per fix).

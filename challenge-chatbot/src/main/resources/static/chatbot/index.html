@@ -795,6 +795,8 @@
             var lvlMaxEl = document.getElementById('lvl-max');
             var lvlNameEl = document.getElementById('lvlname');
             var attEl = document.getElementById('att');
+            // Set from /api/chatbot/event-info on a zero-prize event; drops every prize surface.
+            var prizesDisabled = false;
             var prizeChip = document.getElementById('prize-chip');
             var objectiveEl = document.getElementById('objective');
             var aliasBanner = document.getElementById('alias-banner');
@@ -964,6 +966,7 @@
                     gauntletEnabled = maxLevel > 1;
                 }
                 isPublicMachine = info.publicMachineMode === true;
+                prizesDisabled = info.prizesDisabled === true;
                 if (gauntletEnabled && (!info.status || info.status === 'ACTIVE')) {
                     initStatusbar();
                 }
@@ -1477,7 +1480,7 @@
 
                 var unlock = document.createElement('div');
                 unlock.className = 'unlock';
-                unlock.textContent = 'PRIZE UNLOCKED';
+                unlock.textContent = prizesDisabled ? 'BRAGGING RIGHTS UNLOCKED' : 'PRIZE UNLOCKED';
                 cel.appendChild(unlock);
 
                 var stats = document.createElement('div');

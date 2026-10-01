@@ -71,4 +71,13 @@ class EventUtilsComputeStatusTest {
         EventDetails ev = new EventDetails();
         assertEquals(EventUtils.EventStatus.INVALID, EventUtils.computeStatus(ev));
     }
+
+    @Test
+    void active_when_zero_prizes_configured_because_the_event_is_prizeless() {
+        // 0 >= 0 would read as exhausted, but a zero-prize event is played for fun.
+        EventDetails ev = event(Instant.now().minusSeconds(60), Instant.now().plusSeconds(60));
+        ev.setMaxPrizes(0);
+        ev.setClaimedPrizes(0);
+        assertEquals(EventUtils.EventStatus.ACTIVE, EventUtils.computeStatus(ev));
+    }
 }

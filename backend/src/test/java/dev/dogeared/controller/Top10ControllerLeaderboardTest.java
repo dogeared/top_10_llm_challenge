@@ -232,4 +232,30 @@ class Top10ControllerLeaderboardTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(response.getBody().contains("No completions found."));
     }
+
+    @Test
+    void zeroPrizeEvent_leaderboardHeaderShowsDatesOnly() {
+        EventDetails ev = baseEventDetails();
+        ev.setMaxPrizes(0);
+        ev.setClaimedPrizes(0);
+        when(eventService.getEventDetails(EVENT_NAME)).thenReturn(ev);
+        when(tokenService.getClaimsByPattern(anyString(), anyInt())).thenReturn(List.of());
+
+        String body = controller.getLeaderboard(mockRequest).getBody();
+
+        assertNotNull(body);
+        assertTrue(body.contains("Start:"));
+        assertFalse(body.contains("Prizes"), "no prize totals on a zero-prize event: " + body);
+    }
+
+    @Test
+    void zeroPrizeEvent_proofIsRejected() {
+        EventDetails ev = baseEventDetails();
+        ev.setMaxPrizes(0);
+        ev.setClaimedPrizes(0);
+        when(eventService.getValidatedEventDetails(mockRequest)).thenReturn(ev);
+
+        assertThrows(dev.dogeared.exception.VerificationException.class,
+            () -> controller.proof(mockRequest, new dev.dogeared.model.CompleteSubmissionRequest()));
+    }
 }

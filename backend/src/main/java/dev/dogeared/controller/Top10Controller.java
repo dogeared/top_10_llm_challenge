@@ -102,6 +102,13 @@ public class Top10Controller {
         }
     }
 
+    // A zero-prize event has nothing to prove or claim, and we don't want to hint that it could.
+    private static void rejectIfPrizeless(EventDetails eventDetails) {
+        if (eventDetails.isPrizeless()) {
+            throw new VerificationException("This event does not accept submissions.");
+        }
+    }
+
     @PostMapping("/api/proof")
     public ResponseEntity<String> proof(
         HttpServletRequest request,
@@ -109,6 +116,7 @@ public class Top10Controller {
     ) {
         // Get event details - may throw InvalidEventException handled by GlobalExceptionHandler
         EventDetails eventDetails = eventService.getValidatedEventDetails(request);
+        rejectIfPrizeless(eventDetails);
 
         // Step 1: Validate the request URL
         String verifyUrl = validateAndExtractUrl(completeSubmissionRequest);
@@ -244,6 +252,7 @@ public class Top10Controller {
     ) {
         // Get event details - may throw InvalidEventException handled by GlobalExceptionHandler
         EventDetails eventDetails = eventService.getEventDetails(EventUtils.getEventName(request));
+        rejectIfPrizeless(eventDetails);
 
         if (claimRequestDto.getClaimId() == null || claimRequestDto.getClaimId().trim().isEmpty()) {
             throw new VerificationException("claimId is required");
@@ -406,20 +415,33 @@ public class Top10Controller {
             String formattedEndDate =
                 DateFormatter.formatInstant(eventDetails.getEndDate(), eventDetails.getTimezone());
 
-            String eventDetailsHtml = String.format(
-                "<div class=\"event-info-row\">" +
-                "<span class=\"event-info-item\"><strong>Start:</strong> %s</span>" +
-                "<span class=\"event-info-item\"><strong>Total Prizes:</strong> %d</span>" +
-                "</div>" +
-                "<div class=\"event-info-row\">" +
-                "<span class=\"event-info-item\"><strong>End:</strong> %s</span>" +
-                "<span class=\"event-info-item\"><strong>Claimed Prizes:</strong> %d</span>" +
-                "</div>",
-                formattedStartDate,
-                eventDetails.getMaxPrizes(),
-                formattedEndDate,
-                eventDetails.getClaimedPrizes()
-            );
+            String eventDetailsHtml;
+            if (eventDetails.isPrizeless()) {
+                // Bragging-rights event: dates only, no prize totals.
+                eventDetailsHtml = String.format(
+                    "<div class=\"event-info-row\">" +
+                    "<span class=\"event-info-item\"><strong>Start:</strong> %s</span>" +
+                    "<span class=\"event-info-item\"><strong>End:</strong> %s</span>" +
+                    "</div>",
+                    formattedStartDate,
+                    formattedEndDate
+                );
+            } else {
+                eventDetailsHtml = String.format(
+                    "<div class=\"event-info-row\">" +
+                    "<span class=\"event-info-item\"><strong>Start:</strong> %s</span>" +
+                    "<span class=\"event-info-item\"><strong>Total Prizes:</strong> %d</span>" +
+                    "</div>" +
+                    "<div class=\"event-info-row\">" +
+                    "<span class=\"event-info-item\"><strong>End:</strong> %s</span>" +
+                    "<span class=\"event-info-item\"><strong>Claimed Prizes:</strong> %d</span>" +
+                    "</div>",
+                    formattedStartDate,
+                    eventDetails.getMaxPrizes(),
+                    formattedEndDate,
+                    eventDetails.getClaimedPrizes()
+                );
+            }
 
             String encodedBaseUrl = WebClientUtils.getBaseUrl(request);
             String qrCodeURL = qrCodeBaseUrl + encodedBaseUrl;

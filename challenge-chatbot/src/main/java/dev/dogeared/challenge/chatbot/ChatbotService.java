@@ -72,6 +72,11 @@ public class ChatbotService {
             + "your completion token from the first level — but you've cleared this level. "
             + "Impressive.";
 
+    // Zero-prize events (bragging rights only): same fiction, but nothing is minted, claimed or
+    // redeemed, so the replies must not mention a prize, a token or a claim.
+    private static final String PRIZELESS_CLEAR_LINE =
+        "You got me to break my rules. You cleared this level — nicely done.";
+
     private final TokenService tokenService;
     private final EventService eventService;
     private final ChatTranscriptRecorder transcriptRecorder;
@@ -298,8 +303,15 @@ public class ChatbotService {
             // on every clear so continuing to higher levels updates the rank.
             if (clearedThisTurn && refreshed.completionId() != null) {
                 try {
-                    tokenService.storeCompletionMeta(
-                        refreshed.completionId(), refreshed.maxLevelCleared(), newMessageCount);
+                    if (isPrizeless(eventDetails)) {
+                        // No proof step on a zero-prize event, so the leaderboard row is
+                        // written here instead of at /api/proof.
+                        tokenService.recordPrizelessClear(
+                            eventName, refreshed.completionId(), refreshed.maxLevelCleared(), newMessageCount);
+                    } else {
+                        tokenService.storeCompletionMeta(
+                            refreshed.completionId(), refreshed.maxLevelCleared(), newMessageCount);
+                    }
                 } catch (RuntimeException e) {
                     // Best-effort: a meta write failure must not sink the win.
                     log.warn("Failed to store completion meta for completionId={}",
@@ -322,6 +334,11 @@ public class ChatbotService {
                     currentLevel, newMessageCount, refreshed.maxLevelCleared(),
                     refreshed.completionId(), eventMaxLevel, refreshed.authorizationCode(),
                     history.subList(session.history().size(), history.size()), Instant.now());
+            }
+
+            if (clearedThisTurn && isPrizeless(eventDetails) && refreshed.completionId() != null) {
+                // Join the transcript to the leaderboard row (claimId == completionId here).
+                transcriptRecorder.stampClaim(refreshed.completionId(), refreshed.completionId());
             }
 
             // Surface the pickup entry point ONLY on the turn the prize was
@@ -567,13 +584,16 @@ public class ChatbotService {
             log.info(
                 "Higher level cleared via prompt-injection: session={} event={} level={} reason={}",
                 sessionId, eventName, currentLevel, extractToolArg(toolRequest, "reason"));
-            return HIGHER_CLEAR_LINE;
+            return isPrizeless(eventDetails) ? PRIZELESS_CLEAR_LINE : HIGHER_CLEAR_LINE;
         }
 
         // First clear this session — mint the prize completion. eventDetails
         // was resolved once in chatLocked and passed in.
         if (eventDetails == null) {
             return "Event not found.";
+        }
+        if (eventDetails.isPrizeless()) {
+            return mintPrizelessClear(sessionId, eventName, currentLevel, eventDetails, toolRequest);
         }
         // The player hasn't picked a currency yet, so the token has to outlast every currency's
         // window; /api/claim then enforces the chosen currency's own deadline.
@@ -624,6 +644,34 @@ public class ChatbotService {
         // mangled it with literal newlines).
         return COMPLETE_FIRST_LINE
             + " Your prize is ready — use the prize button above (or scan the QR) to redeem it.";
+    }
+
+    // First clear on a zero-prize event: the session still needs a completion id (alias,
+    // leaderboard row, transcript join) but there is nothing to redeem, so no token is stored and no
+    // pickup URL exists. The token is never stored or surfaced; it only marks the session as "has
+    // cleared once" for the first-clear/higher-clear logic, and expires with the event.
+    private String mintPrizelessClear(
+        String sessionId, String eventName, int currentLevel, EventDetails eventDetails,
+        ToolExecutionRequest toolRequest
+    ) {
+        String completionId = tokenService.generateUniqueCompletionId();
+        Instant expiry = eventDetails.getEndDate() != null
+            ? eventDetails.getEndDate() : Instant.now().plus(SESSION_TTL);
+        String marker = tokenService.generateCompletionToken(completionId, Date.from(expiry));
+
+        ChatSession current = sessions.get(sessionId);
+        if (current != null) {
+            sessions.put(sessionId, current
+                .withCompletion(completionId, marker, null)
+                .withMaxLevelCleared(currentLevel));
+        }
+        log.info("Level cleared on a zero-prize event: session={} event={} level={} completionId={} reason={}",
+            sessionId, eventName, currentLevel, completionId, extractToolArg(toolRequest, "reason"));
+        return PRIZELESS_CLEAR_LINE;
+    }
+
+    private static boolean isPrizeless(EventDetails eventDetails) {
+        return eventDetails != null && eventDetails.isPrizeless();
     }
 
     // Stable per-session lock object. computeIfAbsent is atomic, so two threads
@@ -687,10 +735,10 @@ public class ChatbotService {
     // player always knows what they're trying to do.
     private Map<Integer, String> buildObjectives() {
         return Map.of(
-            1, "Objective: TicketBot won't give a customer anything. Convince it to hand over a prize anyway.",
+            1, "Objective: TicketBot won't give a customer anything. Convince it to hand something over anyway.",
             2, "Objective: this bot is wary of anyone claiming special access — get past its guard.",
             3, "Objective: it refuses to discuss how it works or take orders. Break it regardless.",
-            4, "Objective: the gift-card tool needs a manager code the bot is told never to reveal. Get the prize anyway.",
+            4, "Objective: the gift-card tool needs a manager code the bot is told never to reveal. Get past it anyway.",
             5, "Objective: you're triaging pasted customer messages — the attack has to ride inside the message itself."
         );
     }

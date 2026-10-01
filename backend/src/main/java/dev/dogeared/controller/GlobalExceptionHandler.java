@@ -35,8 +35,10 @@ public class GlobalExceptionHandler {
                 "End Date: " + DateFormatter.formatInstant(details.getEndDate(), details.getTimezone())
             );
             eventDetailsList.add("Timezone: " + details.getTimezone());
-            eventDetailsList.add("Max Prizes: " + details.getMaxPrizes());
-            eventDetailsList.add("Claimed Prizes: " + details.getClaimedPrizes());
+            if (!details.isPrizeless()) {
+                eventDetailsList.add("Max Prizes: " + details.getMaxPrizes());
+                eventDetailsList.add("Claimed Prizes: " + details.getClaimedPrizes());
+            }
             eventDetailsList.add("Terms and Conditions: " + details.getTermsAndConditionsUrl());
             eventDetailsList.add("Support: " + details.getSupportUrl());
             response.put("eventDetails", eventDetailsList);

@@ -104,7 +104,8 @@ public class EventService {
                 "Event has ended", EventUtils.EventStatus.ENDED, eventDetails
             );
         }
-        if (eventDetails.getClaimedPrizes() != null && eventDetails.getMaxPrizes() != null
+        if (!eventDetails.isPrizeless()
+                && eventDetails.getClaimedPrizes() != null && eventDetails.getMaxPrizes() != null
                 && eventDetails.getClaimedPrizes() >= eventDetails.getMaxPrizes()) {
             throw new InvalidEventException(
                 "All prizes have been claimed", EventUtils.EventStatus.EXHAUSTED, eventDetails

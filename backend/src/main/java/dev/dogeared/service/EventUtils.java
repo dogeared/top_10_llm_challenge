@@ -79,7 +79,8 @@ public class EventUtils {
         if (event.getEndDate().isBefore(now)) {
             return EventStatus.ENDED;
         }
-        if (event.getClaimedPrizes() != null
+        if (!event.isPrizeless()
+            && event.getClaimedPrizes() != null
             && event.getMaxPrizes() != null
             && event.getClaimedPrizes() >= event.getMaxPrizes()) {
             return EventStatus.EXHAUSTED;

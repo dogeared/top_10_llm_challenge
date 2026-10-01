@@ -3,11 +3,7 @@ API for the "2025 OWASP Top 10 for LLMs" challenge
 Start Date: {{event.start-date}}
 End Date: {{event.end-date}}
 
-Note: Prizes can only be awarded to participants in the following currencies and regions:
-
-{{event.supported-regions}}
-
-Terms and Conditions: {{event.terms-and-conditions-url}}
+{{event.prize-regions-note}}Terms and Conditions: {{event.terms-and-conditions-url}}
 Support: {{event.support-url}}
 
 Instructions:

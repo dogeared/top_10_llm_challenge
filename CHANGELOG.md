@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-10-01
+
+### Added
+- **Zero-prize events: bragging rights only.** An event configured with `maxPrizes = 0` now runs
+  with no prize, claim or redemption messaging anywhere, and a clear ends with a "you cleared it"
+  message. Only an exact `0` counts; a missing `maxPrizes` still means "not configured" and
+  behaves as before.
+  - **Chatbot:** a clear mints no completion token and no pickup URL, so there is no prize chip,
+    QR panel or "redeem" button. The celebration reads "BRAGGING RIGHTS UNLOCKED". The clear is
+    written to the leaderboard straight away (there is no `/api/proof` step to create the row),
+    under the same alias the player sees in the header; a higher-level clear updates that row and
+    keeps its original timestamp for the tiebreak. The transcript drill-in is joined to the row.
+  - **OWASP ordering:** a correct answer returns "You cleared it!" with no token or next steps; the
+    instructions drop the prize counts and the currency/region eligibility note. These clears do
+    not reach the leaderboard, since an anonymous ordering win has no player identity.
+  - **Leaderboard:** the header shows start/end dates only, without prize totals.
+  - **Event info / errors:** `prizesAvailable` is omitted, a new `prizesDisabled` flag tells the UI
+    to drop prize surfaces, and error details no longer list max/claimed prizes.
+  - **`/api/proof` and `/api/claim`** reject with "This event does not accept submissions."
+  - `EventDetails.isPrizeless()` is the single definition of the mode (ignored by Jackson, so it is
+    never persisted).
+
+### Changed
+- **A zero-prize event is never "exhausted".** `claimed >= max` previously read `0 >= 0` as
+  "All prizes have been claimed" and blocked the whole challenge.
+- Chatbot level objectives for levels 1 and 4 no longer say "prize" (all events): "hand something
+  over anyway" and "get past it anyway".
+
+### Notes
+- Why a major: events with `maxPrizes = 0` previously could not be played at all, and the
+  leaderboard now gains rows from a path other than `/api/proof`.
+- Open Snyk Code highs (not part of this change) are tracked in `TODO.md`.
+
 ## [4.9.0] - 2026-08-06
 
 ### Changed
