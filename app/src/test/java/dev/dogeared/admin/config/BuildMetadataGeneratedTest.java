@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,5 +56,18 @@ class BuildMetadataGeneratedTest {
         // Full sha: the pane links with it and displays a truncation, so it must not be pre-shortened.
         assertThat(git.getProperty("git.commit.id")).matches("[0-9a-f]{40}");
         assertThat(git.getProperty("git.commit.id.abbrev")).isNotBlank();
+    }
+
+    @Test
+    void buildVersionMatchesTheVersionFile() throws IOException {
+        // The pane reads the Maven version, but releases are cut from the VERSION file (CI tags and
+        // the version badge read it). A bump that updates only one shows a stale version in /admin —
+        // which is how 4.9.0 and 5.0.0 first shipped as 4.8.0. Maven runs tests from the module dir.
+        String versionFile = Files.readString(Path.of("..", "VERSION")).trim();
+
+        assertThat(load("META-INF/build-info.properties").getProperty("build.version"))
+            .as("every pom.xml <version> must equal the VERSION file; "
+                + "run: mvn versions:set -DnewVersion=%s -DgenerateBackupPoms=false", versionFile)
+            .isEqualTo(versionFile);
     }
 }
