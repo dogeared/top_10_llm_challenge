@@ -173,6 +173,12 @@ class EventServiceTest {
     }
 
     @Test
+    void validate_prizelessEventIsNotExhausted() {
+        when(eventStore.find("e")).thenReturn(Optional.of(active(0, 0)));
+        assertThat(withFallback().getValidatedEventDetails("e").isPrizeless()).isTrue();
+    }
+
+    @Test
     void validate_passesWithNullPrizeCounts() {
         when(eventStore.find("e")).thenReturn(Optional.of(active(null, null)));
         assertThat(withFallback().getValidatedEventDetails("e").getMaxPrizes()).isNull();

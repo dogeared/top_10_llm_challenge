@@ -276,4 +276,43 @@ class ChatbotControllerEventInfoTest {
             );
         }
     }
+
+    @Test
+    void eventInfo_omits_prizesAvailable_when_event_has_zero_prizes() {
+        // A zero-prize event must not render "Prizes available: 0".
+        EventDetails ev = sampleEvent();
+        ev.setMaxPrizes(0);
+        ev.setClaimedPrizes(0);
+        when(eventService.getEventDetails(EVENT)).thenReturn(ev);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            EventInfoResponse body = controller.eventInfo(request).getBody();
+            assertNotNull(body);
+            assertNull(body.prizesAvailable());
+        }
+    }
+
+    @Test
+    void eventInfo_flags_prizesDisabled_only_for_zero_prize_event() {
+        EventDetails zero = sampleEvent();
+        zero.setMaxPrizes(0);
+        zero.setClaimedPrizes(0);
+        EventDetails normal = sampleEvent();
+        normal.setMaxPrizes(10);
+        normal.setClaimedPrizes(0);
+
+        try (MockedStatic<dev.dogeared.service.EventUtils> mocked =
+                 mockStatic(dev.dogeared.service.EventUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mocked.when(() -> dev.dogeared.service.EventUtils.getEventName(request)).thenReturn(EVENT);
+
+            when(eventService.getEventDetails(EVENT)).thenReturn(zero);
+            assertEquals(Boolean.TRUE, controller.eventInfo(request).getBody().prizesDisabled());
+
+            when(eventService.getEventDetails(EVENT)).thenReturn(normal);
+            assertNull(controller.eventInfo(request).getBody().prizesDisabled());
+        }
+    }
 }

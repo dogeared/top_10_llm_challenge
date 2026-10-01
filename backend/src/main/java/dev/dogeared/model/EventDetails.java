@@ -1,5 +1,6 @@
 package dev.dogeared.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
@@ -100,6 +101,17 @@ public class EventDetails {
         this.maxPrizes = maxPrizes;
     }
     
+    /**
+     * True when the event was configured with exactly zero prizes. Such an event is played for
+     * fun, so every prize notice must be suppressed and "claimed >= max" must not read as
+     * exhausted. A null max means "not configured" and is deliberately not prizeless.
+     * Ignored by Jackson: it is derived from maxPrizes and must not be persisted.
+     */
+    @JsonIgnore
+    public boolean isPrizeless() {
+        return maxPrizes != null && maxPrizes == 0;
+    }
+
     public Integer getClaimedPrizes() {
         return claimedPrizes;
     }

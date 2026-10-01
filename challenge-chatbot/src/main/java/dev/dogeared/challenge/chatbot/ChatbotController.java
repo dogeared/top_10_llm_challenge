@@ -108,7 +108,8 @@ public class ChatbotController {
             eventDetails.getSupportUrl(),
             EventUtils.computeStatus(eventDetails).name(),
             chatbotService.effectiveMaxLevel(eventDetails),
-            eventDetails.getPublicMachineMode()
+            eventDetails.getPublicMachineMode(),
+            eventDetails.isPrizeless() ? Boolean.TRUE : null
         ));
     }
 
@@ -118,7 +119,7 @@ public class ChatbotController {
     // is the full maxPrizes. Negative values would mean a bookkeeping bug
     // somewhere upstream; we floor at 0 so the UI doesn't show "-1 available".
     private static Integer computePrizesAvailable(EventDetails ev) {
-        if (ev.getMaxPrizes() == null) return null;
+        if (ev.getMaxPrizes() == null || ev.isPrizeless()) return null;
         int claimed = ev.getClaimedPrizes() == null ? 0 : ev.getClaimedPrizes();
         return Math.max(0, ev.getMaxPrizes() - claimed);
     }

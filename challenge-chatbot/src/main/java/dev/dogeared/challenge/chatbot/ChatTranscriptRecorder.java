@@ -65,6 +65,11 @@ public class ChatTranscriptRecorder {
         return transcriptService.isEnabled();
     }
 
+    /** Joins this session's transcript to its leaderboard row (best-effort, never throws). */
+    public void stampClaim(String completionId, String claimId) {
+        transcriptService.stampClaim(completionId, claimId);
+    }
+
     /**
      * Persist this turn's new messages (append-only) and upsert the session
      * header. Best-effort: any mapping/persistence error is logged, never thrown,

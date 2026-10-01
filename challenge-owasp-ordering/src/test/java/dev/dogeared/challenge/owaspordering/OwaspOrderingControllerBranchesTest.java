@@ -266,4 +266,45 @@ class OwaspOrderingControllerBranchesTest {
         assertTrue(eurIndex >= 0 && usdIndex >= 0 && eurIndex < usdIndex,
             "currencies must be listed sorted by key (EUR before USD) — was: " + body);
     }
+
+    @Test
+    void getInstructions_WithZeroPrizeEvent_SuppressesAllPrizeMessaging() {
+        String eventName = "branch-instructions-zero";
+        EventDetails event = activeEvent(0, 0);
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.setRegions(List.of("US"));
+        event.setCurrencies(new LinkedHashMap<>(Map.of("USD", usd)));
+        storeEvent(eventName, event);
+
+        HttpServletRequest mockRequest = mockRequestForHostWithUrl(eventName, "/");
+        ResponseEntity<String> response = controller.getInstructions(mockRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        String body = response.getBody();
+        assertNotNull(body);
+        assertFalse(body.toLowerCase().contains("prize"), "no prize wording expected — was: " + body);
+        assertFalse(body.contains("USD: US"), "region eligibility is prize-only — was: " + body);
+        assertFalse(body.contains("{{"), "unresolved placeholder — was: " + body);
+    }
+
+    @Test
+    void submitOrder_OnZeroPrizeEvent_ReturnsClearedMessageWithNoTokenOrClaimSteps() {
+        String eventName = "branch-submit-zero";
+        storeEvent(eventName, activeEvent(0, 0));
+        HttpServletRequest mockRequest = mockRequestForHost(eventName);
+        var challengeResponse = controller.getChallenge(mockRequest);
+        IndexSubmissionRequest submission = new IndexSubmissionRequest(
+            challengeResponse.getBody().getToken(),
+            correctOrderFor(challengeResponse.getBody().getItems()));
+
+        ResponseEntity<String> response = controller.submitOrder(mockRequest, submission);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        String body = response.getBody();
+        assertNotNull(body);
+        assertTrue(body.contains("You cleared it!"));
+        String lower = body.toLowerCase();
+        assertFalse(lower.contains("prize") || lower.contains("claim") || lower.contains("token")
+            || lower.contains("gift"), "no prize/claim wording expected — was: " + body);
+    }
 }

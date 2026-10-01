@@ -33,5 +33,8 @@ public record EventInfoResponse(
     // DISABLE localStorage session-resume: on a shared machine, resuming a
     // prior player's session (and their prize) would leak it to the next
     // visitor. Personal-device (default-mode) events resume normally.
-    Boolean publicMachineMode
+    Boolean publicMachineMode,
+    // True only for a zero-prize (bragging-rights) event, so the UI drops every prize/claim
+    // surface. Null otherwise (stripped from the body), which the UI reads as "prizes on".
+    Boolean prizesDisabled
 ) {}
