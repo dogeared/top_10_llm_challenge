@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-10-01
+
+### Fixed
+- **The admin console's Build info pane showed 4.8.0 on 4.9.0 and 5.0.0.** The pane reads the Maven
+  version, but the last two releases only bumped the `VERSION` file, so every `pom.xml` still said
+  4.8.0. All poms now match `VERSION`.
+  - A new test in `BuildMetadataGeneratedTest` fails the build when the built version and `VERSION`
+    differ, and its message gives the `mvn versions:set` command to fix it.
+  - Release step to remember: bump the poms (`mvn versions:set -DnewVersion=X.Y.Z
+    -DgenerateBackupPoms=false`) together with `VERSION`.
+- The 5.0.0 and 4.9.0 tags are unchanged; 5.0.1 is the first release whose pane reports the right number.
+
 ## [5.0.0] - 2026-10-01
 
 ### Added
