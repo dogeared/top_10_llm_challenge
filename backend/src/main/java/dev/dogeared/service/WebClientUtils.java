@@ -3,6 +3,7 @@ package dev.dogeared.service;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.dogeared.config.ConfigProperties;
 import dev.dogeared.model.KeyStorePrefix;
+import dev.dogeared.model.egifter.EGifterAccountBalance;
 import dev.dogeared.model.egifter.EGifterOrdersRequest;
 import dev.dogeared.model.egifter.EGifterOrdersResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -130,6 +131,34 @@ public class WebClientUtils {
             
         } catch (Exception e) {
             throw new RuntimeException("Failed to get EGifter bearer token", e);
+        }
+    }
+
+    /**
+     * Gets the eGifter prize-fund balance held in one currency.
+     */
+    public static EGifterAccountBalance getEGifterAccountBalance(
+        String bearerToken, String currencyCode, ConfigProperties configProperties
+    ) {
+        try {
+            ConfigProperties.EGifter eGifterConfig = configProperties.getEGifter();
+            WebClient.Builder builder = WebClient.builder();
+            configureProxy(configProperties.getQuotaGuard(), builder);
+            WebClient webClient = builder
+                .baseUrl(eGifterConfig.getApiBaseUrl())
+                .build();
+
+            return webClient
+                .get()
+                .uri(uri -> uri.path("/v1/AccountBalance").queryParam("CurrencyCode", currencyCode).build())
+                .header("Authorization", "Bearer " + bearerToken)
+                .retrieve()
+                .bodyToMono(EGifterAccountBalance.class)
+                .timeout(Duration.ofSeconds(10))
+                .retryWhen(createApiRetrySpec())
+                .block();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to get EGifter account balance for " + currencyCode, e);
         }
     }
 

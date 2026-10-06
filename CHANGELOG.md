@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-10-06
+
+### Added
+- **Admin console: "Prize Balances" tab.** Shows the eGifter funds available and pending for each
+  supported currency (AUD, BRL, CAD, EUR, GBP, INR, NZD, USD), so an unfunded currency is spotted
+  before an event rather than when a claim fails.
+  - Backed by eGifter's `GET /v1/AccountBalance`, queried per currency in parallel. A currency that
+    errors (e.g. no funds held in it) shows as "unavailable" without hiding the others.
+  - Balances load the first time the tab is opened, and again on Refresh, so the console's initial
+    load doesn't wait on eGifter.
+
 ## [5.0.1] - 2026-10-01
 
 ### Fixed

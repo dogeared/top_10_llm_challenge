@@ -6,6 +6,7 @@ import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -15,6 +16,7 @@ import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
+import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
 import jakarta.annotation.security.RolesAllowed;
 
@@ -35,7 +37,8 @@ public class AdminView extends VerticalLayout {
                      ChatbotService chatbotService,
                      HerokuDomainService herokuDomains,
                      NetlifyDnsService netlifyDns,
-                     BuildInfoService buildInfoService) {
+                     BuildInfoService buildInfoService,
+                     EGifterService eGifterService) {
         setSizeFull();
 
         String currentEmail = authContext.getPrincipalName().orElse("");
@@ -56,6 +59,13 @@ public class AdminView extends VerticalLayout {
         tabs.add("Events",
             new EventsTab(eventService, chatbotService, herokuDomains, netlifyDns, buildInfoService));
         tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
+        PrizeBalancesTab prizeBalances = new PrizeBalancesTab(eGifterService);
+        Tab prizeBalancesTab = tabs.add("Prize Balances", prizeBalances);
+        tabs.addSelectedChangeListener(e -> {
+            if (e.getSelectedTab() == prizeBalancesTab) {
+                prizeBalances.loadIfNeeded();
+            }
+        });
 
         add(header, tabs);
         expand(tabs);

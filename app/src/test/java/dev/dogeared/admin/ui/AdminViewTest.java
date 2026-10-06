@@ -15,6 +15,7 @@ import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
+import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,11 +30,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * AdminView wires the two tabs into a TabSheet and reads the signed-in principal for the header.
+ * AdminView wires the tabs into a TabSheet and reads the signed-in principal for the header.
  * Constructed directly (no router/session), mirroring EventsTabTest: every collaborator is mocked,
  * and Notification is mocked statically since EventsTab's constructor path can reach it indirectly
  * through UI.getCurrent() plumbing the same way EventsTabTest guards against.
@@ -47,6 +49,7 @@ class AdminViewTest {
     private HerokuDomainService herokuDomains;
     private NetlifyDnsService netlifyDns;
     private BuildInfoService buildInfoService;
+    private EGifterService eGifterService;
     private MockedStatic<Notification> notifications;
 
     @BeforeEach
@@ -68,6 +71,9 @@ class AdminViewTest {
 
         buildInfoService = mock(BuildInfoService.class);
         when(buildInfoService.buildInfo()).thenReturn(BuildInfoFixtures.everything());
+
+        eGifterService = mock(EGifterService.class);
+        when(eGifterService.getPrizeBalances()).thenReturn(List.of());
 
         herokuDomains = mock(HerokuDomainService.class);
         when(herokuDomains.isConfigured()).thenReturn(true);
@@ -98,7 +104,7 @@ class AdminViewTest {
 
     private AdminView newView() {
         return new AdminView(authContext, adminUserService, eventService, chatbotService,
-            herokuDomains, netlifyDns, buildInfoService);
+            herokuDomains, netlifyDns, buildInfoService, eGifterService);
     }
 
     @Test
@@ -134,12 +140,24 @@ class AdminViewTest {
     }
 
     @Test
-    void wiresUpBothTabs() {
+    void wiresUpAllTabs() {
         AdminView view = newView();
 
         TabSheet tabs = findAll(view, TabSheet.class).getFirst();
-        assertThat(tabs.getTabCount()).isEqualTo(2);
+        assertThat(tabs.getTabCount()).isEqualTo(3);
         assertThat(tabs.getTabAt(0)).extracting(Tab::getLabel).isEqualTo("Events");
         assertThat(tabs.getTabAt(1)).extracting(Tab::getLabel).isEqualTo("Administrators");
+        assertThat(tabs.getTabAt(2)).extracting(Tab::getLabel).isEqualTo("Prize Balances");
+    }
+
+    @Test
+    void prizeBalances_areNotFetchedUntilTheTabIsSelected() {
+        AdminView view = newView();
+        verify(eGifterService, never()).getPrizeBalances();
+
+        TabSheet tabs = findAll(view, TabSheet.class).getFirst();
+        tabs.setSelectedTab(tabs.getTabAt(2));
+
+        verify(eGifterService).getPrizeBalances();
     }
 }
