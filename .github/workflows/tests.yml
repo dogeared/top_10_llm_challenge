@@ -57,8 +57,12 @@ jobs:
   # the job succeeds with a "skipped" note so it never blocks the build. Add the
   # secret (Settings → Secrets and variables → Actions → GEMINI_API_KEY) to turn
   # it on. Costs Gemini API tokens per run.
+  #
+  # Runs in parallel with `test` (no `needs`): the eval is the longest leg, so
+  # chaining it behind the suite doubled the wall-clock. The trade-off is that a
+  # run whose tests fail still spends Gemini tokens; the concurrency group above
+  # cancels superseded pushes, which bounds that.
   eval:
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -95,8 +99,10 @@ jobs:
           EVAL_DELAY_MS: "400"
         run: |
           # Two steps so the eval doesn't drag in (or depend on) the backend's
-          # Testcontainers tests: install everything without tests, then run
-          # only the chatbot module's eval-tagged tests via the `eval` profile.
-          mvn -B --no-transfer-progress install -DskipTests
+          # Testcontainers tests: install the chatbot module's upstream modules
+          # (-am) without tests -- not the whole reactor, the admin app and its
+          # Vaadin deps aren't needed -- then run only the chatbot module's
+          # eval-tagged tests via the `eval` profile.
+          mvn -B --no-transfer-progress install -DskipTests -pl challenge-chatbot -am
           mvn -B --no-transfer-progress -pl challenge-chatbot test -Peval \
             -Dsurefire.failIfNoSpecifiedTests=false
