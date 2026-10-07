@@ -74,6 +74,7 @@ public class CurrencyDialog extends Dialog {
         // event-util reports payouts as `claimCount * prizeValue` dollars. 15 == a $15 card.
         IntegerField prizeValue = new IntegerField("Prize value");
         prizeValue.setHelperText("Whole currency units — 15 = $15, not cents");
+        prizeValue.setRequiredIndicatorVisible(true);
         TextField culture = new TextField("Culture");
         TextField regions = new TextField("Regions (comma-separated)");
         String zoneLabel = displayZone == null ? "UTC" : displayZone.getId();
@@ -153,6 +154,13 @@ public class CurrencyDialog extends Dialog {
             String c = code.getValue();
             if (c == null || c.isBlank()) {
                 Notification.show("Currency code is required");
+                return;
+            }
+            // A blank value would be stored as null and sent to eGifter as a card with no face value.
+            if (prizeValue.getValue() == null) {
+                prizeValue.setInvalid(true);
+                prizeValue.setErrorMessage("Prize value is required");
+                Notification.show("Prize value is required");
                 return;
             }
             LocalDateTime start = claimStart.getValue();

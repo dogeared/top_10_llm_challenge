@@ -208,6 +208,19 @@ class CurrencyDialogTest {
     }
 
     @Test
+    void save_withoutAPrizeValue_isRejected() {
+        CurrencyDialog dialog = dialog(null, null, Set.of());
+        Select<String> code = byLabel(dialog, Select.class, "Currency code");
+        code.setValue("EUR");
+
+        byText(dialog, "Save").click();
+
+        notifications.verify(() -> Notification.show("Prize value is required"));
+        assertThat(byLabel(dialog, IntegerField.class, "Prize value").isInvalid()).isTrue();
+        verifyNoInteractions(onSave);
+    }
+
+    @Test
     void save_handsBackTheUppercasedCodeAndParsedRegions() {
         CurrencyDialog dialog = dialog(null, null, Set.of());
 
@@ -240,6 +253,7 @@ class CurrencyDialogTest {
         TextField regions = byLabel(dialog, TextField.class, "Regions (comma-separated)");
         regions.setValue("");
 
+        byLabel(dialog, IntegerField.class, "Prize value").setValue(15);
         byText(dialog, "Save").click();
 
         verify(onSave).onSave(org.mockito.ArgumentMatchers.eq("USD"),
@@ -278,6 +292,7 @@ class CurrencyDialogTest {
         Select<String> code = byLabel(dialog, Select.class, "Currency code");
         code.setValue("USD");
 
+        byLabel(dialog, IntegerField.class, "Prize value").setValue(15);
         byText(dialog, "Save").click();
 
         // Untouched pickers must round-trip to exactly the event's instants — a zone mismatch
@@ -332,6 +347,7 @@ class CurrencyDialogTest {
         code.setValue("USD");
         claimEnd(dialog).setValue(claimStart(dialog).getValue().minusDays(1));
 
+        byLabel(dialog, IntegerField.class, "Prize value").setValue(15);
         byText(dialog, "Save").click();
 
         notifications.verify(() -> Notification.show("Prize claim end must be after the start"));
@@ -352,6 +368,7 @@ class CurrencyDialogTest {
         CurrencyDialog dialog = dialog("USD", new CurrencyDetails(), Set.of("USD", "EUR"));
 
         applyToAll(dialog).setValue(true);
+        byLabel(dialog, IntegerField.class, "Prize value").setValue(15);
         byText(dialog, "Save").click();
 
         // The dialog only reports the intent — the copy is EventsTab's, since it holds the others.
