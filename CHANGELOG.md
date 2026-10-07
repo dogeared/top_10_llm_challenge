@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-10-07
+
+### Changed
+- **Spring Boot 4.0.6 → 4.1.1 and Vaadin 25.2.1 → 25.3.1** (major bump for the framework upgrades).
+  Pins that Boot now manages at newer versions were dropped; Netty, Tomcat and Jackson stay pinned
+  ahead of Boot to clear Snyk critical/high findings.
+- **Admin console, Events tab:** Max prizes of 0 disables the currency controls and lets Provision
+  run without a Save. Otherwise Save waits for at least one currency. The currency prize value is
+  now required. The ACM certificate check moved below the Netlify DNS section.
+- **CI:** the level-prompt eval only runs when chatbot or common sources (or the workflow) change.
+
 ## [5.1.0] - 2026-10-06
 
 ### Added
