@@ -21,6 +21,7 @@ import dev.dogeared.service.DateFormatter;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.EventUtils;
+import dev.dogeared.service.PlainText;
 import dev.dogeared.service.PrizeClaimWindows;
 import dev.dogeared.service.RedisJsonService;
 import dev.dogeared.service.SCMUserValidation;
@@ -232,10 +233,10 @@ public class Top10Controller {
         }
 
         String response = proofTemplate
-            .replace("{{alias}}", AliasUtils.generateAlias(claimId))
-            .replaceAll("\\{\\{claim-id\\}\\}", claimId)
-            .replaceAll("\\{\\{claim-token\\}\\}", claimToken)
-            .replace("{{currency}}", completionRecord.currency())
+            .replace("{{alias}}", PlainText.safe(AliasUtils.generateAlias(claimId)))
+            .replace("{{claim-id}}", PlainText.safe(claimId))
+            .replace("{{claim-token}}", PlainText.safe(claimToken))
+            .replace("{{currency}}", PlainText.safe(completionRecord.currency()))
             .replace("{{event.claim-start}}", DateFormatter.formatInstant(window.start(), eventDetails.getTimezone()))
             .replace("{{event.claim-end}}", DateFormatter.formatInstant(window.end(), eventDetails.getTimezone()));
 
@@ -318,10 +319,10 @@ public class Top10Controller {
         EGifterOrdersResponse.ClaimData claimData =
             egifterResponse.getLineItems().getFirst().getClaimData().getFirst();
         String response = claimTemplate
-            .replace("{{claim-link}}", claimData.getClaimLink())
-            .replace("{{challenge-token}}", claimData.getClaimLinkChallengeAnswer())
-            .replace("{{claim-id}}", claimRecord.getClaimId())
-            .replace("{{po-number}}", egifterResponse.getPoNumber());
+            .replace("{{claim-link}}", PlainText.safe(claimData.getClaimLink()))
+            .replace("{{challenge-token}}", PlainText.safe(claimData.getClaimLinkChallengeAnswer()))
+            .replace("{{claim-id}}", PlainText.safe(claimRecord.getClaimId()))
+            .replace("{{po-number}}", PlainText.safe(egifterResponse.getPoNumber()));
 
         // Stash the rendered claim response on the pickup_claim reverse index
         // so a returning player on the public-machine pickup page sees the
