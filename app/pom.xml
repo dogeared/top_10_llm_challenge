@@ -17,7 +17,7 @@
 
     <properties>
         <!-- Vaadin 25 is the line that supports Spring Boot 4 / Spring Framework 7 / Java 25. -->
-        <vaadin.version>25.2.1</vaadin.version>
+        <vaadin.version>25.3.1</vaadin.version>
     </properties>
 
     <dependencyManagement>

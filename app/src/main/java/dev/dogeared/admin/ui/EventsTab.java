@@ -210,7 +210,8 @@ public class EventsTab extends VerticalLayout {
             // Repeat save/cancel at the bottom so an edit can still be committed from there.
             buildSaveCancel(),
             buildHerokuSection(),
-            buildNetlifySection());
+            buildNetlifySection(),
+            buildCheckSection());
         editor.setPadding(false);
         editor.getStyle().set("overflow", "auto");
         return editor;
@@ -244,6 +245,17 @@ public class EventsTab extends VerticalLayout {
         provisionButton.addClickListener(e -> provisionDomain());
         provisionButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
 
+        VerticalLayout section = new VerticalLayout(
+            new H3("Heroku DNS"), customDomain, provisionButton, herokuCname);
+        section.setPadding(false);
+        return section;
+    }
+
+    /**
+     * The ACM check comes last because it is the last step of provisioning: Heroku only issues the
+     * certificate once the Netlify record makes the hostname resolve.
+     */
+    private VerticalLayout buildCheckSection() {
         acmStatus.setWidthFull();
         acmStatus.setReadOnly(true);
         acmStatus.setPlaceholder("Not provisioned yet");
@@ -251,8 +263,7 @@ public class EventsTab extends VerticalLayout {
         checkButton.addClickListener(e -> checkCertificate());
 
         VerticalLayout section = new VerticalLayout(
-            new H3("Heroku DNS"), customDomain, provisionButton, herokuCname,
-            acmStatus, checkButton);
+            new H3("Certificate check"), checkButton, acmStatus);
         section.setPadding(false);
         return section;
     }
@@ -403,8 +414,8 @@ public class EventsTab extends VerticalLayout {
             remove.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR);
             // Currencies are part of the event: read-only mode must not let them be mutated.
             // The renderer re-runs on every refreshCurrencyGrid(), which applyMode() triggers.
-            edit.setEnabled(editing);
-            remove.setEnabled(editing);
+            edit.setEnabled(currenciesEditable());
+            remove.setEnabled(currenciesEditable());
             return new HorizontalLayout(edit, remove);
         }).setHeader("").setAutoWidth(true);
         currencyGrid.setAllRowsVisible(true);
@@ -486,6 +497,12 @@ public class EventsTab extends VerticalLayout {
 
     private void configureBinder() {
         binder.forField(maxPrizes).bind(EventDetails::getMaxPrizes, EventDetails::setMaxPrizes);
+        // No prizes means nothing to pay out, so currencies are moot. Follow the field live.
+        maxPrizes.addValueChangeListener(e -> {
+            updateCurrencyAvailability();
+            updateSaveState();
+            applyProvisionState(editingKey != null);
+        });
         binder.forField(claimedPrizes).bind(EventDetails::getClaimedPrizes, EventDetails::setClaimedPrizes);
         // Timezone MUST bind before the date fields: readBean applies bindings in order, and the
         // date converters read the selected zone, so the zone has to be set first or the dates
@@ -628,9 +645,8 @@ public class EventsTab extends VerticalLayout {
         editButton.setVisible(selected);
         editButton.setEnabled(!editing);
         deleteButton.setEnabled(selected && !editing);
-        saveButtons.forEach(b -> b.setEnabled(editing));
+        updateSaveState();
         cancelButtons.forEach(b -> b.setEnabled(editing));
-        addCurrency.setEnabled(editing);
 
         // Selecting another event mid-edit would silently discard the edit. Make them commit or
         // cancel first, rather than losing work to a stray click.
@@ -638,7 +654,35 @@ public class EventsTab extends VerticalLayout {
 
         applyProvisionState(selected);
 
-        refreshCurrencyGrid();   // re-renders the per-row Edit/Remove buttons for this mode
+        updateCurrencyAvailability();   // also re-renders the per-row Edit/Remove buttons
+    }
+
+    /** Max prizes of 0 means no prizes are awarded, so there is nothing to configure per currency. */
+    private boolean prizesDisabled() {
+        Integer max = maxPrizes.getValue();
+        return max != null && max == 0;
+    }
+
+    /** Currencies are editable only while editing the event, and only if it awards prizes. */
+    private boolean currenciesEditable() {
+        return editing && !prizesDisabled();
+    }
+
+    /**
+     * An event that awards prizes needs at least one currency to pay them in, so Save waits for one.
+     * Max prizes of 0 awards nothing, so there is nothing to wait for.
+     */
+    private void updateSaveState() {
+        boolean saveable = editing && (prizesDisabled() || !currencies.isEmpty());
+        saveButtons.forEach(b -> b.setEnabled(saveable));
+        saveButtons.forEach(b -> b.setTooltipText(editing && !saveable
+            ? "Add at least one currency, or set Max prizes to 0" : null));
+    }
+
+    private void updateCurrencyAvailability() {
+        addCurrency.setEnabled(currenciesEditable());
+        addCurrency.setTooltipText(prizesDisabled() ? "Max prizes is 0 — currencies are disabled" : null);
+        refreshCurrencyGrid();
     }
 
     /**
@@ -652,7 +696,9 @@ public class EventsTab extends VerticalLayout {
      * doesn't have.
      */
     private void applyProvisionState(boolean selected) {
-        boolean saved = selected && !editing && !customDomain.isEmpty();
+        // An event with no prizes has no currencies to configure, so there is nothing further to
+        // save before its domain can be provisioned.
+        boolean saved = !customDomain.isEmpty() && ((selected && !editing) || prizesDisabled());
         boolean herokuDone = !herokuCname.isEmpty();
         boolean netlifyDone = !netlifyRecord.isEmpty();
 
@@ -745,6 +791,7 @@ public class EventsTab extends VerticalLayout {
 
     private void refreshCurrencyGrid() {
         currencyGrid.setItems(currencies.entrySet());
+        updateSaveState();   // Save depends on there being a currency
     }
 
     private void refreshEventGrid() {

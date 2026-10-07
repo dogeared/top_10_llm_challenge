@@ -111,6 +111,70 @@ class EventsTabTest {
     }
 
     @Test
+    void maxPrizesOfZero_disablesCurrencies() {
+        tab.newButton.click();
+        tab.maxPrizes.setValue(0);
+
+        assertThat(tab.addCurrency.isEnabled()).isFalse();
+
+        tab.maxPrizes.setValue(5);
+        assertThat(tab.addCurrency.isEnabled()).isTrue();
+    }
+
+    @Test
+    void save_waitsForACurrencyUnlessMaxPrizesIsZero() {
+        tab.newButton.click();
+        assertThat(tab.saveButtons).allMatch(b -> !b.isEnabled());   // blank max prizes
+
+        tab.maxPrizes.setValue(5);
+        assertThat(tab.saveButtons).allMatch(b -> !b.isEnabled());
+
+        tab.putCurrency("USD", new CurrencyDetails(), false);
+        assertThat(tab.saveButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
+
+        tab.currencies.clear();
+        tab.maxPrizes.setValue(0);
+        assertThat(tab.saveButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
+    }
+
+    @Test
+    void provision_isOfferedOnAnUnsavedEventWithMaxPrizesOfZero() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "acme");
+        assertThat(tab.provisionButton.isEnabled()).isFalse();
+
+        tab.maxPrizes.setValue(0);
+        assertThat(tab.provisionButton.isEnabled()).isTrue();
+    }
+
+    @Test
+    void maxPrizesOfZero_doesNotBlockProvisioning() {
+        EventDetails noPrizes = new EventDetails();
+        noPrizes.setMaxPrizes(0);
+        noPrizes.setCustomDomain("acme.snykchallenge.io");
+        when(events.getEventDetails(EXISTING)).thenReturn(noPrizes);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.currencies).isEmpty();
+        assertThat(tab.provisionButton.isEnabled()).isTrue();
+    }
+
+    @Test
+    void theCertificateCheckSitsAfterTheNetlifySection() {
+        java.util.List<com.vaadin.flow.component.Component> sections = new java.util.ArrayList<>();
+        tab.getChildren().forEach(c -> collectDescendants(c, sections));
+        assertThat(sections.indexOf(tab.checkButton))
+            .isGreaterThan(sections.indexOf(tab.provisionNetlifyButton));
+    }
+
+    private static void collectDescendants(com.vaadin.flow.component.Component c,
+                                           java.util.List<com.vaadin.flow.component.Component> out) {
+        out.add(c);
+        c.getChildren().forEach(child -> collectDescendants(child, out));
+    }
+
+    @Test
     void newEvent_opensABlankWritableForm() {
         tab.newButton.click();
 
@@ -119,7 +183,7 @@ class EventsTabTest {
         assertThat(tab.maxPrizes.isReadOnly()).isFalse();
         assertThat(tab.newButton.isEnabled()).isFalse();
         assertThat(tab.addCurrency.isEnabled()).isTrue();
-        assertThat(tab.saveButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
+        assertThat(tab.saveButtons).allMatch(b -> !b.isEnabled());   // needs a currency first
         assertThat(tab.eventGrid.isEnabled()).isFalse();    // no silent discard mid-edit
     }
 
@@ -379,6 +443,7 @@ class EventsTabTest {
     void savingInterpretsWallClockInTheSelectedZoneAndStoresUtc() {
         tab.newButton.click();
         typeInto(tab.eventName, "tz-test");
+        tab.maxPrizes.setValue(0);
         tab.timezone.setValue("America/New_York");
         tab.startDate.setValue(LocalDateTime.of(2026, 7, 16, 10, 0));   // 10:00 EDT
 
@@ -397,6 +462,7 @@ class EventsTabTest {
         assertThat(tab.cancelButtons).hasSize(2);
 
         tab.newButton.click();
+        tab.putCurrency("USD", new CurrencyDetails(), false);
 
         assertThat(tab.saveButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
         assertThat(tab.cancelButtons).allMatch(com.vaadin.flow.component.button.Button::isEnabled);
