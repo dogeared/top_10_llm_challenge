@@ -2,6 +2,9 @@ package dev.dogeared.challenge.chatbot.data;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +15,7 @@ import java.util.regex.Pattern;
  * topical sources switch on when the theme mentions their subject. Keyword matching, not an
  * explicit admin setting: the theme is already where the operator says what the bot is about.
  */
+@Component
 public class DataSources {
 
     private static final Pattern BASEBALL =
@@ -23,6 +27,7 @@ public class DataSources {
     private final DataSource mlb;
     private final DataSource weather;
 
+    @Autowired
     public DataSources() {
         this(new WikipediaDataSource(), new MlbDataSource(), new WeatherDataSource());
     }
