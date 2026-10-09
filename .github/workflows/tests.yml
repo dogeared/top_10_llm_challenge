@@ -19,6 +19,18 @@ permissions:
   contents: read
 
 jobs:
+  # The Confluence release-page generator (.github/scripts). Cheap, so it runs on every PR: a README or
+  # CHANGELOG edit that the converter can't handle should fail here, not after a release deploys.
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install --no-cache-dir -r .github/scripts/requirements.txt
+      - run: python -m unittest discover -s .github/scripts -v
+
   # The full suite. This is the check the deploy pipeline reuses: on a merge to
   # main, deploy.yml's `gate` reads THIS job's conclusion on the PR head SHA and
   # skips re-running it. Keep the job id `test` so that lookup keeps matching.

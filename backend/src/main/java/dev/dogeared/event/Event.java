@@ -75,6 +75,9 @@ public class Event {
     @Column(name = "transcript_exposure")
     private String transcriptExposure;
 
+    @Column(name = "chatbot_theme", length = 500)
+    private String chatbotTheme;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -289,6 +292,14 @@ public class Event {
 
     public void setCaptureTranscripts(Boolean captureTranscripts) {
         this.captureTranscripts = captureTranscripts;
+    }
+
+    public String getChatbotTheme() {
+        return chatbotTheme;
+    }
+
+    public void setChatbotTheme(String chatbotTheme) {
+        this.chatbotTheme = chatbotTheme;
     }
 
     public String getTranscriptExposure() {

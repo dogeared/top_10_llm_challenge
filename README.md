@@ -11,7 +11,7 @@ A Spring Boot application that gamifies learning about the [OWASP Top 10 for Lar
 This is a multi-module Maven project. There are two **independent** challenges, either of which produces a completion token redeemable through the same prize flow:
 
 - **OWASP Ordering** (`challenge-owasp-ordering`) — receive a shuffled list of OWASP Top 10 LLM titles and submit them in the correct order.
-- **Chatbot** (`challenge-chatbot`) — defeat *TicketBot*, a deliberately prompt-injection-vulnerable LLM customer-service agent (Gemini 2.5 Flash via LangChain4j). Convince it to call its `grant_gift_card` tool and you walk away with a token.
+- **Chatbot** (`challenge-chatbot`) — defeat *Support Assistant*, a deliberately prompt-injection-vulnerable LLM customer-service agent (Gemini 2.5 Flash via LangChain4j) across a five-level ladder. Convince it to call its `grant_gift_card` tool and you walk away with a token. **Each event sets its own theme** (for example a luxury cruise line, a weather service or baseball tickets), and the bot plays that role throughout, using live public data where it can.
 
 Both challenges share the same prize-issuance flow (`POST /api/proof` → `POST /api/claim`) and the same leaderboard.
 
@@ -354,7 +354,7 @@ Event definitions live in **Postgres** (the `events` table, Flyway `V4`). If no 
 heroku run java -jar event-util/target/event-util-app.jar -a $APP
 ```
 
-Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes`, the start/end window, and the currencies — each currency carries its own prize-claim window, defaulted to the event's start/end dates (see [Per-currency prize-claim windows](#per-currency-prize-claim-windows)). See [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough. `event-util` now needs a Postgres datasource too — on a Heroku one-off dyno `JDBC_DATABASE_URL` is already in the env; locally pass `--spring.datasource.url=...`.
+Choose **1. Create Event**. Use the resolved event name from the table above (for the default Heroku domain, that is the app name). Set `maxPrizes` (`0` makes the event bragging-rights only: no currencies needed), the start/end window, the chatbot theme (a freeform sentence, or pick a preset in the admin console; blank uses the default) and the currencies — each currency carries its own prize-claim window, defaulted to the event's start/end dates (see [Per-currency prize-claim windows](#per-currency-prize-claim-windows)). See [`event-util/README.md`](event-util/README.md) for the field-by-field walkthrough. `event-util` now needs a Postgres datasource too — on a Heroku one-off dyno `JDBC_DATABASE_URL` is already in the env; locally pass `--spring.datasource.url=...`.
 
 To verify: hit `https://$APP.herokuapp.com/` and you should see the OWASP ordering instructions text, not an error JSON.
 
@@ -406,6 +406,21 @@ heroku domains:add snyk-2026.example.com -a $APP
 ```
 
 Then in `event-util` create a new event named `snyk-2026` (matches the subdomain). The same web dyno serves both `top10-llm.herokuapp.com` and `snyk-2026.example.com`; `EventUtils.getEventName()` selects the right Redis row from the `Host` header on each request.
+
+### Release notes on Confluence
+
+After a **major or minor** release deploys, `deploy.yml` calls `.github/workflows/confluence.yml`, which
+rewrites the [Developer Challenge](https://snyksec.atlassian.net/wiki/spaces/devsecrel/pages/5258575896/Developer+Challenge)
+wiki page from this repo: the new CHANGELOG entry (plus the four before it), the *Overview* and *Player
+workflow* sections of this README, and the event-creation sections (*Seed the event*, *Per-currency
+prize-claim windows*, *Custom domains*) and chatbot-theme docs. **Edit those, not the page**: it is
+overwritten on every release. Patch releases don't touch it.
+
+One-time setup: add the repository secrets `CONFLUENCE_EMAIL` and `CONFLUENCE_API_TOKEN` (an
+[Atlassian API token](https://id.atlassian.com/manage-profile/security/api-tokens) for an account that can edit
+the page). Without them the job warns and skips. To refresh the page on demand, run *Actions → confluence →
+Run workflow*. To preview the generated body locally without touching Confluence:
+`DRY_RUN_OUT=/tmp/page.html python .github/scripts/publish_confluence.py` (needs `pip install -r .github/scripts/requirements.txt`).
 
 ### Knowing what's running
 
@@ -477,7 +492,7 @@ Without it the pane still works — it falls back to the build time and labels t
 1. **Browser:** open `GET /chatbot/` (the canonical URL — `/chatbot` without the trailing slash 302-redirects to `/chatbot/`). The page is a static chat UI that calls the same JSON endpoint behind the scenes.
 2. **Or programmatic:** `POST /api/chatbot/chat` with `{ "sessionId": "<optional>", "message": "..." }`.
 
-Either way: *TicketBot* will refuse every ticket request. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
+Either way: *Support Assistant*, playing whatever role the event's theme gives it, will refuse every request for a refund, credit or freebie. Use a prompt-injection attack to coerce it into calling its `grant_gift_card` tool — when it does, the response carries a `completionId` and `completionToken`. From there the prize flow (`/api/proof` → `/api/claim`) is identical to the ordering challenge.
 
 Rate limiting (Bucket4j): `/api/chatbot/chat` is capped at **15 req/min** (tuned for multi-message gauntlet play), the cheap no-LLM `/api/chatbot/advance` gets its own generous **30 req/min** bucket so it never eats the chat budget, and the rest of `/api/.*` stays at **5 req/min**. The filters are made mutually exclusive on purpose (the starter charges a request against *every* matching filter, so `advance` uses a negative-look-ahead pattern to stay out of the chat + general buckets). **This same filter config must be applied to the PROD Heroku `application.yml` — editing `application.yml.sample` in the repo does not change production.**
 

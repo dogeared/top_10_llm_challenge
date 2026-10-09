@@ -1,0 +1,64 @@
+name: confluence
+
+# Publishes release information to the "Developer Challenge" Confluence page. Called by deploy.yml
+# after a major/minor release has deployed, and runnable by hand (Actions -> confluence -> Run
+# workflow) to repopulate the page, e.g. after fixing credentials.
+#
+# The page is overwritten whole from CHANGELOG.md and the README, so edit those, never the page.
+# Needs two repository secrets: CONFLUENCE_EMAIL and CONFLUENCE_API_TOKEN (an Atlassian API token for
+# an account that can edit the page).
+on:
+  workflow_call:
+    secrets:
+      CONFLUENCE_EMAIL:
+        required: false
+      CONFLUENCE_API_TOKEN:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never overlap two publishes: each one overwrites the whole page.
+concurrency:
+  group: confluence
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      CONFLUENCE_BASE_URL: https://snyksec.atlassian.net
+      CONFLUENCE_PAGE_ID: "5258575896"   # Developer Challenge (space devsecrel)
+      CONFLUENCE_EMAIL: ${{ secrets.CONFLUENCE_EMAIL }}
+      CONFLUENCE_API_TOKEN: ${{ secrets.CONFLUENCE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # Missing credentials must not break a release that has already deployed, so a pipeline run
+      # warns and skips. A manual run is the operator asking for the update, so it fails loudly.
+      - name: Check credentials
+        id: creds
+        run: |
+          if [ -n "$CONFLUENCE_EMAIL" ] && [ -n "$CONFLUENCE_API_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "::error::CONFLUENCE_EMAIL and CONFLUENCE_API_TOKEN repository secrets are required."
+            exit 1
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CONFLUENCE_EMAIL / CONFLUENCE_API_TOKEN not set; skipping the Confluence update. Add them, then run the 'confluence' workflow by hand."
+          fi
+
+      - uses: actions/setup-python@v6
+        if: steps.creds.outputs.present == 'true'
+        with:
+          python-version: "3.13"
+
+      - name: Install the markdown converter
+        if: steps.creds.outputs.present == 'true'
+        run: pip install --no-cache-dir -r .github/scripts/requirements.txt
+
+      - name: Update the Confluence page
+        if: steps.creds.outputs.present == 'true'
+        run: python .github/scripts/publish_confluence.py

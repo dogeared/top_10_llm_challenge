@@ -397,6 +397,91 @@ class EventsTabTest {
                 "acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
     }
 
+    @Test
+    void chatbotTheme_loadsIntoTheForm() {
+        EventDetails themed = new EventDetails();
+        themed.setChatbotTheme("you're a helpful weather chatbot");
+        when(events.getEventDetails(EXISTING)).thenReturn(themed);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a helpful weather chatbot");
+    }
+
+    @Test
+    void chatbotTheme_isSavedTrimmed_andBlankIsStoredAsNull() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "themed");
+        tab.maxPrizes.setValue(0);
+        tab.chatbotTheme.setValue("  a premium coffee store  ");
+        tab.saveButtons.getFirst().click();
+
+        ArgumentCaptor<EventDetails> saved = ArgumentCaptor.forClass(EventDetails.class);
+        verify(events).saveEventDetails(eq("themed"), saved.capture());
+        assertThat(saved.getValue().getChatbotTheme()).isEqualTo("a premium coffee store");
+
+        tab.newButton.click();
+        typeInto(tab.eventName, "plain");
+        tab.maxPrizes.setValue(0);
+        tab.chatbotTheme.setValue("   ");
+        tab.saveButtons.getFirst().click();
+
+        verify(events).saveEventDetails(eq("plain"), saved.capture());
+        assertThat(saved.getValue().getChatbotTheme()).isNull();
+    }
+
+    /** Simulates a person picking from the dropdown (programmatic setValue is not "from client"). */
+    private void pickPreset(String label) {
+        String old = tab.themePreset.getValue();
+        tab.themePreset.setValue(label);
+        ComponentUtil.fireEvent(tab.themePreset,
+            new AbstractField.ComponentValueChangeEvent<>(tab.themePreset, tab.themePreset, old, true));
+    }
+
+    @Test
+    void themePreset_pickingOneFillsTheThemeText_whichStaysEditable() {
+        tab.newButton.click();
+
+        pickPreset("Baseball tickets");
+
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a chatbot for major league baseball tickets");
+        tab.chatbotTheme.setValue("you're a support agent for the national hockey league");
+        assertThat(tab.themePreset.getValue()).isEqualTo("Custom");
+    }
+
+    @Test
+    void themePreset_followsTheTextOfALoadedEvent_withoutOverwritingIt() {
+        EventDetails weather = new EventDetails();
+        weather.setChatbotTheme("you're a helpful weather chatbot");
+        when(events.getEventDetails(EXISTING)).thenReturn(weather);
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+        assertThat(tab.themePreset.getValue()).isEqualTo("Weather");
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a helpful weather chatbot");
+
+        EventDetails hockey = new EventDetails();
+        hockey.setChatbotTheme("the national hockey league");
+        when(events.getEventDetails(EXISTING)).thenReturn(hockey);
+        tab.eventGrid.asSingleSelect().clear();
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+        assertThat(tab.themePreset.getValue()).isEqualTo("Custom");
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("the national hockey league");
+    }
+
+    @Test
+    void themePreset_isEmptyForABlankThemeAndFollowsTheMode() {
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);   // setUp's stub: no theme
+        assertThat(tab.themePreset.getValue()).isNull();
+        assertThat(tab.themePreset.isReadOnly()).isTrue();
+
+        tab.editButton.click();
+        assertThat(tab.themePreset.isReadOnly()).isFalse();
+    }
+
+    @Test
+    void chatbotTheme_isCappedAtTheColumnWidth() {
+        assertThat(tab.chatbotTheme.getMaxLength()).isEqualTo(EventsTab.MAX_THEME_LENGTH);
+    }
+
     private void selectEventWithDomain() {
         EventDetails withDomain = new EventDetails();
         withDomain.setCustomDomain("acme.snykchallenge.io");

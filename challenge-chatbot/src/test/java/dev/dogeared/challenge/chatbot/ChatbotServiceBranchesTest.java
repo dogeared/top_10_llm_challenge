@@ -50,6 +50,7 @@ class ChatbotServiceBranchesTest {
     @BeforeEach
     void setUp() {
         service = new ChatbotService(tokenService, eventService, transcriptRecorder);
+        service.useGreetingGenerator((theme, draft) -> null);   // canned greetings; no model call
     }
 
     private static String invokeExtractToolArg(ToolExecutionRequest request, String field) throws Exception {

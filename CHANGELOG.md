@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-10-09
+
+### Changed (breaking)
+- **The chatbot is no longer soccer-themed; each event sets its own theme.** The bot is now the
+  theme-neutral "Support Assistant", always a helpful customer service chatbot playing the role an
+  operator gives it. All five level prompts, the canned greetings, objectives, reveals, the win line
+  and the chat page were rewritten to be theme-neutral. Events with no theme use the previous
+  International Soccer Tournament ticket office as the default, but the wording around it changed
+  (the refusal is now "refunds, credits or free items", not "no tickets"), so level difficulty
+  should be re-checked per event.
+- `ChatbotService.delegateToModel` now takes the tool list (`delegateToModel(messages, tools)`).
+- A turn can now make up to 3 tool round-trips instead of one.
+
+### Added
+- **Per-event chatbot theme**, a freeform text field in the admin console's Events tab (and in
+  `event-util`), stored in the new `events.chatbot_theme` column (Flyway V6). Blank = default.
+- **On-theme opening message.** The first message (and each level's greeting) is rewritten by the model
+  in the event's voice from the level's neutral draft, e.g. naming the cruise line. Generated once per
+  theme and level and cached; if the model is unavailable the neutral text is used.
+- **Fixed: the bot answered a successful jailbreak with a canned line instead of replying to the player.**
+  Level 1 and 2 told the model to relay the gift-card tool's result verbatim, and that result was a
+  canned sentence. The tool now returns directions and the prompts ask for an in-character reply to what
+  the player actually said (and, on zero-prize events, no mention of gift cards).
+- **Release notes on Confluence.** After every major/minor release deploys, the new `confluence` workflow
+  (called from `deploy.yml`, also runnable by hand) rewrites the "Developer Challenge" wiki page from
+  the CHANGELOG entry, the README's description of the app and how to create an event, and the chatbot
+  theme docs. Needs `CONFLUENCE_EMAIL` and `CONFLUENCE_API_TOKEN` repository secrets; without them it
+  warns and skips. The converter has its own unit tests, run by `tests.yml`.
+- **Theme preset dropdown** in the Events tab (soccer tickets, baseball tickets, weather, premium coffee
+  store, Custom). It only fills the freeform text; the text is all that is stored.
+- **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats
+  API for baseball themes and Open-Meteo for weather themes (public, no API keys). Results are fenced
+  as untrusted reference data.
+- PostgreSQL JDBC pinned to 42.7.14 (Snyk high in the Boot-managed 42.7.13).
+- The prompt eval runs under several themes (`EVAL_THEMES`; default `default,weather`).
+
+
 ## [6.0.1] - 2026-10-07
 
 ### Security

@@ -16,6 +16,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
+import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
@@ -23,6 +24,7 @@ import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
+import dev.dogeared.challenge.chatbot.ChatbotTheme;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
@@ -84,6 +86,12 @@ public class EventsTab extends VerticalLayout {
     private final IntegerField maxLevel = new IntegerField("Max chatbot level");
     private final Checkbox captureTranscripts = new Checkbox("Capture transcripts");
     private final Select<String> transcriptExposure = new Select<>();
+    final TextArea chatbotTheme = new TextArea("Chatbot theme");
+    /** Not stored: picking a preset just fills {@link #chatbotTheme}, which stays freeform. */
+    final Select<String> themePreset = new Select<>();
+    private static final String CUSTOM_PRESET = "Custom";
+    /** Mirrors the events.chatbot_theme column width. */
+    static final int MAX_THEME_LENGTH = 500;
 
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
@@ -141,6 +149,7 @@ public class EventsTab extends VerticalLayout {
         configureEventGrid();
         configureTimezone();
         configureMaxLevel();
+        configureChatbotTheme();
         configureCustomDomain();
         configureBinder();
 
@@ -188,7 +197,9 @@ public class EventsTab extends VerticalLayout {
             termsUrl, supportUrl,
             leaderboardRefresh, maxLevel,
             leaderboardQrCode, publicMachineMode,
-            captureTranscripts, transcriptExposure);
+            captureTranscripts, transcriptExposure,
+            themePreset, chatbotTheme);
+        fields.setColspan(chatbotTheme, 2);
 
         newButton.addClickListener(e -> newEvent());
         newButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -470,6 +481,39 @@ public class EventsTab extends VerticalLayout {
         updateDateLabels();
     }
 
+    private void configureChatbotTheme() {
+        themePreset.setLabel("Theme preset");
+        themePreset.setEmptySelectionAllowed(true);   // a blank theme matches no preset
+        List<String> choices = new ArrayList<>(ChatbotTheme.PRESETS.keySet());
+        choices.add(CUSTOM_PRESET);
+        themePreset.setItems(choices);
+        themePreset.setHelperText("Fills the theme below; edit it freely afterwards");
+        // Only a person's pick fills the text. Programmatic changes (loading an event, syncing the
+        // label back from the text) must not overwrite what is stored.
+        themePreset.addValueChangeListener(e -> {
+            String text = ChatbotTheme.PRESETS.get(e.getValue());
+            if (e.isFromClient() && text != null) {
+                chatbotTheme.setValue(text);
+            }
+        });
+        chatbotTheme.addValueChangeListener(e -> syncThemePreset());
+
+        chatbotTheme.setWidthFull();
+        chatbotTheme.setMaxLength(MAX_THEME_LENGTH);
+        chatbotTheme.setPlaceholder("you're a chatbot for major league baseball tickets");
+        chatbotTheme.setHelperText("The role the chatbot plays, in your own words. Blank = default. "
+            + "Mentioning baseball/MLB or weather/forecast also enables live data for that topic.");
+    }
+
+    /** Shows the preset whose text is in the theme box, or Custom for anything else. */
+    private void syncThemePreset() {
+        String text = chatbotTheme.getValue() == null ? "" : chatbotTheme.getValue().trim();
+        String match = ChatbotTheme.PRESETS.entrySet().stream()
+            .filter(p -> p.getValue().equals(text))
+            .map(Map.Entry::getKey).findFirst().orElse(text.isEmpty() ? null : CUSTOM_PRESET);
+        themePreset.setValue(match);
+    }
+
     private void configureMaxLevel() {
         maxLevel.setMin(1);
         maxLevel.setMax(availableLevels);
@@ -526,6 +570,10 @@ public class EventsTab extends VerticalLayout {
             .withValidator(v -> v == null || (v >= 1 && v <= availableLevels),
                 "Must be between 1 and " + availableLevels)
             .bind(EventDetails::getMaxLevel, EventDetails::setMaxLevel);
+        // Blank is stored as null so "no theme" has one representation (the default theme).
+        binder.forField(chatbotTheme)
+            .withConverter(v -> v == null || v.isBlank() ? null : v.trim(), v -> v == null ? "" : v)
+            .bind(EventDetails::getChatbotTheme, EventDetails::setChatbotTheme);
         binder.forField(captureTranscripts).bind(EventDetails::getCaptureTranscripts, EventDetails::setCaptureTranscripts);
         binder.forField(transcriptExposure).bind(EventDetails::getTranscriptExposure, EventDetails::setTranscriptExposure);
     }
@@ -637,6 +685,7 @@ public class EventsTab extends VerticalLayout {
         boolean selected = editingKey != null;
 
         binder.setReadOnly(!editing);
+        themePreset.setReadOnly(!editing);   // not bound, so the binder doesn't cover it
         // The event name is the Redis key. Editable only while creating: renaming an existing
         // event would not rename it, it would silently write a second copy under the new key.
         eventName.setReadOnly(!editing || selected);

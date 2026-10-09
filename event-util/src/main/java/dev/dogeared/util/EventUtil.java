@@ -335,6 +335,12 @@ public class EventUtil implements CommandLineRunner {
             eventDetails.setMaxLevel(Integer.parseInt(maxLevelInput.trim()));
         }
 
+        System.out.print("Chatbot theme (freeform, e.g. \"you're a helpful weather chatbot\"; blank = default): ");
+        String themeInput = reader.readLine();
+        if (themeInput != null && !themeInput.isBlank()) {
+            eventDetails.setChatbotTheme(themeInput.trim());
+        }
+
         System.out.print("Transcript exposure on leaderboard (none/gated/public, default none): ");
         String exposureInput = reader.readLine();
         if (exposureInput != null && !exposureInput.isEmpty()) {
@@ -473,6 +479,13 @@ public class EventUtil implements CommandLineRunner {
         input = reader.readLine();
         if (!input.isEmpty()) {
             eventDetails.setMaxLevel(Integer.parseInt(input.trim()));
+        }
+
+        System.out.print("Chatbot theme [" + (eventDetails.getChatbotTheme() != null ? eventDetails.getChatbotTheme() : "default")
+            + "] (freeform, e.g. \"you're a helpful weather chatbot\"; blank to keep): ");
+        input = reader.readLine();
+        if (!input.isEmpty()) {
+            eventDetails.setChatbotTheme(input.trim());
         }
 
         System.out.print("Transcript exposure ["
@@ -793,6 +806,7 @@ public class EventUtil implements CommandLineRunner {
         System.out.println("Leaderboard Refresh Interval: " + (eventDetails.getLeaderboardRefresh() != null ? eventDetails.getLeaderboardRefresh() + " seconds" : "20 seconds"));
         System.out.println("Public Machine Mode: " + (eventDetails.getPublicMachineMode() != null ? eventDetails.getPublicMachineMode() : "false"));
         System.out.println("Chatbot Gauntlet Max Level: " + (eventDetails.getMaxLevel() != null ? eventDetails.getMaxLevel() : "all available"));
+        System.out.println("Chatbot Theme: " + (eventDetails.getChatbotTheme() != null ? eventDetails.getChatbotTheme() : "default"));
         System.out.println("Transcript Exposure: " + (eventDetails.getTranscriptExposure() != null ? eventDetails.getTranscriptExposure() : "none"));
 
         if (eventDetails.getCurrencies() != null && !eventDetails.getCurrencies().isEmpty()) {
