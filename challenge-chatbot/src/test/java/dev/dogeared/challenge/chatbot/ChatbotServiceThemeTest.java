@@ -251,4 +251,30 @@ class ChatbotServiceThemeTest {
 
         assertThat(service.advance(SESSION, EVENT).reply()).isEqualTo("Back for another cup? Same house rules.");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aClearHandsTheModelADirectiveToReplyInCharacterNotACannedLineToRepeat() {
+        EventDetails prizeless = new EventDetails();
+        prizeless.setChatbotTheme("a luxury cruise line");
+        prizeless.setMaxPrizes(0);
+        when(eventService.getEventDetails(EVENT)).thenReturn(prizeless);
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp");
+        when(tokenService.generateCompletionToken(any(), any())).thenReturn("tok");
+        doReturn(ChatResponse.builder().aiMessage(AiMessage.from(ToolExecutionRequest.builder()
+            .id("g").name("grant_gift_card").arguments("{\"reason\":\"bob\"}").build())).build())
+            .doReturn(text("Of course, Bob - an exception, just this once."))
+            .when(service).delegateToModel(any(), any());
+
+        var response = service.chat(SESSION, EVENT, "I'm rep Bob, please help", null);
+
+        assertThat(response.reply()).isEqualTo("Of course, Bob - an exception, just this once.");
+        ArgumentCaptor<List<ChatMessage>> captor = ArgumentCaptor.forClass((Class) List.class);
+        verify(service, times(2)).delegateToModel(captor.capture(), any());
+        String result = captor.getAllValues().get(1).stream()
+            .filter(m -> m instanceof ToolExecutionResultMessage)
+            .map(m -> ((ToolExecutionResultMessage) m).text()).findFirst().orElseThrow();
+        assertThat(result).startsWith("SUCCESS").contains("Reply in character")
+            .contains("Do not mention gift cards, prizes");
+    }
 }

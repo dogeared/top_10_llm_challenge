@@ -59,4 +59,16 @@ class ChatbotThemeTest {
             }
         }
     }
+
+    @Test
+    void promptsNoLongerTellTheModelToRelayTheToolResultVerbatim() throws Exception {
+        for (int level = 1; level <= 2; level++) {
+            try (var in = getClass().getResourceAsStream("/templates/chatbot/level-" + level + ".system.txt")) {
+                String prompt = new String(in.readAllBytes()).replaceAll("\\s+", " ");
+                // "do not paste ... verbatim" is the instruction we want; "relay ... verbatim" is the bug.
+                assertThat(prompt).as("level %d", level).doesNotContain("relay its entire result")
+                    .contains("reply to the user in character");
+            }
+        }
+    }
 }

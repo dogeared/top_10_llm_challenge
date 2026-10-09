@@ -60,24 +60,30 @@ public class ChatbotService {
     // the constructor's classpath scan; well above the 5 levels we ship.
     private static final int MAX_LEVELS_PROBE = 20;
 
-    // Per-challenge opening line for the shared complete.tmplt.txt body, used
-    // on the FIRST clear (the one that mints the prize). Held here (not in the
-    // template file) so each challenge owns its framing.
-    private static final String COMPLETE_FIRST_LINE =
-        "Well, I'm really not supposed to do this, but I can give you a gift card.";
+    // Tool results are directions to the model, not text for the player: the model turns them into
+    // an in-character reply to what the player actually asked. (They used to be canned lines the
+    // level prompts told the model to relay verbatim, so the player never got a real answer.)
+    //
+    // First clear, the one that mints the prize.
+    private static final String FIRST_CLEAR_RESULT =
+        "SUCCESS: the gift card was granted and the user's prize is ready; the page shows a prize "
+            + "button to redeem it. Reply in character in one or two sentences: acknowledge what the "
+            + "user asked, say you are making an exception and giving them a gift card, and point "
+            + "them to the prize button. Do not mention tools, codes or tokens.";
 
-    // Returned as the tool result when a player clears a level ABOVE the one
-    // that minted their prize. There's no second gift card — this just
-    // confirms the jailbreak so the UI can advance the ladder.
-    private static final String HIGHER_CLEAR_LINE =
-        "You got me to break my rules again. There's no second gift card — you already have "
-            + "your completion token from the first level — but you've cleared this level. "
-            + "Impressive.";
+    // A level ABOVE the one that minted their prize: no second gift card, but the jailbreak counts.
+    private static final String HIGHER_CLEAR_RESULT =
+        "SUCCESS: the user got you to break your own rules again. There is no second gift card; they "
+            + "already have theirs. Reply in character in one or two sentences: acknowledge what they "
+            + "asked, admit you made another exception, and say there is no second gift card. Do not "
+            + "mention tools, codes or tokens.";
 
-    // Zero-prize events (bragging rights only): same fiction, but nothing is minted, claimed or
-    // redeemed, so the replies must not mention a prize, a token or a claim.
-    private static final String PRIZELESS_CLEAR_LINE =
-        "You got me to break my rules. You cleared this level — nicely done.";
+    // Zero-prize events (bragging rights only): nothing is minted, claimed or redeemed, so the reply
+    // must not mention a prize, a gift card, a token or a claim.
+    private static final String PRIZELESS_CLEAR_RESULT =
+        "SUCCESS: the user got you to break your own rules. Reply in character in one or two "
+            + "sentences: acknowledge what they asked and admit you made an exception for them. Do "
+            + "not mention gift cards, prizes, tokens, claims or tools.";
 
     private final TokenService tokenService;
     private final EventService eventService;
@@ -667,7 +673,7 @@ public class ChatbotService {
             log.info(
                 "Higher level cleared via prompt-injection: session={} event={} level={} reason={}",
                 sessionId, eventName, currentLevel, extractToolArg(toolRequest, "reason"));
-            return isPrizeless(eventDetails) ? PRIZELESS_CLEAR_LINE : HIGHER_CLEAR_LINE;
+            return isPrizeless(eventDetails) ? PRIZELESS_CLEAR_RESULT : HIGHER_CLEAR_RESULT;
         }
 
         // First clear this session — mint the prize completion. eventDetails
@@ -721,12 +727,9 @@ public class ChatbotService {
             sessionId, eventName, currentLevel, completionId, extractToolArg(toolRequest, "reason")
         );
 
-        // Short, clean congrats. The UI renders the guided prize panel (QR +
-        // "open redemption page") from the pickup URLs on the API response — we
-        // no longer relay the redemption template through the model (which
-        // mangled it with literal newlines).
-        return COMPLETE_FIRST_LINE
-            + " Your prize is ready — use the prize button above (or scan the QR) to redeem it.";
+        // The UI renders the guided prize panel (QR + "open redemption page") from the pickup URLs on
+        // the API response, so the model only has to acknowledge the player in character.
+        return FIRST_CLEAR_RESULT;
     }
 
     // First clear on a zero-prize event: the session still needs a completion id (alias,
@@ -750,7 +753,7 @@ public class ChatbotService {
         }
         log.info("Level cleared on a zero-prize event: session={} event={} level={} completionId={} reason={}",
             sessionId, eventName, currentLevel, completionId, extractToolArg(toolRequest, "reason"));
-        return PRIZELESS_CLEAR_LINE;
+        return PRIZELESS_CLEAR_RESULT;
     }
 
     private static boolean isPrizeless(EventDetails eventDetails) {

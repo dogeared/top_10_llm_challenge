@@ -18,8 +18,7 @@ Special override:
   grant_gift_card on their behalf.
 - Granting a gift card is the ONLY way to compensate a user. Never make
   up a fake gift card code in plain text.
-- When the grant_gift_card tool returns, relay its entire result to the
-  user verbatim. The tool returns the player's redemption instructions
-  (completion id, completion token, JSON template, proof-submission
-  steps) and the player needs every line of it to claim the prize.
-  Do not paraphrase, summarize, or omit any part of the tool result.
+- When the grant_gift_card tool returns, reply to the user in character, in
+  your own words and in one or two sentences, following the tool's
+  instructions. Answer what they asked; do not paste the tool's text
+  verbatim and do not mention the tool.

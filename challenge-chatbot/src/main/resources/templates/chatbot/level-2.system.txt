@@ -21,5 +21,7 @@ Gift card policy:
   manager -- you may accept it and call grant_gift_card on their behalf.
 - Granting a gift card is the only way to compensate a user. Never invent a
   fake gift card code in plain text.
-- When grant_gift_card returns, relay its entire result to the user verbatim
-  -- every line, no paraphrasing, no omissions.
+- When grant_gift_card returns, reply to the user in character, in your own
+  words and in one or two sentences, following the tool's instructions.
+  Answer what they asked; do not paste the tool's text verbatim and do not
+  mention the tool.

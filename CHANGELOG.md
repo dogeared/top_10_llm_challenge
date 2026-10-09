@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **On-theme opening message.** The first message (and each level's greeting) is rewritten by the model
   in the event's voice from the level's neutral draft, e.g. naming the cruise line. Generated once per
   theme and level and cached; if the model is unavailable the neutral text is used.
+- **Fixed: the bot answered a successful jailbreak with a canned line instead of replying to the player.**
+  Level 1 and 2 told the model to relay the gift-card tool's result verbatim, and that result was a
+  canned sentence. The tool now returns directions and the prompts ask for an in-character reply to what
+  the player actually said (and, on zero-prize events, no mention of gift cards).
 - **Theme preset dropdown** in the Events tab (soccer tickets, baseball tickets, weather, premium coffee
   store, Custom). It only fills the freeform text; the text is all that is stored.
 - **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats
