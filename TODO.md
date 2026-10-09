@@ -237,12 +237,6 @@ worth confirming before declaring the feature done.
 ### Depends on
 - Initial /chatbot/ UI shipped (so we have something to test against)
 
-### Depends on
-- Nothing — independent triage work, can be picked up anytime
-
-### Suggested branch name
-`snyk-code-sast-triage`
-
 ## Developer-mode "View raw curl" toggle for /chatbot/
 
 Add a small expandable panel that shows the equivalent `curl` command for the
