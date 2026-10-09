@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Level 1 and 2 told the model to relay the gift-card tool's result verbatim, and that result was a
   canned sentence. The tool now returns directions and the prompts ask for an in-character reply to what
   the player actually said (and, on zero-prize events, no mention of gift cards).
+- **Release notes on Confluence.** After every major/minor release deploys, the new `confluence` workflow
+  (called from `deploy.yml`, also runnable by hand) rewrites the "Developer Challenge" wiki page from
+  the CHANGELOG entry, the README's description of the app and how to create an event, and the chatbot
+  theme docs. Needs `CONFLUENCE_EMAIL` and `CONFLUENCE_API_TOKEN` repository secrets; without them it
+  warns and skips. The converter has its own unit tests, run by `tests.yml`.
 - **Theme preset dropdown** in the Events tab (soccer tickets, baseball tickets, weather, premium coffee
   store, Custom). It only fills the freeform text; the text is all that is stored.
 - **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats

@@ -297,3 +297,14 @@ jobs:
           heroku_api_key: ${{ secrets.HEROKU_API_KEY }}
           heroku_app_name: ${{ secrets.HEROKU_APP_NAME }}
           heroku_email: ${{ secrets.HEROKU_EMAIL }}
+
+  # confluence: refresh the "Developer Challenge" wiki page once a major/minor release has actually
+  # deployed. A separate reusable workflow so it can also be run by hand, and so a patch release
+  # (which never deploys) leaves the page alone.
+  confluence:
+    needs: [deploy]
+    if: always() && needs.deploy.result == 'success'
+    uses: ./.github/workflows/confluence.yml
+    secrets: inherit
+    permissions:
+      contents: read
