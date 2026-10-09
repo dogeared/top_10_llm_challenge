@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     cookie-less) is exempt. `/admin` keeps its own chain with Vaadin's CSRF handling.
   - Values merged into the `/api/proof` and `/api/claim` text/plain responses are stripped of markup
     characters (`PlainText.safe`). They were already served as `text/plain`.
+  - The two findings Snyk still reports (CSRF config and the text/plain proof response) are recorded
+    as not-vulnerable ignores in Snyk with those reasons, expiring 2027-04-07.
   - Removed the `docs/prototypes/win-celebration.html` mock-up (flagged for a hardcoded value);
     it remains in git history.
 
