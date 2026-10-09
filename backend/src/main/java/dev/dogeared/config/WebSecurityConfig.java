@@ -22,8 +22,10 @@ public class WebSecurityConfig {
     @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            // Stateless token-based auth — CSRF protection isn't needed.
-            .csrf(csrf -> csrf.disable())
+            // Every state-changing endpoint here lives under /api and authenticates with a token
+            // in the request (no cookie/session), so a cross-site form can't ride a victim's
+            // credentials. CSRF stays ON for anything else so a future non-API form is covered.
+            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
             .authorizeHttpRequests(authorize -> authorize
                 .anyRequest().permitAll()
             );

@@ -271,8 +271,8 @@ server-canonical redemption block).
   expands to the OWASP mapping + one-paragraph explanation from `response.reveal`.
   This is the teaching payoff and the booth-staff conversation starter.
 
-See the prototype at `docs/prototypes/win-celebration.html` for the exact look of
-the level-up card, the celebration banner, and the reveal.
+(The HTML prototype that showed the exact look of the level-up card, the celebration banner, and
+the reveal was removed in 6.0.1; see `docs/prototypes/win-celebration.html` in older commits.)
 
 ---
 

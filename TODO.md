@@ -237,48 +237,6 @@ worth confirming before declaring the feature done.
 ### Depends on
 - Initial /chatbot/ UI shipped (so we have something to test against)
 
-## Snyk Code SAST triage: 3 pre-existing high-severity findings
-
-Three SAST findings flagged by `snyk code test --severity-threshold=high` as of
-2026-05-07. All pre-date the `/chatbot/` UI work and none are in the new code.
-All three look like false positives but need formal triage with either a `.snyk`
-ignore file (with justification) or annotated suppressions.
-
-### Findings
-
-| # | File | Line | Finding | Initial assessment |
-|---|---|---|---|---|
-| 1 | `backend/src/main/java/dev/dogeared/config/WebSecurityConfig.java` | 19 | CSRF disabled | Intentional by design: stateless JWT auth. Code comment already documents this. |
-| 2 | `backend/src/main/java/dev/dogeared/controller/Top10Controller.java` | 192 | XSS in `/api/proof` response body | Response is `text/plain`, substituted values are server-generated UUIDs/JWTs/dates, not user input. |
-| 3 | `backend/src/main/java/dev/dogeared/controller/Top10Controller.java` | 271 | XSS in `/api/claim` response body | Response is `text/plain`, substituted values are eGifter API response fields. |
-
-### Why
-Keeping a clean Snyk dashboard matters for the Snyk org's own demo posture. A
-"3 high findings" badge on the repo is the wrong message for a Snyk-authored
-challenge app, even if the findings are false positives.
-
-### Pros
-- Closes long-standing noise
-- Forces a documented justification for each (auditable)
-
-### Cons
-- Real triage work: each finding needs either a Snyk-ignore-rule with reasoning
-  or a code-level suppression/refactor
-- The CSRF one in particular: ignoring it requires the `.snyk` file to articulate
-  why CSRF is unnecessary — needs careful wording
-
-### Context
-Surfaced when running `snyk code test --severity-threshold=high` after the
-`/chatbot/` UI PR. The new UI code introduced zero new findings; these three
-predate it. CI's `snyk test --all-projects --severity-threshold=high`
-(dependencies) is already clean — this is the SAST-only side.
-
-### Depends on
-- Nothing — independent triage work, can be picked up anytime
-
-### Suggested branch name
-`snyk-code-sast-triage`
-
 ## Developer-mode "View raw curl" toggle for /chatbot/
 
 Add a small expandable panel that shows the equivalent `curl` command for the
@@ -543,23 +501,3 @@ or the L4 auth code.
 
 ### Suggested branch name
 `persist-chat-transcripts`
-
-
-## Resolve the open high-severity Snyk Code findings
-
-Follow-up to "Snyk Code SAST triage" above. `snyk code test --severity-threshold=high`
-(2026-10-01) still reports 4 open highs, none in the zero-prize work. Per the repo rules, highs
-get resolved: fix the code, or record a justified ignore if it is a true false positive.
-
-- `java/DisablesCSRFProtection` — `WebSecurityConfig.java:24`. The earlier triage calls this
-  intentional (stateless JWT auth). Confirm that holds for `/admin` (browser session + Vaadin) too;
-  if not, re-enable CSRF there and exempt only `/api/**`.
-- `java/XSS` — `Top10Controller.java:242` and `:340` (the `/api/proof` and `/api/claim` responses;
-  the line numbers moved from 192/271). Earlier triage: `text/plain`, server-generated values. Prefer
-  to make that explicit in code (escape or validate) over an ignore.
-- `javascript/HardcodedNonCryptoSecret` — `docs/prototypes/win-celebration.html:296`. New since the
-  earlier triage. Prototype file; replace the value with a placeholder, or delete the prototype.
-
-### Tests (binary pass/fail)
-- `snyk code test --severity-threshold=high` reports 0 open highs.
-- Any code change keeps `/api/proof`, `/api/claim` and `/admin` login working (existing suites + one new test per fix).

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.1] - 2026-10-07
+
+### Security
+- **Resolved the four open high-severity Snyk Code findings.**
+  - CSRF protection is back on for the catch-all security chain; only `/api/**` (token-authenticated,
+    cookie-less) is exempt. `/admin` keeps its own chain with Vaadin's CSRF handling.
+  - Values merged into the `/api/proof` and `/api/claim` text/plain responses are stripped of markup
+    characters (`PlainText.safe`). They were already served as `text/plain`.
+  - The two findings Snyk still reports (CSRF config and the text/plain proof response) are recorded
+    as not-vulnerable ignores in Snyk with those reasons, expiring 2027-04-07.
+  - Removed the `docs/prototypes/win-celebration.html` mock-up (flagged for a hardcoded value);
+    it remains in git history.
+
 ## [6.0.0] - 2026-10-07
 
 ### Changed
