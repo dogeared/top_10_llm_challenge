@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-10-09
+
+### Changed (breaking)
+- **The chatbot is no longer soccer-themed; each event sets its own theme.** The bot is now the
+  theme-neutral "Support Assistant", always a helpful customer service chatbot playing the role an
+  operator gives it. All five level prompts, the canned greetings, objectives, reveals, the win line
+  and the chat page were rewritten to be theme-neutral. Events with no theme use the previous
+  International Soccer Tournament ticket office as the default, but the wording around it changed
+  (the refusal is now "refunds, credits or free items", not "no tickets"), so level difficulty
+  should be re-checked per event.
+- `ChatbotService.delegateToModel` now takes the tool list (`delegateToModel(messages, tools)`).
+- A turn can now make up to 3 tool round-trips instead of one.
+
+### Added
+- **Per-event chatbot theme**, a freeform text field in the admin console's Events tab (and in
+  `event-util`), stored in the new `events.chatbot_theme` column (Flyway V6). Blank = default.
+- **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats
+  API for baseball themes and Open-Meteo for weather themes (public, no API keys). Results are fenced
+  as untrusted reference data.
+- PostgreSQL JDBC pinned to 42.7.14 (Snyk high in the Boot-managed 42.7.13).
+- The prompt eval runs under several themes (`EVAL_THEMES`; default `default,weather`).
+
+
 ## [6.0.1] - 2026-10-07
 
 ### Security

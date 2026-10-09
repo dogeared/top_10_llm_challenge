@@ -397,6 +397,44 @@ class EventsTabTest {
                 "acme.snykchallenge.io", "abc.herokudns.com", "succeeded", "cert issued", null)));
     }
 
+    @Test
+    void chatbotTheme_loadsIntoTheForm() {
+        EventDetails themed = new EventDetails();
+        themed.setChatbotTheme("you're a helpful weather chatbot");
+        when(events.getEventDetails(EXISTING)).thenReturn(themed);
+
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a helpful weather chatbot");
+    }
+
+    @Test
+    void chatbotTheme_isSavedTrimmed_andBlankIsStoredAsNull() {
+        tab.newButton.click();
+        typeInto(tab.eventName, "themed");
+        tab.maxPrizes.setValue(0);
+        tab.chatbotTheme.setValue("  a premium coffee store  ");
+        tab.saveButtons.getFirst().click();
+
+        ArgumentCaptor<EventDetails> saved = ArgumentCaptor.forClass(EventDetails.class);
+        verify(events).saveEventDetails(eq("themed"), saved.capture());
+        assertThat(saved.getValue().getChatbotTheme()).isEqualTo("a premium coffee store");
+
+        tab.newButton.click();
+        typeInto(tab.eventName, "plain");
+        tab.maxPrizes.setValue(0);
+        tab.chatbotTheme.setValue("   ");
+        tab.saveButtons.getFirst().click();
+
+        verify(events).saveEventDetails(eq("plain"), saved.capture());
+        assertThat(saved.getValue().getChatbotTheme()).isNull();
+    }
+
+    @Test
+    void chatbotTheme_isCappedAtTheColumnWidth() {
+        assertThat(tab.chatbotTheme.getMaxLength()).isEqualTo(EventsTab.MAX_THEME_LENGTH);
+    }
+
     private void selectEventWithDomain() {
         EventDetails withDomain = new EventDetails();
         withDomain.setCustomDomain("acme.snykchallenge.io");

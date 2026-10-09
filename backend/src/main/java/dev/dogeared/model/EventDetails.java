@@ -70,6 +70,12 @@ public class EventDetails {
     @JsonProperty("transcriptExposure")
     private String transcriptExposure;
 
+    // Freeform role the chatbot plays for this event, e.g. "you're a helpful weather chatbot".
+    // Null/blank = the default theme (see ChatbotTheme). Interpolated into every level's system
+    // prompt, so it is operator-supplied and trusted, never player input.
+    @JsonProperty("chatbotTheme")
+    private String chatbotTheme;
+
     // Pre-4.5.0 events carried ONE claim window for the whole event. Redis still holds such
     // events while the Postgres fallback is enabled, so the fields are read (write-only: never
     // serialized back) and fanned out onto currencies that have no window of their own — see
@@ -214,6 +220,14 @@ public class EventDetails {
 
     public void setCaptureTranscripts(Boolean captureTranscripts) {
         this.captureTranscripts = captureTranscripts;
+    }
+
+    public String getChatbotTheme() {
+        return chatbotTheme;
+    }
+
+    public void setChatbotTheme(String chatbotTheme) {
+        this.chatbotTheme = chatbotTheme;
     }
 
     public String getTranscriptExposure() {

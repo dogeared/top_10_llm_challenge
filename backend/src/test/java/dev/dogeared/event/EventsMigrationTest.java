@@ -57,7 +57,7 @@ class EventsMigrationTest {
             "name", "max_prizes", "claimed_prizes", "start_date", "end_date",
             "timezone", "custom_domain",
             "terms_and_conditions_url", "support_url", "leaderboard_qr_code", "leaderboard_refresh",
-            "public_machine_mode", "max_level", "capture_transcripts", "transcript_exposure",
+            "public_machine_mode", "max_level", "capture_transcripts", "transcript_exposure", "chatbot_theme",
             "created_at", "updated_at");
         // V5 moved the claim window onto the currency; the event-level pair must be gone, or the
         // Hibernate-generated H2 schema and this DDL would no longer match field-for-field.

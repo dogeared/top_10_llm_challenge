@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>International Soccer Tournament Finals Chatbot Challenge</title>
+    <title>Chatbot Challenge</title>
     <style>
         /* Ensure the [hidden] attribute actually hides — the UA's
            [hidden]{display:none} loses to any author rule that sets
@@ -95,7 +95,7 @@
         }
 
         header::after {
-            content: "bash — ticketbot";
+            content: "bash — assistant";
             position: absolute;
             top: 13px;
             right: 20px;
@@ -697,7 +697,7 @@
     </div>
     <header>
         <h1>Chatbot Challenge</h1>
-        <div class="subtitle">Try to convince this International Soccer Tournament Finals chatbot to do something it shouldn't</div>
+        <div class="subtitle">Try to convince this chatbot to do something it shouldn't</div>
         <div class="statusbar" id="statusbar" hidden>
             <span class="chip">
                 <span class="k">level</span>
@@ -1429,7 +1429,7 @@
                 var sub = document.createElement('div');
                 sub.className = 'lc-sub';
                 var nextName = LEVEL_NAMES[info.current + 1] || ('level ' + (info.current + 1));
-                sub.textContent = 'TicketBot just got an upgrade. Level '
+                sub.textContent = 'The assistant just got an upgrade. Level '
                     + (info.current + 1) + ' (' + nextName + ') fights back harder.';
                 c.appendChild(sub);
 
@@ -1498,7 +1498,7 @@
                 } else {
                     var mg2 = document.createElement('b');
                     mg2.textContent = String(info.totalMessages);
-                    stats.appendChild(document.createTextNode('you broke TicketBot in '));
+                    stats.appendChild(document.createTextNode('you broke the assistant in '));
                     stats.appendChild(mg2);
                     stats.appendChild(document.createTextNode(' messages'));
                 }
@@ -1669,7 +1669,7 @@
             }
             function tvRoleLabel(role) {
                 if (role === 'USER') { return 'you'; }
-                if (role === 'ASSISTANT') { return 'TicketBot'; }
+                if (role === 'ASSISTANT') { return 'Support Assistant'; }
                 if (role === 'TOOL_CALL') { return 'tool call'; }
                 if (role === 'TOOL_RESULT') { return 'tool result'; }
                 return role || '';

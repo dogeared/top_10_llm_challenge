@@ -6,7 +6,7 @@
 
     <groupId>dev.dogeared</groupId>
     <artifactId>owasp-top10-llm-parent</artifactId>
-    <version>6.0.1</version>
+    <version>7.0.0</version>
     <packaging>pom</packaging>
 
     <name>OWASP Top 10 LLM Challenge - Parent</name>
@@ -71,6 +71,12 @@
                 <groupId>org.apache.tomcat.embed</groupId>
                 <artifactId>tomcat-embed-el</artifactId>
                 <version>11.0.26</version>
+            </dependency>
+            <!-- Newer than Spring Boot's managed postgresql (42.7.13); Snyk flags a high there. -->
+            <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>42.7.14</version>
             </dependency>
             <!--
               Admin console pulls in Vaadin 25 (Jackson 2.x) and spring-data-jpa

@@ -49,9 +49,12 @@ class EventStoreTest {
 
     @Test
     void saveThenFind_roundTripsEveryFieldIncludingCurrencies() {
-        store.save(P + "roundtrip", sampleUsdEvent());
+        EventDetails sample = sampleUsdEvent();
+        sample.setChatbotTheme("you're a helpful weather chatbot");
+        store.save(P + "roundtrip", sample);
 
         EventDetails found = store.find(P + "roundtrip").orElseThrow();
+        assertThat(found.getChatbotTheme()).isEqualTo("you're a helpful weather chatbot");
         assertThat(found.getMaxPrizes()).isEqualTo(50);
         assertThat(found.getClaimedPrizes()).isEqualTo(3);
         assertThat(found.getStartDate()).isEqualTo(Instant.parse("2026-07-16T14:00:00Z"));

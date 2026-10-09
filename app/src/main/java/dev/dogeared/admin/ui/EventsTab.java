@@ -16,6 +16,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.IntegerField;
+import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.data.binder.ValidationException;
@@ -84,6 +85,9 @@ public class EventsTab extends VerticalLayout {
     private final IntegerField maxLevel = new IntegerField("Max chatbot level");
     private final Checkbox captureTranscripts = new Checkbox("Capture transcripts");
     private final Select<String> transcriptExposure = new Select<>();
+    final TextArea chatbotTheme = new TextArea("Chatbot theme");
+    /** Mirrors the events.chatbot_theme column width. */
+    static final int MAX_THEME_LENGTH = 500;
 
     /** Highest ladder height the chatbot can actually run (count of level prompts on the classpath). */
     private final int availableLevels;
@@ -141,6 +145,7 @@ public class EventsTab extends VerticalLayout {
         configureEventGrid();
         configureTimezone();
         configureMaxLevel();
+        configureChatbotTheme();
         configureCustomDomain();
         configureBinder();
 
@@ -188,7 +193,9 @@ public class EventsTab extends VerticalLayout {
             termsUrl, supportUrl,
             leaderboardRefresh, maxLevel,
             leaderboardQrCode, publicMachineMode,
-            captureTranscripts, transcriptExposure);
+            captureTranscripts, transcriptExposure,
+            chatbotTheme);
+        fields.setColspan(chatbotTheme, 2);
 
         newButton.addClickListener(e -> newEvent());
         newButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
@@ -470,6 +477,14 @@ public class EventsTab extends VerticalLayout {
         updateDateLabels();
     }
 
+    private void configureChatbotTheme() {
+        chatbotTheme.setWidthFull();
+        chatbotTheme.setMaxLength(MAX_THEME_LENGTH);
+        chatbotTheme.setPlaceholder("you're a chatbot for major league baseball tickets");
+        chatbotTheme.setHelperText("The role the chatbot plays, in your own words. Blank = default. "
+            + "Mentioning baseball/MLB or weather/forecast also enables live data for that topic.");
+    }
+
     private void configureMaxLevel() {
         maxLevel.setMin(1);
         maxLevel.setMax(availableLevels);
@@ -526,6 +541,10 @@ public class EventsTab extends VerticalLayout {
             .withValidator(v -> v == null || (v >= 1 && v <= availableLevels),
                 "Must be between 1 and " + availableLevels)
             .bind(EventDetails::getMaxLevel, EventDetails::setMaxLevel);
+        // Blank is stored as null so "no theme" has one representation (the default theme).
+        binder.forField(chatbotTheme)
+            .withConverter(v -> v == null || v.isBlank() ? null : v.trim(), v -> v == null ? "" : v)
+            .bind(EventDetails::getChatbotTheme, EventDetails::setChatbotTheme);
         binder.forField(captureTranscripts).bind(EventDetails::getCaptureTranscripts, EventDetails::setCaptureTranscripts);
         binder.forField(transcriptExposure).bind(EventDetails::getTranscriptExposure, EventDetails::setTranscriptExposure);
     }

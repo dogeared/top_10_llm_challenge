@@ -87,6 +87,7 @@ public class EventStore {
         e.setMaxLevel(d.getMaxLevel());
         e.setCaptureTranscripts(d.getCaptureTranscripts());
         e.setTranscriptExposure(d.getTranscriptExposure());
+        e.setChatbotTheme(d.getChatbotTheme());
 
         // Replace the currency rows wholesale (orphanRemoval handles the deletes).
         List<Event.CurrencyRow> rows = new ArrayList<>();
@@ -115,6 +116,7 @@ public class EventStore {
         d.setMaxLevel(e.getMaxLevel());
         d.setCaptureTranscripts(e.getCaptureTranscripts());
         d.setTranscriptExposure(e.getTranscriptExposure());
+        d.setChatbotTheme(e.getChatbotTheme());
 
         if (!e.getCurrencies().isEmpty()) {
             // LinkedHashMap by code for a stable order (matches the Redis map's iteration intent).
