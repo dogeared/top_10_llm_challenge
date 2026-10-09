@@ -15,7 +15,11 @@ theme**: a freeform sentence set in the admin console's Events tab (or `event-ut
 - `you're a chatbot for major league baseball tickets`
 
 The theme is merged into every level's system prompt (`{{theme}}`), so all five levels run in
-character and every answer stays relevant to it. A blank theme falls back to `ChatbotTheme.DEFAULT`
+character and every answer stays relevant to it. The Events tab also has a **Theme preset** dropdown (soccer tickets, baseball tickets, weather, premium coffee
+store, or Custom). A preset only fills the text box, which stays freely editable; nothing but the text is
+stored, and the dropdown shows Custom whenever the text isn't one of the presets.
+
+A blank theme falls back to `ChatbotTheme.DEFAULT`
 (the original International Soccer Tournament ticket office). The theme is operator text, not player
 input; whitespace is collapsed, double quotes are neutralised and it is capped at 500 characters.
 

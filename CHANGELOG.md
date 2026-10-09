@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Per-event chatbot theme**, a freeform text field in the admin console's Events tab (and in
   `event-util`), stored in the new `events.chatbot_theme` column (Flyway V6). Blank = default.
+- **Theme preset dropdown** in the Events tab (soccer tickets, baseball tickets, weather, premium coffee
+  store, Custom). It only fills the freeform text; the text is all that is stored.
 - **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats
   API for baseball themes and Open-Meteo for weather themes (public, no API keys). Results are fenced
   as untrusted reference data.

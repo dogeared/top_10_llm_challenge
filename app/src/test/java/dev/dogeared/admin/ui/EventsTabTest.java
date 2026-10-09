@@ -430,6 +430,53 @@ class EventsTabTest {
         assertThat(saved.getValue().getChatbotTheme()).isNull();
     }
 
+    /** Simulates a person picking from the dropdown (programmatic setValue is not "from client"). */
+    private void pickPreset(String label) {
+        String old = tab.themePreset.getValue();
+        tab.themePreset.setValue(label);
+        ComponentUtil.fireEvent(tab.themePreset,
+            new AbstractField.ComponentValueChangeEvent<>(tab.themePreset, tab.themePreset, old, true));
+    }
+
+    @Test
+    void themePreset_pickingOneFillsTheThemeText_whichStaysEditable() {
+        tab.newButton.click();
+
+        pickPreset("Baseball tickets");
+
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a chatbot for major league baseball tickets");
+        tab.chatbotTheme.setValue("you're a support agent for the national hockey league");
+        assertThat(tab.themePreset.getValue()).isEqualTo("Custom");
+    }
+
+    @Test
+    void themePreset_followsTheTextOfALoadedEvent_withoutOverwritingIt() {
+        EventDetails weather = new EventDetails();
+        weather.setChatbotTheme("you're a helpful weather chatbot");
+        when(events.getEventDetails(EXISTING)).thenReturn(weather);
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+        assertThat(tab.themePreset.getValue()).isEqualTo("Weather");
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("you're a helpful weather chatbot");
+
+        EventDetails hockey = new EventDetails();
+        hockey.setChatbotTheme("the national hockey league");
+        when(events.getEventDetails(EXISTING)).thenReturn(hockey);
+        tab.eventGrid.asSingleSelect().clear();
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);
+        assertThat(tab.themePreset.getValue()).isEqualTo("Custom");
+        assertThat(tab.chatbotTheme.getValue()).isEqualTo("the national hockey league");
+    }
+
+    @Test
+    void themePreset_isEmptyForABlankThemeAndFollowsTheMode() {
+        tab.eventGrid.asSingleSelect().setValue(EXISTING);   // setUp's stub: no theme
+        assertThat(tab.themePreset.getValue()).isNull();
+        assertThat(tab.themePreset.isReadOnly()).isTrue();
+
+        tab.editButton.click();
+        assertThat(tab.themePreset.isReadOnly()).isFalse();
+    }
+
     @Test
     void chatbotTheme_isCappedAtTheColumnWidth() {
         assertThat(tab.chatbotTheme.getMaxLength()).isEqualTo(EventsTab.MAX_THEME_LENGTH);

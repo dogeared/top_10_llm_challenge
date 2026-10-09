@@ -170,41 +170,33 @@ a challenge that isn't enabled for the resolved event.
 
 `configurable-challenges-per-event`
 
-## Per-event chatbot theme parameterization
+## Explicit per-event chatbot data sources (replace keyword matching)
 
-The chatbot system prompt is currently hardcoded in `ChatbotService.SYSTEM_PROMPT`
-(TicketBot, International Soccer Tournament ticket office). Future events will want a different cover
-story (different sponsor, different decoy persona).
+Shipped in 7.0.0: the chatbot theme is freeform and `DataSources.forTheme` switches on lookups by
+keyword (baseball/MLB -> MLB Stats API, weather/forecast -> Open-Meteo; Wikipedia always). A theme like
+"the national hockey league" gets Wikipedia only, and a theme phrased indirectly ("the Jays") misses
+the MLB tools.
 
 ### What
-Move the chatbot system prompt and bot persona name into `EventDetails` so each
-event can override them. Fall back to the current TicketBot/International Soccer Tournament default if
-the event doesn't specify.
+Add a "Data sources" multi-select next to the theme field in the admin Events tab, stored on the event
+(new column + Flyway migration, `EventDetails` field, `event-util` prompt). `DataSources` then returns
+exactly the sources the operator ticked, instead of guessing from the theme text. The theme-preset
+dropdown can pre-tick the matching sources. Keep Wikipedia as a default-on source.
 
 ### Why
-Per-event branding for the prompt-injection demo. Today, swapping themes between
-conferences requires a code change + redeploy. Configurable per-event would let
-the event organizer set the cover story alongside the rest of `EventDetails`.
+Predictable data access: the operator decides what the bot can look up, independent of how they phrase
+the role. Keeps the theme field fully freeform.
 
 ### Pros
-- Decouples bot theme from deploy cycle
-- Same admin surface (`EventUtil`) handles it
-- Naturally pairs with the 2.3.0 "configurable challenges per event" work — same
-  `EventDetails` extension shape
+- No surprise tools (or missing tools) from wording
+- Natural home for new sources (an NHL source, etc.)
 
 ### Cons
-- Requires a JSON-safe template format with size cap (prompts can be long)
-- Need a "reset to default" fallback so a misconfigured event doesn't strand the
-  chatbot with an empty prompt
+- A new column and migration, and one more field to keep in sync across admin UI, `event-util` and Redis
+- Existing events keep working only if unset falls back to today's keyword behavior
 
-### Context
-TicketBot was repurposed from OWASP-ordering in 2.1.0 (commit 68e80be). The
-hardcoded theme was acceptable for one event cycle; the next conference is the
-natural trigger for parameterization. Depends on the `EventDetails` extension
-shape from "configurable challenges per event" landing first — same JSONB column.
-
-### Depends on
-- `configurable-challenges-per-event` (above) — same `EventDetails` JSONB extension
+### Suggested branch name
+`chatbot-data-sources`
 
 ## Mobile on-screen keyboard handling for /chatbot/
 

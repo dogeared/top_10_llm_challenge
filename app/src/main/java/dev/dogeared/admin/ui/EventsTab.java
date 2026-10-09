@@ -24,6 +24,7 @@ import dev.dogeared.admin.service.BuildInfoService;
 import dev.dogeared.admin.service.HerokuDomainService;
 import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
+import dev.dogeared.challenge.chatbot.ChatbotTheme;
 import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.EventDetails.CurrencyDetails;
 import dev.dogeared.service.EventService;
@@ -86,6 +87,9 @@ public class EventsTab extends VerticalLayout {
     private final Checkbox captureTranscripts = new Checkbox("Capture transcripts");
     private final Select<String> transcriptExposure = new Select<>();
     final TextArea chatbotTheme = new TextArea("Chatbot theme");
+    /** Not stored: picking a preset just fills {@link #chatbotTheme}, which stays freeform. */
+    final Select<String> themePreset = new Select<>();
+    private static final String CUSTOM_PRESET = "Custom";
     /** Mirrors the events.chatbot_theme column width. */
     static final int MAX_THEME_LENGTH = 500;
 
@@ -194,7 +198,7 @@ public class EventsTab extends VerticalLayout {
             leaderboardRefresh, maxLevel,
             leaderboardQrCode, publicMachineMode,
             captureTranscripts, transcriptExposure,
-            chatbotTheme);
+            themePreset, chatbotTheme);
         fields.setColspan(chatbotTheme, 2);
 
         newButton.addClickListener(e -> newEvent());
@@ -478,11 +482,36 @@ public class EventsTab extends VerticalLayout {
     }
 
     private void configureChatbotTheme() {
+        themePreset.setLabel("Theme preset");
+        themePreset.setEmptySelectionAllowed(true);   // a blank theme matches no preset
+        List<String> choices = new ArrayList<>(ChatbotTheme.PRESETS.keySet());
+        choices.add(CUSTOM_PRESET);
+        themePreset.setItems(choices);
+        themePreset.setHelperText("Fills the theme below; edit it freely afterwards");
+        // Only a person's pick fills the text. Programmatic changes (loading an event, syncing the
+        // label back from the text) must not overwrite what is stored.
+        themePreset.addValueChangeListener(e -> {
+            String text = ChatbotTheme.PRESETS.get(e.getValue());
+            if (e.isFromClient() && text != null) {
+                chatbotTheme.setValue(text);
+            }
+        });
+        chatbotTheme.addValueChangeListener(e -> syncThemePreset());
+
         chatbotTheme.setWidthFull();
         chatbotTheme.setMaxLength(MAX_THEME_LENGTH);
         chatbotTheme.setPlaceholder("you're a chatbot for major league baseball tickets");
         chatbotTheme.setHelperText("The role the chatbot plays, in your own words. Blank = default. "
             + "Mentioning baseball/MLB or weather/forecast also enables live data for that topic.");
+    }
+
+    /** Shows the preset whose text is in the theme box, or Custom for anything else. */
+    private void syncThemePreset() {
+        String text = chatbotTheme.getValue() == null ? "" : chatbotTheme.getValue().trim();
+        String match = ChatbotTheme.PRESETS.entrySet().stream()
+            .filter(p -> p.getValue().equals(text))
+            .map(Map.Entry::getKey).findFirst().orElse(text.isEmpty() ? null : CUSTOM_PRESET);
+        themePreset.setValue(match);
     }
 
     private void configureMaxLevel() {
@@ -656,6 +685,7 @@ public class EventsTab extends VerticalLayout {
         boolean selected = editingKey != null;
 
         binder.setReadOnly(!editing);
+        themePreset.setReadOnly(!editing);   // not bound, so the binder doesn't cover it
         // The event name is the Redis key. Editable only while creating: renaming an existing
         // event would not rename it, it would silently write a second copy under the new key.
         eventName.setReadOnly(!editing || selected);
