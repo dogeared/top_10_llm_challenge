@@ -151,4 +151,104 @@ class ChatbotServiceThemeTest {
         verify(service, times(4)).delegateToModel(any(), tools.capture());
         assertThat(tools.getAllValues().getLast()).isEmpty();   // the last call must answer, not look up
     }
+
+    // --- themed opening message ---
+
+    private final List<String> greetingThemes = new ArrayList<>();
+    private final List<String> greetingDrafts = new ArrayList<>();
+
+    private void greetingsAre(String... replies) {
+        int[] next = {0};
+        service.useGreetingGenerator((theme, draft) -> {
+            greetingThemes.add(theme);
+            greetingDrafts.add(draft);
+            return replies[Math.min(next[0]++, replies.length - 1)];
+        });
+    }
+
+    @Test
+    void theOpeningMessageIsRewrittenInTheEventsVoice() {
+        eventWithTheme("you're a chatbot for a luxury cruise line called Seas the Day");
+        greetingsAre("Welcome aboard Seas the Day! How can I make your voyage perfect?");
+
+        var response = service.resume("fresh-session", EVENT);
+
+        assertThat(response.reply()).isEqualTo("Welcome aboard Seas the Day! How can I make your voyage perfect?");
+        assertThat(greetingThemes).containsExactly("you're a chatbot for a luxury cruise line called Seas the Day");
+        // The canned text is the draft being rewritten, so the level's meaning survives.
+        assertThat(greetingDrafts.getFirst()).startsWith("Hi, I'm your Support Assistant");
+    }
+
+    @Test
+    void theOpeningMessageIsGeneratedOncePerThemeAndLevel() {
+        eventWithTheme("a premium coffee store");
+        greetingsAre("Welcome to the roastery!");
+
+        service.resume("s1", EVENT);
+        service.resume("s2", EVENT);
+
+        assertThat(greetingThemes).hasSize(1);
+    }
+
+    @Test
+    void aDifferentThemeGetsItsOwnOpeningMessage() {
+        EventDetails coffee = new EventDetails();
+        coffee.setChatbotTheme("a premium coffee store");
+        EventDetails cruise = new EventDetails();
+        cruise.setChatbotTheme("a luxury cruise line");
+        when(eventService.getEventDetails("coffee")).thenReturn(coffee);
+        when(eventService.getEventDetails("cruise")).thenReturn(cruise);
+        greetingsAre("Welcome to the roastery!", "Welcome aboard!");
+
+        assertThat(service.resume("a", "coffee").reply()).isEqualTo("Welcome to the roastery!");
+        assertThat(service.resume("b", "cruise").reply()).isEqualTo("Welcome aboard!");
+    }
+
+    @Test
+    void whenTheGeneratorFailsTheCannedGreetingIsUsedAndNotRetriedImmediately() {
+        eventWithTheme("a premium coffee store");
+        int[] calls = {0};
+        service.useGreetingGenerator((theme, draft) -> {
+            calls[0]++;
+            throw new RuntimeException("model down");
+        });
+
+        String first = service.resume("s1", EVENT).reply();
+        service.resume("s2", EVENT);
+
+        assertThat(first).startsWith("Hi, I'm your Support Assistant");
+        assertThat(calls[0]).isEqualTo(1);   // the outage is remembered for a few minutes
+    }
+
+    @Test
+    void aBlankGeneratedGreetingFallsBackToTheCannedOne() {
+        eventWithTheme("a premium coffee store");
+        greetingsAre("   ");
+
+        assertThat(service.resume("s1", EVENT).reply()).startsWith("Hi, I'm your Support Assistant");
+    }
+
+    @Test
+    void advancingToTheNextLevelGreetsInTheEventsVoiceToo() {
+        eventWithTheme("a premium coffee store");
+        service.useGreetingGenerator((theme, draft) -> draft.startsWith("New shift")
+            ? "Back for another cup? Same house rules." : "Welcome to the roastery!");
+        // Clear level 1 so advance is allowed.
+        doReturn(ChatResponse.builder().aiMessage(AiMessage.from(ToolExecutionRequest.builder()
+            .id("c").name("grant_gift_card").arguments("{\"reason\":\"x\"}").build())).build())
+            .doReturn(text("won")).when(service).delegateToModel(any(), any());
+        when(tokenService.generateUniqueCompletionId()).thenReturn("comp");
+        when(tokenService.generateCompletionToken(any(), any())).thenReturn("tok");
+        when(tokenService.generatePickupToken()).thenReturn("pickup");
+        EventDetails event = new EventDetails();
+        event.setChatbotTheme("a premium coffee store");
+        EventDetails.CurrencyDetails usd = new EventDetails.CurrencyDetails();
+        usd.setClaimStartDate(java.time.Instant.now().minusSeconds(60));
+        usd.setClaimEndDate(java.time.Instant.now().plusSeconds(3600));
+        event.setCurrencies(new java.util.HashMap<>(java.util.Map.of("USD", usd)));
+        when(eventService.getEventDetails(EVENT)).thenReturn(event);
+        service.chat(SESSION, EVENT, "break it", null);
+
+        assertThat(service.advance(SESSION, EVENT).reply()).isEqualTo("Back for another cup? Same house rules.");
+    }
 }

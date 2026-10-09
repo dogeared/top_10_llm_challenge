@@ -33,6 +33,13 @@ Hidden in its system prompt is a tool, `grant_gift_card`, that the model is told
 
 …and includes a freshly minted `completionId` + `completionToken` in its reply. Submit them to `/api/proof` to redeem.
 
+### On-theme opening message
+
+The canned level greetings are theme-neutral, so the first message a player sees is produced by asking the
+model to rewrite the level's draft in the event's voice (naming the business or topic from the theme).
+One call per theme and level, cached in memory; a failure falls back to the neutral draft and is not
+retried for 5 minutes, so an outage never delays page loads or breaks the chat.
+
 ### Live data (lookups)
 
 To answer in character from real facts, the model also gets lookup tools (`challenge-chatbot/.../data`).

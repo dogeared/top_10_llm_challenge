@@ -63,6 +63,7 @@ class ChatbotServiceTest {
     @BeforeEach
     void setUp() {
         service = spy(new ChatbotService(tokenService, eventService, transcriptRecorder));
+        service.useGreetingGenerator((theme, draft) -> null);   // canned greetings; no model call
     }
 
     private ChatResponse textResponse(String text) {

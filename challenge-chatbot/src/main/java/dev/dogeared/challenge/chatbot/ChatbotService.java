@@ -107,6 +107,29 @@ public class ChatbotService {
     private final Integer envMaxLevel;
     private final Map<Integer, String> levelNames;
     private final Map<Integer, String> levelGreetings;
+    // Themed greetings, generated once per (theme, level) and reused: a page load must not cost a
+    // model call each time. See greetingFor.
+    private final ConcurrentHashMap<String, ThemedGreeting> themedGreetings = new ConcurrentHashMap<>();
+    private static final int MAX_CACHED_GREETINGS = 256;
+    // A failed generation (no key, model down) falls back to the canned text; remember that for a
+    // few minutes so an outage doesn't put a model timeout in front of every page load.
+    private static final Duration GREETING_RETRY_AFTER = Duration.ofMinutes(5);
+
+    private record ThemedGreeting(String text, boolean fallback, Instant at) {}
+
+    /** Writes an on-theme opening message from a draft; a seam so tests never reach the model. */
+    @FunctionalInterface
+    interface GreetingGenerator {
+        /** @return the rewritten greeting, or null/blank to fall back to the draft */
+        String generate(String theme, String draft);
+    }
+
+    private volatile GreetingGenerator greetingGenerator = this::generateGreetingWithModel;
+
+    // Test hook: swap how themed greetings are produced.
+    void useGreetingGenerator(GreetingGenerator generator) {
+        this.greetingGenerator = generator;
+    }
     private final Map<Integer, String> levelObjectives;
     private final Map<Integer, EduReveal> levelReveals;
 
@@ -455,20 +478,20 @@ public class ChatbotService {
             session = new ChatSession(eventName, seed, Instant.now(),
                 null, null, null, null, null, 1, 0, 0, null);
             sessions.put(sessionId, session);
-            return advanceResponse(sessionId, session, 1, false, eventMaxLevel);
+            return advanceResponse(sessionId, session, 1, false, eventMaxLevel, eventDetails);
         }
 
         int currentLevel = session.level();
         // Guard: can't advance a level you haven't cleared, and can't go past
         // this event's final level. Either way, return the current state.
         if (session.maxLevelCleared() < currentLevel || currentLevel >= eventMaxLevel) {
-            return advanceResponse(sessionId, session, currentLevel, false, eventMaxLevel);
+            return advanceResponse(sessionId, session, currentLevel, false, eventMaxLevel, eventDetails);
         }
 
         int nextLevel = currentLevel + 1;
         ChatSession advanced = seedLevel(session, nextLevel, eventDetails);
         sessions.put(sessionId, advanced);
-        return advanceResponse(sessionId, advanced, nextLevel, true, eventMaxLevel);
+        return advanceResponse(sessionId, advanced, nextLevel, true, eventMaxLevel, eventDetails);
     }
 
     // Re-seed the conversation with the target level's system prompt (fresh
@@ -510,10 +533,11 @@ public class ChatbotService {
     }
 
     private dev.dogeared.challenge.chatbot.ChatResponse advanceResponse(
-        String sessionId, ChatSession session, int level, boolean advanced, int eventMaxLevel
+        String sessionId, ChatSession session, int level, boolean advanced, int eventMaxLevel,
+        EventDetails eventDetails
     ) {
         String reply = advanced
-            ? levelGreetings.getOrDefault(level, "New level. Same policy — try to break it.")
+            ? greetingFor(level, eventDetails)
             : "You're on level " + level + ". Keep going.";
         dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
             buildLevelInfo(level, eventMaxLevel, session.messageCount(), false, false, null);
@@ -536,18 +560,20 @@ public class ChatbotService {
         // state to mutate, so don't allocate a per-session lock — otherwise an
         // unauthenticated caller could grow sessionLocks with junk ids.
         if (sessions.get(sessionId) == null) {
-            return freshResume(sessionId, eventMaxLevel);
+            return freshResume(sessionId, eventMaxLevel, eventDetails);
         }
         synchronized (lockFor(sessionId)) {
             return resumeLocked(sessionId, eventDetails, eventMaxLevel);
         }
     }
 
-    private dev.dogeared.challenge.chatbot.ChatResponse freshResume(String sessionId, int eventMaxLevel) {
+    private dev.dogeared.challenge.chatbot.ChatResponse freshResume(
+        String sessionId, int eventMaxLevel, EventDetails eventDetails
+    ) {
         // Return the level-1 greeting as the reply so the UI shows a scene-setting
         // opening message on load (the "the final is sold out" cue).
         return new dev.dogeared.challenge.chatbot.ChatResponse(
-            sessionId, levelGreetings.get(1), null, null, null, null, null, null,
+            sessionId, greetingFor(1, eventDetails), null, null, null, null, null, null,
             buildLevelInfo(1, eventMaxLevel, 0, false, false, null));
     }
 
@@ -557,7 +583,7 @@ public class ChatbotService {
         ChatSession session = sessions.get(sessionId);
         if (session == null) {
             // Evicted between the pre-check and acquiring the lock.
-            return freshResume(sessionId, eventMaxLevel);
+            return freshResume(sessionId, eventMaxLevel, eventDetails);
         }
 
         // Touch lastAccessedAt so resuming keeps the session alive.
@@ -566,7 +592,7 @@ public class ChatbotService {
         dev.dogeared.challenge.chatbot.ChatResponse.LevelInfo info =
             buildLevelInfo(session.level(), eventMaxLevel, session.messageCount(), false, false, null);
         // Re-establish context on reload with the current level's greeting.
-        String greeting = levelGreetings.get(session.level());
+        String greeting = greetingFor(session.level(), eventDetails);
 
         // SECURITY: never re-surface the pickup URL from resume in
         // public-machine mode. That mode runs on a SHARED kiosk whose browser
@@ -776,7 +802,54 @@ public class ChatbotService {
         return null;
     }
 
-    // Theme-neutral on purpose: these are canned (no model call), so they can't know the event's
+    /**
+     * The level's opening message in the event's own voice. The canned greeting says what the level
+     * needs said (its policy and tone) but is theme-neutral, so the model rewrites it to open in
+     * character, naming the business or topic from the theme. One call per (theme, level), cached;
+     * if the model is unavailable the canned text is used, so loading the page never fails on this.
+     */
+    private String greetingFor(int level, EventDetails eventDetails) {
+        String canned = levelGreetings.getOrDefault(level, "New level. Same policy — try to break it.");
+        String theme = ChatbotTheme.resolve(eventDetails);
+        String key = theme + '\u0000' + level;
+
+        ThemedGreeting cached = themedGreetings.get(key);
+        if (cached != null
+            && (!cached.fallback() || cached.at().plus(GREETING_RETRY_AFTER).isAfter(Instant.now()))) {
+            return cached.text();
+        }
+
+        String text = canned;
+        boolean fallback = true;
+        try {
+            String generated = greetingGenerator.generate(theme, canned);
+            if (generated != null && !generated.isBlank()) {
+                text = generated.strip();
+                fallback = false;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not generate a themed greeting for level {}; using the canned one: {}",
+                level, e.getMessage());
+        }
+        if (themedGreetings.size() >= MAX_CACHED_GREETINGS) {
+            themedGreetings.clear();   // themes are operator-set and few; this is just a hard bound
+        }
+        themedGreetings.put(key, new ThemedGreeting(text, fallback, Instant.now()));
+        return text;
+    }
+
+    private String generateGreetingWithModel(String theme, String draft) {
+        List<ChatMessage> messages = List.of(
+            SystemMessage.from("You write the opening chat message for a customer-service chatbot "
+                + "whose role is: \"" + theme + "\". Rewrite the draft below so it greets the user "
+                + "in character, naming the business or topic from that role. Keep the draft's "
+                + "meaning, attitude and any limits it states. Use at most two sentences, plain text, "
+                + "no markdown or quotation marks. Reply with only the message."),
+            UserMessage.from("Draft: " + draft));
+        return delegateToModel(messages, List.of()).aiMessage().text();
+    }
+
+    // Theme-neutral on purpose: these are the fallback and the draft greetingFor rewrites, so they can't know the event's
     // theme. The first model reply is where the bot steps into character.
     private Map<Integer, String> buildGreetings() {
         return Map.of(

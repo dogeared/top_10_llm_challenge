@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Per-event chatbot theme**, a freeform text field in the admin console's Events tab (and in
   `event-util`), stored in the new `events.chatbot_theme` column (Flyway V6). Blank = default.
+- **On-theme opening message.** The first message (and each level's greeting) is rewritten by the model
+  in the event's voice from the level's neutral draft, e.g. naming the cruise line. Generated once per
+  theme and level and cached; if the model is unavailable the neutral text is used.
 - **Theme preset dropdown** in the Events tab (soccer tickets, baseball tickets, weather, premium coffee
   store, Custom). It only fills the freeform text; the text is all that is stored.
 - **Live data lookups** so the bot can answer in character: Wikipedia for every theme, the MLB Stats
