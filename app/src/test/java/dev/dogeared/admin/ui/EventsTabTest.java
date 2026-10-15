@@ -245,6 +245,38 @@ class EventsTabTest {
     }
 
     @Test
+    void subdomain_isLabelledAsSuch() {
+        assertThat(tab.eventName.getLabel()).isEqualTo("Subdomain");
+    }
+
+    @Test
+    void newEvent_rejectsASubdomainThatIsNotAValidDnsLabel() {
+        for (String bad : List.of("Chatbot Challenge Ottawa", "Acme", "-acme", "acme-", "ac_me",
+                                  "acme.io", "a".repeat(64))) {
+            tab.newButton.click();
+            typeInto(tab.eventName, bad);
+            tab.maxPrizes.setValue(0);
+            tab.saveButtons.getFirst().click();
+
+            assertThat(tab.eventName.isInvalid()).as(bad).isTrue();
+            verify(events, never()).saveEventDetails(eq(bad), org.mockito.ArgumentMatchers.any());
+            tab.cancelButtons.getFirst().click();
+        }
+    }
+
+    @Test
+    void newEvent_acceptsValidSubdomains() {
+        for (String ok : List.of("chatbot-challenge-ottawa", "a", "acme2", "a".repeat(63))) {
+            tab.newButton.click();
+            typeInto(tab.eventName, ok);
+            tab.maxPrizes.setValue(0);
+            tab.saveButtons.getFirst().click();
+
+            verify(events).saveEventDetails(eq(ok), org.mockito.ArgumentMatchers.any());
+        }
+    }
+
+    @Test
     void customDomain_tracksTheEventNameWhileCreating() {
         tab.newButton.click();
         typeInto(tab.eventName, "Acme");

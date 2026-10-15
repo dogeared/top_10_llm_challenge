@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.0.1] - 2026-10-15
+
+### Changed
+- **The admin console's "Event name (Redis key)" field is now "Subdomain",** and new events must use a
+  valid DNS label: 1-63 lowercase letters, digits or hyphens, starting and ending with a letter or
+  digit. An event is keyed by its subdomain everywhere and its hostname is `<subdomain>.<suffix>`, so
+  a free-text name like "Chatbot Challenge Ottawa" produced a key that didn't match its domain.
+  Existing events are unaffected (the key is read-only once created).
+
 ## [7.0.0] - 2026-10-09
 
 ### Changed (breaking)
