@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Events tab: CRUD over the Redis-backed {@link EventDetails} (reusing {@link EventService}), and
@@ -70,7 +71,17 @@ public class EventsTab extends VerticalLayout {
     private static final DateTimeFormatter CLAIM_DATE_FORMAT =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    final TextField eventName = new TextField("Event name (Redis key)");
+    /**
+     * A DNS label: it is the event's key everywhere (Postgres, Redis, URLs) and the left-most label
+     * of its hostname, so it must be a valid one. Lowercase only -- DNS is case-insensitive, and
+     * "Acme" vs "acme" would otherwise be two distinct events behind one hostname.
+     */
+    static final Pattern SUBDOMAIN = Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$");
+    static final String SUBDOMAIN_RULES =
+        "1–63 characters: lowercase letters, digits and hyphens; must start and end with a letter or digit";
+
+    // Field keeps its historical name; the label is what admins see.
+    final TextField eventName = new TextField("Subdomain");
     final IntegerField maxPrizes = new IntegerField("Max prizes");
     private final IntegerField claimedPrizes = new IntegerField("Claimed prizes");
     // Labels carry the selected zone (see updateDateLabels); "(UTC)" here is just the pre-selection
@@ -527,6 +538,10 @@ public class EventsTab extends VerticalLayout {
      * it rewritten under them.
      */
     private void configureCustomDomain() {
+        eventName.setHelperText(SUBDOMAIN_RULES);
+        eventName.setAllowedCharPattern("[a-z0-9-]");   // client-side nicety; save() is the real guard
+        eventName.setMaxLength(63);
+        eventName.addValueChangeListener(e -> eventName.setInvalid(false));
         customDomain.addValueChangeListener(e -> {
             if (e.isFromClient()) {
                 customDomainEdited = true;
@@ -615,9 +630,17 @@ public class EventsTab extends VerticalLayout {
     }
 
     private void save() {
-        String key = eventName.getValue();
-        if (key == null || key.isBlank()) {
-            Notification.show("Event name is required");
+        String key = eventName.getValue() == null ? "" : eventName.getValue().trim();
+        if (key.isEmpty()) {
+            Notification.show("Subdomain is required");
+            return;
+        }
+        // Only new events: an existing key is read-only, and a legacy event whose key predates the
+        // rule (e.g. one with spaces) must stay editable.
+        if (editingKey == null && !SUBDOMAIN.matcher(key).matches()) {
+            eventName.setInvalid(true);
+            eventName.setErrorMessage(SUBDOMAIN_RULES);
+            Notification.show("Invalid subdomain: " + SUBDOMAIN_RULES);
             return;
         }
         EventDetails details = new EventDetails();
@@ -686,7 +709,7 @@ public class EventsTab extends VerticalLayout {
 
         binder.setReadOnly(!editing);
         themePreset.setReadOnly(!editing);   // not bound, so the binder doesn't cover it
-        // The event name is the Redis key. Editable only while creating: renaming an existing
+        // The subdomain is the event's key. Editable only while creating: renaming an existing
         // event would not rename it, it would silently write a second copy under the new key.
         eventName.setReadOnly(!editing || selected);
 

@@ -6,7 +6,7 @@
 
     <groupId>dev.dogeared</groupId>
     <artifactId>owasp-top10-llm-parent</artifactId>
-    <version>7.0.0</version>
+    <version>7.0.1</version>
     <packaging>pom</packaging>
 
     <name>OWASP Top 10 LLM Challenge - Parent</name>
