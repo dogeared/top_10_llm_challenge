@@ -18,6 +18,7 @@ import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
+import dev.dogeared.service.PrizeFunnelService;
 import jakarta.annotation.security.RolesAllowed;
 
 /**
@@ -38,7 +39,8 @@ public class AdminView extends VerticalLayout {
                      HerokuDomainService herokuDomains,
                      NetlifyDnsService netlifyDns,
                      BuildInfoService buildInfoService,
-                     EGifterService eGifterService) {
+                     EGifterService eGifterService,
+                     PrizeFunnelService prizeFunnelService) {
         setSizeFull();
 
         String currentEmail = authContext.getPrincipalName().orElse("");
@@ -61,9 +63,13 @@ public class AdminView extends VerticalLayout {
         tabs.add("Administrators", new AdministratorsTab(adminUserService, currentEmail));
         PrizeBalancesTab prizeBalances = new PrizeBalancesTab(eGifterService);
         Tab prizeBalancesTab = tabs.add("Prize Balances", prizeBalances);
+        FunnelTab funnel = new FunnelTab(eventService, prizeFunnelService);
+        Tab funnelTab = tabs.add("Funnel", funnel);
         tabs.addSelectedChangeListener(e -> {
             if (e.getSelectedTab() == prizeBalancesTab) {
                 prizeBalances.loadIfNeeded();
+            } else if (e.getSelectedTab() == funnelTab) {
+                funnel.loadEvents();
             }
         });
 
