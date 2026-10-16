@@ -17,6 +17,7 @@ import dev.dogeared.admin.service.NetlifyDnsService;
 import dev.dogeared.challenge.chatbot.ChatbotService;
 import dev.dogeared.service.EGifterService;
 import dev.dogeared.service.EventService;
+import dev.dogeared.service.PrizeFunnelService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class AdminViewTest {
     private NetlifyDnsService netlifyDns;
     private BuildInfoService buildInfoService;
     private EGifterService eGifterService;
+    private PrizeFunnelService prizeFunnelService;
     private MockedStatic<Notification> notifications;
 
     @BeforeEach
@@ -73,6 +75,7 @@ class AdminViewTest {
         when(buildInfoService.buildInfo()).thenReturn(BuildInfoFixtures.everything());
 
         eGifterService = mock(EGifterService.class);
+        prizeFunnelService = mock(PrizeFunnelService.class);
         when(eGifterService.getPrizeBalances()).thenReturn(List.of());
 
         herokuDomains = mock(HerokuDomainService.class);
@@ -104,7 +107,7 @@ class AdminViewTest {
 
     private AdminView newView() {
         return new AdminView(authContext, adminUserService, eventService, chatbotService,
-            herokuDomains, netlifyDns, buildInfoService, eGifterService);
+            herokuDomains, netlifyDns, buildInfoService, eGifterService, prizeFunnelService);
     }
 
     @Test
@@ -144,10 +147,11 @@ class AdminViewTest {
         AdminView view = newView();
 
         TabSheet tabs = findAll(view, TabSheet.class).getFirst();
-        assertThat(tabs.getTabCount()).isEqualTo(3);
+        assertThat(tabs.getTabCount()).isEqualTo(4);
         assertThat(tabs.getTabAt(0)).extracting(Tab::getLabel).isEqualTo("Events");
         assertThat(tabs.getTabAt(1)).extracting(Tab::getLabel).isEqualTo("Administrators");
         assertThat(tabs.getTabAt(2)).extracting(Tab::getLabel).isEqualTo("Prize Balances");
+        assertThat(tabs.getTabAt(3)).extracting(Tab::getLabel).isEqualTo("Funnel");
     }
 
     @Test

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-10-16
+
+### Added
+- **Admin console "Funnel" tab:** per event, solved the challenge -> submitted proof -> gift card ordered,
+  with step-to-step conversion and a row per proof submitter showing their GitHub/GitLab account and
+  eGifter order. "Solved" needs transcript capture on (otherwise shown as n/a); "ordered" means the
+  eGifter order was placed, not that the recipient opened the link.
+
 ## [7.0.1] - 2026-10-15
 
 ### Changed
