@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.1.1] - 2026-10-16
+
+### Fixed
+- **Funnel tab failed with "Result value is null but no null value expected" for an event with no
+  transcripts.** `JdbcTranscriptStore.statsForEvent` now returns a null average (as documented) instead of
+  throwing, which also fixes the same crash in the event-util transcript report.
+
 ## [7.1.0] - 2026-10-16
 
 ### Added
