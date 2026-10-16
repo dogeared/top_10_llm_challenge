@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-10-16
+
+### Added
+- **Funnel tab: "Download CSV"** for the selected event, one row per proof submitter (SCM, account, proof
+  time, currency, gift card status, eGifter order and PO number). Built fresh from Redis at download time.
+  Cells starting with `=`, `+`, `-` or `@` are prefixed with `'` so a hostile username can't run as a
+  spreadsheet formula.
+
 ## [7.1.1] - 2026-10-16
 
 ### Fixed

@@ -3,9 +3,12 @@ package dev.dogeared.admin.ui;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.combobox.ComboBox;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.server.streams.DownloadHandler;
+import com.vaadin.flow.server.streams.DownloadResponse;
 import dev.dogeared.model.PrizeFunnel;
 import dev.dogeared.service.EventService;
 import dev.dogeared.service.PrizeFunnelService;
@@ -25,6 +28,7 @@ public class FunnelTab extends VerticalLayout {
     private final EventService eventService;
     private final PrizeFunnelService funnelService;
     private final ComboBox<String> event = new ComboBox<>("Event");
+    private final Anchor download = new Anchor();
     private final Paragraph summary = new Paragraph();
     private final Grid<PrizeFunnel.Player> grid = new Grid<>(PrizeFunnel.Player.class, false);
 
@@ -36,7 +40,11 @@ public class FunnelTab extends VerticalLayout {
 
         event.addValueChangeListener(e -> refresh());
         Button refresh = new Button("Refresh", e -> refresh());
-        HorizontalLayout controls = new HorizontalLayout(event, refresh);
+        Button exportButton = new Button("Download CSV");
+        download.add(exportButton);
+        download.getElement().setAttribute("download", true);
+        download.setVisible(false);
+        HorizontalLayout controls = new HorizontalLayout(event, refresh, download);
         controls.setDefaultVerticalComponentAlignment(Alignment.END);
 
         grid.addColumn(PrizeFunnel.Player::provider).setHeader("SCM").setAutoWidth(true);
@@ -63,6 +71,16 @@ public class FunnelTab extends VerticalLayout {
 
     public void refresh() {
         String name = event.getValue();
+        download.setVisible(name != null);
+        if (name != null) {
+            // Built per request from Redis, not from the grid, so the file is never stale.
+            download.setHref(DownloadHandler.fromInputStream(
+                e -> {
+                    byte[] csv = FunnelCsv.render(funnelService.funnelFor(name));
+                    return new DownloadResponse(
+                        new java.io.ByteArrayInputStream(csv), FunnelCsv.fileName(name), "text/csv", csv.length);
+                }));
+        }
         if (name == null) {
             summary.setText("Pick an event.");
             grid.setItems(java.util.List.of());
