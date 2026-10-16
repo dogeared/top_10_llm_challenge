@@ -207,6 +207,14 @@ class JdbcTranscriptStoreIntegrationTest {
     }
 
     @Test
+    void statsForEvent_with_no_transcripts_returns_zero_and_null_average() {
+        TranscriptStats stats = store.statsForEvent("ev-empty");
+
+        assertEquals(0, stats.getTotalSessions());
+        assertNull(stats.getAvgUserMessages(), "AVG over zero rows is NULL, not an error");
+    }
+
+    @Test
     void respects_max_messages_cap() {
         TranscriptProperties capped = new TranscriptProperties();
         capped.setMaxMessages(3);

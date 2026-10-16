@@ -175,10 +175,15 @@ public class JdbcTranscriptStore implements TranscriptStore {
             .list()
             .forEach(e -> levels.put(e.getKey(), e.getValue()));
 
+        // AVG over zero rows is SQL NULL, which .single() rejects; a list tolerates the null element.
         Double avg = jdbc.sql("SELECT AVG(total_user_messages) FROM chat_transcript WHERE event_name = :event")
             .param("event", eventName)
-            .query(Double.class)
-            .single();
+            .query((rs, rowNum) -> {
+                double v = rs.getDouble(1);
+                return rs.wasNull() ? null : v;
+            })
+            .list()
+            .getFirst();
 
         return new TranscriptStats(eventName, total, outcomes, levels, avg);
     }
