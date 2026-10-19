@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.PrizeFunnel;
 import dev.dogeared.model.TranscriptStats;
 import org.junit.jupiter.api.AfterEach;
@@ -17,19 +18,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PrizeFunnelServiceTest {
 
     private RedisJsonService redis;
     private TranscriptService transcripts;
+    private EventService events;
     private PrizeFunnelService service;
 
     @BeforeEach
     void setUp() {
         redis = mock(RedisJsonService.class);
         transcripts = mock(TranscriptService.class);
-        service = new PrizeFunnelService(redis, transcripts);
+        events = mock(EventService.class);
+        when(events.getEventDetails(any())).thenReturn(new EventDetails());
+        service = new PrizeFunnelService(redis, transcripts, events);
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITHUB, scm("github\\.com/([^/]+)/"));
         SCMUserValidation.instances.put(SCMUserValidation.SupportedSCM.GITLAB, scm("gitlab\\.com/([^/]+)/"));
     }
@@ -102,5 +108,41 @@ class PrizeFunnelServiceTest {
         when(transcripts.isEnabled()).thenReturn(false);
 
         assertThat(service.funnelFor("evt").proofSubmitted()).isZero();
+    }
+
+    @Test
+    void solvedIsNullWhenEventOptedOutOfCapture() {
+        EventDetails optedOut = new EventDetails();
+        optedOut.setCaptureTranscripts(false);
+        when(events.getEventDetails("evt")).thenReturn(optedOut);
+        when(redis.keys(any())).thenReturn(Set.of());
+        when(transcripts.isEnabled()).thenReturn(true);
+
+        assertThat(service.funnelFor("evt").solved()).isNull();
+        verify(transcripts, never()).statsForEvent(any());
+    }
+
+    @Test
+    void solvedIsCountedWhenCaptureFlagIsUnsetOrTrue() {
+        EventDetails explicitOn = new EventDetails();
+        explicitOn.setCaptureTranscripts(true);
+        when(events.getEventDetails("evt")).thenReturn(explicitOn);
+        when(redis.keys(any())).thenReturn(Set.of());
+        when(transcripts.isEnabled()).thenReturn(true);
+        when(transcripts.statsForEvent("evt")).thenReturn(
+            new TranscriptStats("evt", 0, Map.of(), Map.of(), null));
+
+        assertThat(service.funnelFor("evt").solved()).isZero();
+    }
+
+    @Test
+    void unreadableEventFallsBackToCountingTranscripts() {
+        when(events.getEventDetails("evt")).thenThrow(new RuntimeException("boom"));
+        when(redis.keys(any())).thenReturn(Set.of());
+        when(transcripts.isEnabled()).thenReturn(true);
+        when(transcripts.statsForEvent("evt")).thenReturn(
+            new TranscriptStats("evt", 2, Map.of("FINAL_WIN", 2), Map.of(), 3.0));
+
+        assertThat(service.funnelFor("evt").solved()).isEqualTo(2);
     }
 }

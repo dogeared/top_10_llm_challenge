@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * Prize funnel for one event: solved the challenge -> submitted proof (claimed) -> gift card ordered.
  *
- * @param solved   chatbot sessions that reached FINAL_WIN; null when transcript capture is off, since
+ * @param solved   chatbot sessions that reached FINAL_WIN; null when transcript capture is off for the event (or app-wide), since
  *                 the "ordered" completion token that would otherwise count wins is deleted at proof
  * @param proofSubmitted people with a claim record (one per SCM proof URL)
  * @param giftCardOrdered proof submitters whose eGifter order was placed
