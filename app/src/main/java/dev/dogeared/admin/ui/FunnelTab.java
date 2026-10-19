@@ -24,6 +24,10 @@ import dev.dogeared.service.PrizeFunnelService;
 public class FunnelTab extends VerticalLayout {
 
     static final String SOLVED_UNAVAILABLE = "n/a (transcript capture off)";
+    static final String LEGEND =
+        "Each percentage is the share of the previous step that reached this one: proof submitted is out of "
+        + "solved, gift card ordered is out of proof submitted (people who submitted proof and then placed "
+        + "their eGifter order). Solved comes from chat transcripts, so it is n/a for events with capture off.";
 
     private final EventService eventService;
     private final PrizeFunnelService funnelService;
@@ -55,7 +59,10 @@ public class FunnelTab extends VerticalLayout {
         grid.addColumn(p -> nullToEmpty(p.orderId())).setHeader("eGifter order").setAutoWidth(true);
         grid.addColumn(p -> nullToEmpty(p.poNumber())).setHeader("PO number").setAutoWidth(true).setFlexGrow(1);
 
-        add(controls, summary, grid);
+        Paragraph legend = new Paragraph(LEGEND);
+        legend.getStyle().set("color", "var(--lumo-secondary-text-color)").set("font-size", "var(--lumo-font-size-s)");
+
+        add(controls, summary, legend, grid);
         expand(grid);
     }
 

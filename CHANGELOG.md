@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.2.1] - 2026-10-18
+
+### Changed
+- **Funnel tab: "Solved" shows n/a for events that turned transcript capture off**, instead of a
+  misleading 0 next to a positive proof count. The proof -> gift card conversion is still shown, and a
+  legend under the summary explains what each percentage means.
+
 ## [7.2.0] - 2026-10-16
 
 ### Added

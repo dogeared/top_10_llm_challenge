@@ -2,6 +2,7 @@ package dev.dogeared.service;
 
 import dev.dogeared.model.ClaimRecord;
 import dev.dogeared.model.Completion;
+import dev.dogeared.model.EventDetails;
 import dev.dogeared.model.KeyStorePrefix;
 import dev.dogeared.model.PrizeFunnel;
 import dev.dogeared.model.TranscriptStats;
@@ -29,10 +30,13 @@ public class PrizeFunnelService {
 
     private final RedisJsonService redisJsonService;
     private final TranscriptService transcriptService;
+    private final EventService eventService;
 
-    public PrizeFunnelService(RedisJsonService redisJsonService, TranscriptService transcriptService) {
+    public PrizeFunnelService(RedisJsonService redisJsonService, TranscriptService transcriptService,
+                              EventService eventService) {
         this.redisJsonService = redisJsonService;
         this.transcriptService = transcriptService;
+        this.eventService = eventService;
     }
 
     public PrizeFunnel funnelFor(String eventName) {
@@ -60,11 +64,23 @@ public class PrizeFunnelService {
     }
 
     private Integer solvedCount(String eventName) {
-        if (!transcriptService.isEnabled()) {
+        if (!transcriptService.isEnabled() || !capturesTranscripts(eventName)) {
             return null;
         }
         TranscriptStats stats = transcriptService.statsForEvent(eventName);
         return stats == null ? null : stats.getOutcomeCounts().getOrDefault(FINAL_WIN, 0);
+    }
+
+    // Same rule as the chatbot recorder: capture is on unless the event explicitly opts out. An opted-out
+    // event has no transcript rows, so "0 solved" would be a misleading number rather than a real one.
+    private boolean capturesTranscripts(String eventName) {
+        try {
+            EventDetails details = eventService.getEventDetails(eventName);
+            return !Boolean.FALSE.equals(details.getCaptureTranscripts());
+        } catch (RuntimeException e) {
+            log.warn("Could not read event {} to check transcript capture; assuming on", eventName, e);
+            return true;
+        }
     }
 
     private PrizeFunnel.Player toPlayer(String eventName, ClaimRecord claim) {
